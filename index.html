@@ -94,13 +94,13 @@ footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";
 .deco.plat th{background:#f1ecec;color:var(--noir);border-bottom:2px solid var(--bord)}
 .deco tr.tot td{background:#f1ecec;font-weight:700;border-top:2px solid var(--noir)}
 .deco tr.parent{cursor:pointer}.deco tr.parent td.nom{color:var(--rouge)}.deco tr.parent.ouvert td{background:#f6e3e4}.chev{display:inline-block;width:18px;color:var(--rouge)}
-.deco tr.enf td{background:#fcf8f8}.deco tr.enf td.nom{padding-left:34px;font-weight:600;color:#444}.deco tr.enf td.nom::before{content:"– ";color:var(--mut)}
+.deco tr.enf td{background:#f4ece1}.deco tr.enf td:first-child{box-shadow:inset 5px 0 var(--rouge)}.deco tr.enf.dernier td{border-bottom:2px solid var(--rouge)}.deco tr.parent.ouvert td:first-child{box-shadow:inset 5px 0 var(--rouge)}.deco tr.enf td.nom{padding-left:34px;font-weight:600;color:#444}.deco tr.enf td.nom::before{content:"– ";color:var(--mut)}
 .deco.compact table{font:600 15px "Sans"}.deco.compact td{padding:5px 10px}.deco.compact th{padding:8px 10px}
 .camb{padding:14px 16px;margin:0}.camb h3{margin:0}.pertes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}.pertes>div{display:flex;flex-direction:column;gap:8px}
 .rp{display:flex;align-items:center;gap:8px}.rp .xb{min-width:58px;text-align:center}.rp .barre{flex:1;margin:0;background:rgba(0,0,0,.08)}
 .ev th,.ev td{text-align:left!important}.ev td{vertical-align:middle}
 .ev tr td:nth-child(-n+2){font-weight:700}.ev tbody td{background:transparent}
-.ev tr.r-att{background:linear-gradient(90deg,#d9d9d9 0,#d9d9d9 14%,#fff 40%)}.ev tr.r-def{background:linear-gradient(90deg,#b8141b 0,#b8141b 14%,#fff 40%)}.ev tr.r-reb{background:linear-gradient(90deg,#141414 0,#141414 14%,#fff 40%)}
+.ev tr.r-att{background:linear-gradient(90deg,#d9d9d9 0,#d9d9d9 13%,#fff 31%)}.ev tr.r-def{background:linear-gradient(90deg,#b8141b 0,#b8141b 13%,#fff 31%)}.ev tr.r-reb{background:linear-gradient(90deg,#141414 0,#141414 13%,#fff 31%)}
 .ev tr.r-def td:nth-child(-n+2),.ev tr.r-reb td:nth-child(-n+2){color:#fff}
 .ev tbody tr:hover{filter:brightness(1.06)}
 .cat{font:700 12px "Sans";letter-spacing:.08em;text-transform:uppercase}.cat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:currentColor}
@@ -142,7 +142,7 @@ td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v15</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v16</span></footer>
 <dialog id="dlg"></dialog>
 <script type="module" src="app.js"></script>
 <script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>

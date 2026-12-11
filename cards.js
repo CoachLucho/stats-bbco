@@ -249,7 +249,7 @@ export function drawSystemes(c, d, S) {
     for (const [st, arbre, avecTotal] of sections) {
       if (!arbre.length) continue; nSub++;
       const sg = def ? -1 : 1;
-      const M = { p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
+      const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
       const classe = rows => { const E = {}; for (const k in M) E[k] = extremes(rows.map(l => M[k][0](l.f)), M[k][1]); return rows.map(l => { const ext = {}; for (const k in M) ext[k] = E[k](M[k][0](l.f)); return ext; }); };
       // lignes principales classées entre elles, sous-lignes classées à l'intérieur de leur groupe
       const extH = classe(arbre); lignes.push({ sub: st });
@@ -269,7 +269,7 @@ export function drawSystemes(c, d, S) {
       c.fillStyle = l.tot ? '#ece6e6' : l.enf ? '#f7f2f2' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
       const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 6)}px ${CO}`;
       txt(c, l.enf ? '– ' + l.k : l.k, xs[0] + (l.enf ? 34 : 16), cy - 1, `${l.enf ? '' : 'bold '}${Math.min(22, rh - 12)}px ${SA}`, l.enf ? '#555' : NOIR, 'left', l.enf ? 152 : 170);
-      txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
+      txtX(c, String(f.poss), xs[1] + 46, cy, fnt, l.ext.poss, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
       [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, l.ext[kk]));
       txtX(c, String(f.to), xs[5] + 30, cy, fnt, l.ext.pb); txtX(c, String(f.fautes), xs[6] + 31, cy, fnt, l.ext.fa); txtX(c, String(p), xs[7] + 33, cy, fnt, l.ext.pts);
       txtX(c, f2(r), xs[8] + 64, cy, fnt, l.ext.rp, 'right'); barreC(c, xs[8] + 78, y + rh / 2 - 4, 58, Math.min(1, r / mxR), l.tot ? NOIR : RED);

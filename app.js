@@ -469,7 +469,7 @@ function extremes(vals, sens) {
 }
 const MIN_TIRS = { 2: 3, 3: 2, lf: 2 }; // tentatives minimum pour être classé au pourcentage
 const pctMin = (m, a, n) => a >= n ? [m / a, a] : null;
-const LEG_EXT = `<p class="mut leg-ext"><span class="xb best">Jaune</span> meilleur · <span class="xb worst">Rouge</span> moins bon. Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF) ; à pourcentage égal, celui qui a le plus tiré. À partir de 3 ex æquo, pas de couleur.</p>`;
+const LEG_EXT = `<p class="mut leg-ext"><span class="xb best">Jaune</span> meilleur (ou forme la plus jouée) · <span class="xb worst">Rouge</span> moins bon (ou la moins jouée). Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF) ; à pourcentage égal, celui qui a le plus tiré. À partir de 3 ex æquo, pas de couleur.</p>`;
 function ligneEquipe(ss) {
   const t = {}; for (const s of ss) for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'pts', 'ev']) t[k] = (t[k] || 0) + (s[k] || 0);
   const sec = ss.some(s => s.sec != null) ? ss.reduce((a, s) => a + (s.sec || 0), 0) : null;
@@ -492,17 +492,17 @@ const groupesSys = () => st.cfg.groupesSys || S.GROUPES_SYS;
 function formeTable(id, titre, arbre, totalPoss, def, total) {
   if (!arbre.length) return '';
   const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
-  const M = { p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
+  const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
   const classe = rows => { const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(rows.map(l => fn(l.f)), sens); E[k] = l => g(fn(l.f)); } return E; };
   const mxR = Math.max(...arbre.map(l => rp(l.f)), 0.01), Eh = classe(arbre);
-  const ligne = (l, E, cl, attrs = '', chev = '') => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb('', f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${cl === 'tot' ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
-  const vide = { p2: () => '', p3: () => '', lf: () => '', pb: () => '', fa: () => '', pts: () => '', rp: () => '', pbp: () => '' };
+  const ligne = (l, E, cl, attrs = '', chev = '') => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb(E.poss(l), f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${cl === 'tot' ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
+  const vide = { poss: () => '', p2: () => '', p3: () => '', lf: () => '', pb: () => '', fa: () => '', pts: () => '', rp: () => '', pbp: () => '' };
   let corps = '';
   for (const l of arbre) {
     if (!l.enfants?.length) { corps += ligne(l, Eh, ''); continue; }
     const cle = id + '|' + l.k, o = ouvert.has(cle);
     corps += ligne(l, Eh, 'parent' + (o ? ' ouvert' : ''), ` data-act="deplie" data-g="${esc(cle)}" title="Cliquer pour ${o ? 'replier' : 'déplier'}"`, `<span class="chev">${o ? '▾' : '▸'}</span>`);
-    if (o) { const Ee = classe(l.enfants); for (const e of l.enfants) corps += ligne(e, Ee, 'enf'); }
+    if (o) { const Ee = classe(l.enfants); l.enfants.forEach((e, i) => { corps += ligne(e, Ee, 'enf' + (i === l.enfants.length - 1 ? ' dernier' : '')); }); }
   }
   if (total && arbre.length > 1) corps += ligne({ k: 'Total', f: arbre.reduce((t, l) => { for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); return t; }, {}) }, vide, 'tot');
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:170px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${corps}</tbody></table></div></section>`;
@@ -523,7 +523,7 @@ function suiviFormes(id, titre, ms, def, sys) {
     if (!l.enfants?.length) { corps += ligne(l.k, l.k, ''); continue; }
     const cle = id + '|' + l.k, o = ouvert.has(cle);
     corps += ligne(l.k, l.k, 'parent' + (o ? ' ouvert' : ''), ` data-act="deplie" data-g="${esc(cle)}"`, `<span class="chev">${o ? '▾' : '▸'}</span>`);
-    if (o) for (const e of l.enfants) corps += ligne(l.k + '|' + e.k, e.k, 'enf');
+    if (o) l.enfants.forEach((e, i) => { corps += ligne(l.k + '|' + e.k, e.k, 'enf' + (i === l.enfants.length - 1 ? ' dernier' : '')); });
   }
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${corps}</tbody></table></div></section>`;
 }
