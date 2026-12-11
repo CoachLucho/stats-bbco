@@ -327,9 +327,31 @@ function formeTable(titre, obj, totalPoss) {
   return `<div class="card scroll" style="padding:0"><div class="bloc" style="margin:0;border-radius:0"><h3>${titre}</h3></div><table><thead><tr><th></th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts/poss.</th><th>PB/poss.</th></tr></thead><tbody>${keys.sort((a, b) => obj[b].poss - obj[a].poss).map(k => { const f = obj[k], p = S.ptsOf({ ...f }); return `<tr><td>${esc(k)}</td><td>${f.poss}</td><td>${pct(f.poss, totalPoss)}</td><td>${f.m2}/${f.a2}</td><td>${f.m3}/${f.a3}</td><td>${f.lfm}/${f.lfa}</td><td>${f.to}</td><td>${f.fautes}</td><td><b>${p}</b></td><td>${n1(p / f.poss)}</td><td>${n1(f.to / f.poss)}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function formesHtml(m) { const Fm = m.stats.formes, e = m.stats.equipe; return formeTable('Attaque · formes de jeu', Fm.att, e.poss) + formeTable('Attaque · systèmes', Fm.attSys, e.poss) + formeTable('Défense · formes de jeu (adversaire)', Fm.def, e.possDef) + formeTable('Défense · systèmes', Fm.defSys, e.possDef); }
+const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
+function camembert(titre, sous, data, types) {
+  const tot = data.reduce((s, d) => s + d.v, 0);
+  if (!tot) return `<div class="card"><h3>${titre}</h3><p class="mut">Aucune donnée.</p></div>`;
+  const R = 100, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
+  for (const d of data) {
+    if (!d.v) continue; const f = d.v / tot, a1 = a0 + f * 2 * Math.PI, col = COUL[types.indexOf(d.lab) % COUL.length];
+    if (f >= .999) parts += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${col}"/>`;
+    else parts += `<path d="M${cx} ${cy} L${(cx + R * Math.cos(a0)).toFixed(2)} ${(cy + R * Math.sin(a0)).toFixed(2)} A${R} ${R} 0 ${f > .5 ? 1 : 0} 1 ${(cx + R * Math.cos(a1)).toFixed(2)} ${(cy + R * Math.sin(a1)).toFixed(2)} Z" fill="${col}" stroke="#fff" stroke-width="2"/>`;
+    if (f >= .07) { const am = (a0 + a1) / 2; labels += `<text x="${(cx + R * .62 * Math.cos(am)).toFixed(1)}" y="${(cy + R * .62 * Math.sin(am) + 6).toFixed(1)}" text-anchor="middle" font-family="Cond" font-size="19" fill="${col === '#e9bd6c' ? '#141414' : '#fff'}">${Math.round(f * 100)}%</text>`; }
+    a0 = a1;
+  }
+  const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:8px;margin:4px 0"><span style="width:14px;height:14px;border-radius:3px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span class="grow">${esc(d.lab)}</span><b>${d.v}</b><span class="mut" style="width:44px;text-align:right">${Math.round(100 * d.v / tot)} %</span></div>`).join('');
+  return `<div class="card"><div class="row"><h3 class="grow">${titre}</h3><span class="pill noir">${tot}</span></div><p class="mut" style="margin:2px 0 8px">${sous}</p>
+  <div class="row" style="align-items:center;gap:20px"><svg viewBox="0 0 240 240" width="200" height="200" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .34}" fill="#fff"/><text x="${cx}" y="${cy + 9}" text-anchor="middle" font-family="Cond" font-size="30" fill="#141414">${tot}</text>${labels}</svg><div class="grow" style="min-width:160px">${leg}</div></div></div>`;
+}
 function pertesHtml(m) {
-  const t = m.stats.to; const types = [...new Set([...Object.keys(t.pb), ...Object.keys(t.bg)])]; const tot = o => Object.values(o).reduce((s, x) => s + x, 0);
-  return `<div class="card scroll" style="padding:0"><table><thead><tr><th>Type</th><th>Balles perdues</th><th>Ballons gagnés</th></tr></thead><tbody>${types.map(k => `<tr><td>${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${t.bg[k] || 0}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${tot(t.pb)}</b></td><td><b>${tot(t.bg)}</b></td></tr></tbody></table></div>`;
+  const t = m.stats.to; const ordre = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
+  const types = [...new Set([...ordre, ...Object.keys(t.pb), ...Object.keys(t.bg)])].filter(k => t.pb[k] || t.bg[k] || ordre.includes(k));
+  const tot = o => Object.values(o).reduce((s, x) => s + x, 0);
+  const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
+  const manq = (m.stats.equipe.pb || 0) - tot(t.pb), manqBG = (m.stats.equipe.bg || 0) - tot(t.bg);
+  const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : non compté(s) dans les graphiques. Précisez le type dans « À traiter ».</div>` : '';
+  return note + `<div class="grid2">${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}</div>
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Type</th><th>Balles perdues</th><th>%</th><th>Ballons gagnés</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td>${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${pct(t.pb[k] || 0, tot(t.pb))}</td><td>${t.bg[k] || 0}</td><td>${pct(t.bg[k] || 0, tot(t.bg))}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${tot(t.pb)}</b></td><td></td><td><b>${tot(t.bg)}</b></td><td></td></tr></tbody></table></div>`;
 }
 function traiterHtml(m, tr) {
   let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
