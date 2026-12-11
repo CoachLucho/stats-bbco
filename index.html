@@ -90,9 +90,9 @@ td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span id="etat"></span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><span id="etat"></span> · v4</span></footer>
 <dialog id="dlg"></dialog>
 <script type="module" src="app.js"></script>
-<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+<script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>
 </body>
 </html>

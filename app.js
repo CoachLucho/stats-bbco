@@ -398,7 +398,7 @@ function openEvent(m, i, draft) {
     dlg.querySelector('#ev-b').onchange = x => { e.b = x.target.value; };
     dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; if (e.t.includes(c)) e.t = e.t.filter(x => x !== c); else { const ex = exclus(m.roles[c]); e.t = [...e.t.filter(x => !ex.includes(m.roles[x])), c]; } dlg.querySelectorAll('[data-chip]').forEach(x => x.classList.toggle('on', e.t.includes(x.dataset.chip))); });
     dlg.querySelector('#ev-x').onclick = () => dlg.close();
-    dlg.querySelector('#ev-ok').onclick = () => { e.t = m.cols.filter(c => e.t.includes(c)); if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
+    dlg.querySelector('#ev-ok').onclick = () => { e.t = m.cols.filter(c => e.t.includes(c)); for (const g of EXCLUS) { const pris = e.t.filter(x => g.includes(m.roles[x])); if (pris.length > 1) { toast('Deux résultats contraires : gardez-en un seul'); return; } } if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
     const d = dlg.querySelector('#ev-del'); if (d) d.onclick = () => { m.events.splice(i, 1); dlg.close(); commit(m, draft); };
   };
   draw(); dlg.showModal();
@@ -713,5 +713,4 @@ document.addEventListener('click', async ev => {
 });
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').close(); });
 window.addEventListener('online', render); window.addEventListener('offline', render);
-navigator.serviceWorker?.addEventListener('controllerchange', () => toast('Appli mise à jour'));
 render(); initFirebase();

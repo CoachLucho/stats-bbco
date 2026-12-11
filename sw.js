@@ -1,5 +1,5 @@
 // Service worker : l'appli fonctionne hors ligne une fois installée.
-const VERSION = 'stats-bbco-2026-12-11c';
+const VERSION = 'stats-bbco-2026-12-11d';
 const CORE = ['./', 'index.html', 'app.js', 'stats.js', 'cards.js', 'emarque.js', 'vecocr.js', 'glyphs.json', 'pdf.min.js', 'pdf.worker.min.js', 'manifest.webmanifest',
   'img/bbco.png', 'img/u18.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
   'fonts/RobotoCondensed-ExtraBold.ttf', 'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSansNarrow-Regular.ttf', 'fonts/LiberationSansNarrow-Bold.ttf'];
@@ -21,9 +21,14 @@ self.addEventListener('fetch', e => {
   if (!local && !cdn) return; // Firestore, connexion Google : toujours par le réseau
   e.respondWith((async () => {
     const c = await caches.open(VERSION);
-    const hit = await c.match(r, { ignoreSearch: local });
-    const net = fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }).catch(() => null);
-    if (hit) { e.waitUntil(net); return hit; }
-    const res = await net; return res || (r.mode === 'navigate' ? c.match('index.html') : Response.error());
+    if (cdn) { const hit = await c.match(r); if (hit) return hit; const res = await fetch(r); if (res.ok) c.put(r, res.clone()); return res; }
+    // fichiers de l'appli : d'abord le réseau (toujours la dernière version), sinon la copie locale (hors ligne)
+    try {
+      const res = await Promise.race([fetch(r, { cache: 'no-cache' }), new Promise((_, rej) => setTimeout(() => rej('lent'), 4000))]);
+      if (res.ok) c.put(r, res.clone()); return res;
+    } catch (err) {
+      const hit = await c.match(r, { ignoreSearch: true }); if (hit) return hit;
+      return r.mode === 'navigate' ? (await c.match('index.html')) || Response.error() : Response.error();
+    }
   })());
 });
