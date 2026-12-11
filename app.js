@@ -1,6 +1,6 @@
 import * as S from './stats.js';
 import * as E from './emarque.js';
-import { drawTeam, drawPlayer, drawMatch, mmss, W, H, MW, MH } from './cards.js';
+import { drawTeam, drawPlayer, drawMatch, drawSystemes, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
 const FIREBASE = {
@@ -294,14 +294,14 @@ function vMatch(id) {
   const tr = canEdit() ? aTraiter(m) : [];
   const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
   let h = `<p><a href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
-   ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="pill noir" style="background:#333">QT${i + 1} ${q.n}-${q.e}</span>` : '').join('')}</div>` : ''}</div>
+   ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b>-<b>${q.e}</b></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
   if (tab === 'synthese') h += synthEquipe(m);
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
-  if (tab === 'visuel') h += `<div class="card"><canvas id="cv-match" width="${MW}" height="${MH}" style="width:100%;border-radius:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-match" data-nom="Match ${esc(libMatch(m))}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-match" data-nom="Match ${esc(libMatch(m))}">Partager</button></div></div>`;
+  if (tab === 'visuel') h += [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Systèmes et formes de jeu', MW, MH, `Systemes ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('');
   if (tab === 'events') h += `<div id="evzone"></div>`;
   if (tab === 'traiter') h += traiterHtml(m, tr);
   if (tab === 'infos') h += infosHtml(m);
@@ -318,10 +318,11 @@ function synthBlocs(d, f, nt = {}) {
   const dont = (lab, x, k) => `<div class="dont"><div class="row"><span class="grow">dont ${lab}</span><b>${f(x)}</b><span class="mut">${x != null && d.ptsAdv ? Math.round(100 * x / d.ptsAdv) + ' %' : ''}</span></div>${barre(part(x), '#141414')}${nt[k] ? `<small>${nt[k]}</small>` : ''}</div>`;
   const score = grp('Points', `<div class="duo">
     <div><span class="lab">Marqués</span><b class="gros">${f(d.pts)}</b>${nt.pts ? `<small>${nt.pts}</small>` : ''}</div>
-    <div class="ec ${ecart > 0 ? 'ok' : ecart < 0 ? 'bad' : ''}">${ecart > 0 ? '+' : ''}${f(ecart)}<small>écart</small></div>
-    <div><span class="lab">Encaissés</span><b class="gros noir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}${dont('sur jeu rapide', d.ptsJR, 'ptsJR')}${dont('en 2e chance', d.pts2c, 'pts2c')}</div></div>`, '', 'large');
-  const tir = ([lab, m, a, p]) => li(lab, p == null ? '–' : Math.round(100 * p) + ' %', `${f(m)} réussis sur ${f(a)}`, barre(p));
-  const tirs = grp('Tirs', d.tirs.map(tir).join(''));
+    <div><span class="lab">Encaissés</span><b class="gros noir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}</div>
+    <div class="ec ${ecart > 0 ? 'ok' : ecart < 0 ? 'bad' : ''}">${ecart > 0 ? '+' : ''}${f(ecart)}<small>écart</small></div></div>
+    <div class="donts">${dont('sur jeu rapide', d.ptsJR, 'ptsJR')}${dont('en 2e chance', d.pts2c, 'pts2c')}</div>`);
+  const tir = ([lab, m, a, p]) => `<div class="li"><div class="grow"><div class="row" style="align-items:baseline"><span class="lb grow">${lab}</span><span class="frac">${f(m)}<em>/${f(a)}</em></span></div>${barre(p)}</div><b class="vl">${p == null ? '–' : Math.round(100 * p) + ' %'}</b></div>`;
+  const tirs = grp('Tirs', d.tirs.map(tir).join(''), 'réussis / tentés');
   const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct)) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct)), `Total ${f(d.rd + d.ro)}`);
   const rend = grp('Possessions et rendements', li('Possessions', f(d.poss), nt.poss || '') +
     li('Rendement offensif', n2(d.rendOff), 'points marqués par possession' + (nt.rendOff ? ' · ' + nt.rendOff : '')) +
@@ -343,15 +344,31 @@ function synthEquipe(m) {
     rd: e.rd, ro: e.ro, rdPct: e.rdPct, roPct: e.roPct, bg: e.bg, pb: e.pb, pbPoss: e.poss ? e.pb / e.poss : null, bgPb: e.pb ? e.bg / e.pb : null, fp: e.fp, ev: e.ev
   }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' });
 }
+const tFrac = (m, a) => `<span class="fr">${m}/${a}</span><small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
 function tableJoueursMatch(m) {
-  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts);
-  return `<div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${mmss(s.sec)}</td><td><b>${s.pts}</b></td><td>${s.m2}/${s.a2}</td><td>${s.m3}/${s.a3}</td><td>${s.lfm}/${s.lfa}</td><td>${s.ro}</td><td>${s.rd}</td><td>${s.bg}</td><td>${s.pb}</td><td>${s.fp}</td><td><b>${s.ev}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
+  const mx = k => Math.max(...rows.map(r => r.s[k]));
+  const top = (k, v) => v > 0 && v === mx(k) ? ' class="top"' : '';
+  return `<div class="deco scroll"><table><thead><tr><th>#</th><th>Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${mmss(s.sec)}</td><td class="big${s.pts === mx('pts') && s.pts > 0 ? ' top' : ''}">${s.pts}</td><td>${tFrac(s.m2, s.a2)}</td><td>${tFrac(s.m3, s.a3)}</td><td>${tFrac(s.lfm, s.lfa)}</td><td${top('ro', s.ro)}>${s.ro}</td><td${top('rd', s.rd)}>${s.rd}</td><td${top('bg', s.bg)}>${s.bg}</td><td>${s.pb}</td><td${top('fp', s.fp)}>${s.fp}</td><td class="big${s.ev === mx('ev') && s.ev > 0 ? ' top' : ''}">${s.ev}</td></tr>`).join('')}</tbody></table></div>
+  <p class="mut">En rouge : meilleur total du match. Touchez un nom pour ouvrir la fiche du joueur.</p>`;
 }
-function formeTable(titre, obj, totalPoss) {
-  const keys = Object.keys(obj || {}); if (!keys.length) return '';
-  return `<div class="card scroll" style="padding:0"><div class="bloc" style="margin:0;border-radius:0"><h3>${titre}</h3></div><table><thead><tr><th></th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts/poss.</th><th>PB/poss.</th></tr></thead><tbody>${keys.sort((a, b) => obj[b].poss - obj[a].poss).map(k => { const f = obj[k], p = S.ptsOf({ ...f }); return `<tr><td>${esc(k)}</td><td>${f.poss}</td><td>${pct(f.poss, totalPoss)}</td><td>${f.m2}/${f.a2}</td><td>${f.m3}/${f.a3}</td><td>${f.lfm}/${f.lfa}</td><td>${f.to}</td><td>${f.fautes}</td><td><b>${p}</b></td><td>${n1(p / f.poss)}</td><td>${n1(f.to / f.poss)}</td></tr>`; }).join('')}</tbody></table></div>`;
+function formeTable(titre, obj, totalPoss, def, total) {
+  const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) return '';
+  const lignes = keys.map(k => [k, obj[k]]);
+  if (total && keys.length > 1) { const t = {}; for (const [, f] of lignes) for (const x in f) t[x] = (t[x] || 0) + (f[x] || 0); lignes.push(['Total', t]); }
+  const all = lignes.filter(([k]) => k !== 'Total').map(([, f]) => S.ptsOf({ ...f }) / (f.poss || 1)), mxR = Math.max(...all, 0.01);
+  const sum = lignes.filter(([k]) => k !== 'Total').reduce((a, [, f]) => [a[0] + S.ptsOf({ ...f }), a[1] + f.poss], [0, 0]), moy = sum[1] ? sum[0] / sum[1] : 0;
+  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'} · moyenne ${n2(moy)} pt / poss.</span></h4><div class="deco plat scroll"><table><thead><tr><th>${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:150px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(([k, f]) => {
+    const p = S.ptsOf({ ...f }), r = f.poss ? p / f.poss : 0, bon = def ? r <= moy : r >= moy, tot = k === 'Total';
+    return `<tr${tot ? ' class="tot"' : ''}><td class="nom">${esc(k)}</td><td><span class="fr">${f.poss}</span><small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2)}</td><td>${tFrac(f.m3, f.a3)}</td><td>${tFrac(f.lfm, f.lfa)}</td><td>${f.to}</td><td>${f.fautes}</td><td class="big">${p}</td><td><div class="rp"><span class="${tot ? '' : bon ? 'up' : 'down'}">${n2(r)}</span><div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%;background:${tot ? '#141414' : bon ? 'var(--ok)' : 'var(--rouge)'}"></i></div></div></td><td>${n2(f.poss ? f.to / f.poss : 0)}</td></tr>`;
+  }).join('')}</tbody></table></div></section>`;
 }
-function formesHtml(m) { const Fm = m.stats.formes, e = m.stats.equipe; return formeTable('Attaque · formes de jeu', Fm.att, e.poss) + formeTable('Attaque · systèmes', Fm.attSys, e.poss) + formeTable('Défense · formes de jeu (adversaire)', Fm.def, e.possDef) + formeTable('Défense · systèmes', Fm.defSys, e.possDef); }
+function formesHtml(m) {
+  const Fm = m.stats.formes, e = m.stats.equipe;
+  return `<p class="mut" style="margin-top:0">Vert : au-dessus de la moyenne du match en attaque (en dessous en défense). Rouge : l'inverse.</p>` +
+    formeTable('Attaque · systèmes (plays)', Fm.attSys, e.poss, false, true) + formeTable('Attaque · formes de jeu', Fm.att, e.poss, false, true) +
+    formeTable('Défense · systèmes', Fm.defSys, e.possDef, true, true) + formeTable("Défense · formes de jeu de l'adversaire", Fm.def, e.possDef, true, true);
+}
 const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
 function camembert(titre, sous, data, types) {
   const tot = data.reduce((s, d) => s + d.v, 0);
@@ -413,7 +430,9 @@ async function drawVisuelMatch(id) {
   const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
   await polices(); const logos = await chargeLogos(); const fondMatch = await img('img/fond-match.jpg');
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
-  drawMatch(cv.getContext('2d'), { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` });
+  const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
+  drawMatch(cv.getContext('2d'), d);
+  const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), d, S.ptsOf);
 }
 
 // ---------------- éditeur d'événements ----------------
@@ -423,13 +442,20 @@ let evF = { c: '', q: '' };
 // tags qui s'excluent : un seul résultat de tir par possession, un LF ne peut pas être marqué et raté, une seule valeur de 2e chance
 const EXCLUS = [['r2m', 'r2r', 'r3m', 'r3r'], ['lf1m', 'lf1r'], ['lf2m', 'lf2r'], ['lf3m', 'lf3r'], ['adv0', 'adv1', 'adv2', 'adv3']];
 const exclus = r => (EXCLUS.find(g => g.includes(r)) || []).filter(x => x !== r);
+const catCls = c => ({ Attaque: 'att', 'Défense': 'def', Rebond: 'reb' }[c] || 'aut');
+function tagCls(t) {
+  const r = S.roleOf(t, st.cfg, st.joueurs) || '';
+  if (r.startsWith('j:')) return 't-j'; if (/^(r2m|r3m|lf\dm)$/.test(r)) return 't-ok'; if (/^(r2r|r3r|lf\dr)$/.test(r)) return 't-rate';
+  if (r === 'perte' || r === 'to') return 't-to'; if (r === 'faute') return 't-faute'; if (r === 'sysA' || r === 'sysD') return 't-sys'; if (r.startsWith('adv')) return 't-adv'; return '';
+}
 function evEditor(m, draft) {
   const z = $('#evzone'); if (!z || !m) return;
   const q = evF.q.toLowerCase();
   const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!q || e.t.some(t => t.toLowerCase().includes(q)) || e.b.toLowerCase().includes(q)));
   z.innerHTML = `<div class="card"><div class="row"><label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => `<option ${evF.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="grow">Rechercher un tag ou un joueur<br><input id="evf-q" value="${esc(evF.q)}" style="width:100%"></label><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
   <p class="mut">${list.length} événement(s). Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
-  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" style="cursor:pointer"><td>${i + 2}</td><td>${esc(e.c)}</td><td>${esc(e.b)}</td><td>${e.t.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="legende"><span class="tag t-ok">Réussi</span><span class="tag t-rate">Raté</span><span class="tag t-to">Perte / type</span><span class="tag t-faute">Faute</span><span class="tag t-j">Joueur</span><span class="tag t-sys">Système</span><span class="tag t-adv">Points adverses</span></div>
+  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
   $('#evf-c').onchange = ev => { evF.c = ev.target.value; evEditor(m, draft); };
   $('#evf-q').oninput = ev => { evF.q = ev.target.value; clearTimeout(evEditor.t); evEditor.t = setTimeout(() => { evEditor(m, draft); const i = $('#evf-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
 }

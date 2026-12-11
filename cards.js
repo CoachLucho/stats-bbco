@@ -109,53 +109,152 @@ export function drawPlayer(c, d) {
   txt(c, (j.nom || '').toUpperCase(), 250, 1982, `60px ${CO}`, '#fff', 'left', 600);
 }
 // ---- feuille de match (paysage, à projeter ou envoyer) ----
-export function drawMatch(c, d) {
-  const { m, joueurs, logos, cfg, adv } = d; const e = m.stats.equipe, o = m.officiel || {};
+const f2 = x => (x == null || isNaN(x)) ? '-' : x.toFixed(2).replace('.', ',');
+const VERT = '#1d7a43', VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
+function enteteMatch(c, d, titre) {
+  const { m, logos, adv } = d; const e = m.stats.equipe, o = m.officiel || {};
   c.fillStyle = GRIS; c.fillRect(0, 0, MW, MH);
   if (d.fondMatch) c.drawImage(d.fondMatch, 0, 0, MW, 300); else { c.fillStyle = RED; c.fillRect(0, 0, MW, 300); }
   rond(c, logos.bbco, 150, 150, 110);
-  txt(c, (d.sousTitre || '').toUpperCase(), 300, 82, `bold 26px ${SA}`, '#fff', 'left', 1100, 6);
-  const gagne = e.pts > e.ptsAdv;
-  txt(c, `BBCO  ${e.pts} – ${e.ptsAdv}  ${(adv || 'ADVERSAIRE').toUpperCase()}`, 296, 182, `100px ${CO}`, '#fff', 'left', 1250);
-  c.font = `bold 30px ${SA}`; c.letterSpacing = '4px';
-  const res = gagne ? 'VICTOIRE' : e.pts < e.ptsAdv ? 'DÉFAITE' : 'NUL'; const rw = c.measureText(res).width + 44;
-  c.fillStyle = gagne ? '#fff' : NOIR; rr(c, 300, 214, rw, 54, 10); c.fill(); txt(c, res, 322, 252, `bold 30px ${SA}`, gagne ? RED : '#fff', 'left', 0, 4);
-  (o.qt || []).forEach((q, i) => { if (!q) return; const x = 1500 + i * 102; c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, x, 70, 92, 150, 12); c.fill(); txt(c, 'QT' + (i + 1), x + 46, 110, `bold 24px ${SA}`, '#e9bd6c', 'center', 0, 2); txt(c, String(q.n), x + 46, 160, `48px ${CO}`, '#fff'); txt(c, String(q.e), x + 46, 205, `36px ${CO}`, 'rgba(255,255,255,.75)'); });
-  // tuiles équipe
-  const tiles = [
-    ['2 PTS', `${e.m2}/${e.a2}`, pc(e.m2, e.a2)], ['3 PTS', `${e.m3}/${e.a3}`, pc(e.m3, e.a3)], ['LANCERS FRANCS', `${e.lfm}/${e.lfa}`, pc(e.lfm, e.lfa)],
-    ['REBONDS DÉF.', String(e.rd), e.rdPct != null ? Math.round(e.rdPct * 100) + '%' : ''], ['REBONDS OFF.', String(e.ro), e.roPct != null ? Math.round(e.roPct * 100) + '%' : ''],
-    ['BALLONS GAGNÉS', String(e.bg), ''], ['BALLES PERDUES', String(e.pb), e.poss ? f1(e.pb / e.poss) + ' / poss.' : ''],
-    ['PTS / POSSESSION', f1(e.poss ? e.pts / e.poss : null), 'déf. ' + f1((e.possDef || e.poss) ? e.ptsAdv / (e.possDef || e.poss) : null)],
-    ['ENCAISSÉS JEU RAPIDE', String(e.ptsJR ?? '-'), ''], ['ENCAISSÉS 2E CHANCE', String(e.pts2c ?? '-'), ''], ['FAUTES PROVOQUÉES', String(e.fp), ''], ['ÉVAL ÉQUIPE', String(e.ev), '']
-  ];
-  tiles.forEach((t, i) => {
-    const x = 40 + (i % 2) * 318, y = 330 + Math.floor(i / 2) * 116;
-    c.fillStyle = '#fff'; rr(c, x, y, 302, 104, 14); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
-    c.fillStyle = RED; c.fillRect(x, y + 16, 6, 72);
-    txt(c, t[0], x + 24, y + 34, `bold 18px ${SA}`, BROWN, 'left', 270, 2);
-    txt(c, t[1], x + 24, y + 88, `52px ${CO}`, NOIR, 'left');
-    if (t[2]) txt(c, t[2], x + 284, y + 88, `40px ${CO}`, RED, 'right');
+  txt(c, (d.sousTitre || '').toUpperCase(), 300, 92, `bold 26px ${SA}`, '#fff', 'left', 780, 6);
+  txt(c, `BBCO – ${(adv || 'ADVERSAIRE').toUpperCase()}`, 296, 182, `88px ${CO}`, '#fff', 'left', 780);
+  if (titre) txt(c, titre, 300, 244, `bold 24px ${SA}`, '#e9bd6c', 'left', 780, 4);
+  // score dans un cartouche noir, BBCO en vert (victoire) ou rouge (défaite)
+  const avecQT = o.qt && o.qt.some(Boolean), sx = avecQT ? 1110 : 1180, sw = avecQT ? 370 : 680; c.fillStyle = NOIR; rr(c, sx, 62, sw, 176, 18); c.fill();
+  const col = e.pts > e.ptsAdv ? VERT_C : e.pts < e.ptsAdv ? ROUGE_C : '#fff';
+  const a = String(e.pts), b = String(e.ptsAdv), sep = ' – '; let fs = 124, wa, ws, wb;
+  do { c.font = `${fs}px ${CO}`; wa = c.measureText(a).width; ws = c.measureText(sep).width; wb = c.measureText(b).width; fs -= 4; } while (wa + ws + wb > sw - 50 && fs > 40);
+  const F = `${fs + 4}px ${CO}`, x0 = sx + (sw - (wa + ws + wb)) / 2;
+  txt(c, a, x0, 196, F, col, 'left'); txt(c, sep, x0 + wa, 196, F, '#fff', 'left'); txt(c, b, x0 + wa + ws, 196, F, '#fff', 'left');
+  (o.qt || []).forEach((q, i) => {
+    if (!q) return; const x = 1500 + i * 102; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 62, 92, 176, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+    txt(c, 'QT' + (i + 1), x + 46, 104, `bold 24px ${SA}`, '#e9bd6c', 'center', 0, 2);
+    txt(c, String(q.n), x + 46, 160, `52px ${CO}`, q.n > q.e ? VERT_C : q.n < q.e ? ROUGE_C : '#fff'); txt(c, String(q.e), x + 46, 212, `40px ${CO}`, '#fff');
   });
-  // tableau joueurs
-  const cols = [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 90, 'min'], ['PTS', 80, 'pts'], ['2 PTS', 100, 'p2'], ['3 PTS', 100, 'p3'], ['LF', 100, 'lf'], ['RO', 64, 'ro'], ['RD', 64, 'rd'], ['BG', 64, 'bg'], ['PB', 64, 'pb'], ['FP', 64, 'fp'], ['ÉVAL', 90, 'ev']];
-  const X0 = 690, Y0 = 330; let x = X0;
-  c.fillStyle = NOIR; rr(c, X0, Y0, 1190, 56, 12); c.fill();
-  const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
-  cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 37, `bold 20px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
-  const rows = joueurs.slice().sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
-  const maxP = Math.max(...rows.map(r => r.s.pts)), maxE = Math.max(...rows.map(r => r.s.ev));
-  const rh = Math.min(54, Math.floor(650 / Math.max(rows.length, 1)));
-  rows.forEach((r, k) => {
-    const y = Y0 + 64 + k * rh; c.fillStyle = k % 2 ? '#fff' : '#faf6f6'; c.fillRect(X0, y, 1190, rh - 4);
-    const s = r.s; const vals = { num: String(r.j?.num ?? ''), nom: r.nom, min: mmss(s.sec), pts: String(s.pts), p2: `${s.m2}/${s.a2}`, p3: `${s.m3}/${s.a3}`, lf: `${s.lfm}/${s.lfa}`, ro: s.ro, rd: s.rd, bg: s.bg, pb: s.pb, fp: s.fp, ev: String(s.ev) };
-    cols.forEach(([l, w, k2], i) => {
-      const hot = (k2 === 'pts' && s.pts === maxP && maxP > 0) || (k2 === 'ev' && s.ev === maxE && maxE > 0);
-      const font = k2 === 'nom' ? `bold 24px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `34px ${CO}` : `26px ${NA}`;
-      txt(c, String(vals[k2]), xs[i] + (i === 1 ? 14 : w / 2), y + rh / 2 + 9, font, hot ? RED : NOIR, i === 1 ? 'left' : 'center', w - 8);
-    });
-  });
+}
+function piedMatch(c, d) {
   c.fillStyle = NOIR; c.fillRect(0, MH - 46, MW, 46);
   txt(c, 'BEAUVAIS BASKET CLUB OISE · BBCO', 40, MH - 15, `bold 20px ${SA}`, '#fff', 'left', 0, 6);
-  txt(c, (cfg.equipe || '').toUpperCase() + ' · ' + (cfg.saison || ''), MW - 40, MH - 15, `bold 20px ${SA}`, '#e9bd6c', 'right', 0, 4);
+  txt(c, (d.cfg.equipe || '').toUpperCase() + ' · ' + (d.cfg.saison || ''), MW - 40, MH - 15, `bold 20px ${SA}`, '#e9bd6c', 'right', 0, 4);
 }
+function titreBloc(c, x, y, w, t, extra) {
+  c.fillStyle = NOIR; rr(c, x, y, w, 44, 12); c.fill(); c.fillRect(x, y + 20, w, 24); c.fillStyle = RED; c.fillRect(x, y + 40, w, 4);
+  txt(c, t, x + 16, y + 29, `bold 17px ${SA}`, '#fff', 'left', w - 32, 3);
+  if (extra) txt(c, extra, x + w - 16, y + 29, `bold 15px ${SA}`, '#e9bd6c', 'right', 0, 2);
+}
+function barreC(c, x, y, w, f, coul) { c.fillStyle = '#ece6e6'; rr(c, x, y, w, 9, 4.5); c.fill(); if (f > 0) { c.fillStyle = coul || RED; rr(c, x, y, Math.max(9, w * Math.min(1, f)), 9, 4.5); c.fill(); } }
+// bloc : titre noir + lignes { lab, val, sous, frac, bar, coul }
+function blocC(c, x, y, w, titre, lignes, extra) {
+  const hs = lignes.map(l => l.frac != null ? 74 : l.duo ? 66 : 56), h = 44 + hs.reduce((a, b) => a + b, 0) + 6;
+  c.fillStyle = '#fff'; rr(c, x, y, w, h, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke(); titreBloc(c, x, y, w, titre, extra);
+  let yy = y + 44;
+  lignes.forEach((l, i) => {
+    if (i) { c.fillStyle = '#eee'; c.fillRect(x + 12, yy, w - 24, 2); }
+    if (l.duo) { // ballons gagnés / balles perdues
+      txt(c, String(l.duo[0]), x + 16, yy + 38, `40px ${CO}`, RED, 'left'); c.font = `40px ${CO}`; const wa = c.measureText(String(l.duo[0])).width;
+      txt(c, 'GAGNÉS', x + 24 + wa, yy + 36, `bold 14px ${SA}`, BROWN, 'left', 0, 2);
+      txt(c, 'PERDUS', x + w - 16, yy + 36, `bold 14px ${SA}`, BROWN, 'right', 0, 2); c.font = `bold 14px ${SA}`; c.letterSpacing = '2px'; const wp = c.measureText('PERDUS').width; c.letterSpacing = '0px';
+      txt(c, String(l.duo[1]), x + w - 24 - wp, yy + 38, `40px ${CO}`, NOIR, 'right');
+      const t = l.duo[0] + l.duo[1]; c.fillStyle = NOIR; rr(c, x + 16, yy + 48, w - 32, 10, 5); c.fill(); if (t) { c.fillStyle = RED; rr(c, x + 16, yy + 48, (w - 32) * l.duo[0] / t, 10, 5); c.fill(); }
+    } else if (l.frac != null) { // libellé, puis « 14/68 » en grand + barre, valeur à droite
+      c.font = `46px ${CO}`; const vw = c.measureText(l.val).width;
+      txt(c, l.lab, x + 16, yy + 28, `bold 19px ${SA}`, NOIR, 'left', w - 40 - vw);
+      txt(c, l.frac, x + 16, yy + 62, `30px ${CO}`, NOIR, 'left'); c.font = `30px ${CO}`; const fw = c.measureText(l.frac).width;
+      if (l.bar != null) barreC(c, x + 28 + fw, yy + 48, w - 56 - fw - vw, l.bar, l.barCoul);
+      txt(c, l.val, x + w - 16, yy + 57, `46px ${CO}`, l.coul || RED, 'right');
+    } else {
+      c.font = `42px ${CO}`; const vw = c.measureText(l.val).width;
+      txt(c, l.lab, x + 16, yy + (l.sous ? 26 : 35), `bold 19px ${SA}`, NOIR, 'left', w - 44 - vw);
+      if (l.sous) txt(c, l.sous, x + 16, yy + 46, `16px ${NA}`, '#8a8a8a', 'left', w - 44 - vw);
+      txt(c, l.val, x + w - 16, yy + 42, `42px ${CO}`, l.coul || RED, 'right');
+    }
+    yy += hs[i];
+  });
+  return y + h;
+}
+export function drawMatch(c, d) {
+  const { m, joueurs } = d; const e = m.stats.equipe;
+  enteteMatch(c, d, '');
+  const pc0 = (a, b) => b ? Math.round(100 * a / b) + ' %' : '-', fr = (a, b) => b ? a / b : 0;
+  const GW = 302, X1 = 40, X2 = 356, G = 12;
+  let y = 324;
+  y = blocC(c, X1, y, GW, 'TIRS', [
+    { lab: '2 points', frac: `${e.m2}/${e.a2}`, val: pc0(e.m2, e.a2), bar: fr(e.m2, e.a2) }, { lab: '3 points', frac: `${e.m3}/${e.a3}`, val: pc0(e.m3, e.a3), bar: fr(e.m3, e.a3) },
+    { lab: 'Lancers francs', frac: `${e.lfm}/${e.lfa}`, val: pc0(e.lfm, e.lfa), bar: fr(e.lfm, e.lfa) }]) + G;
+  y = blocC(c, X1, y, GW, 'REBONDS', [
+    { lab: 'Défensifs', sous: e.rdPct != null ? Math.round(e.rdPct * 100) + ' % des rebonds déf.' : '', val: String(e.rd) },
+    { lab: 'Offensifs', sous: e.roPct != null ? Math.round(e.roPct * 100) + ' % des tirs ratés' : '', val: String(e.ro) }], 'TOTAL ' + (e.rd + e.ro)) + G;
+  blocC(c, X1, y, GW, 'ACTIONS SUPPL.', [{ lab: 'Fautes provoquées', val: String(e.fp) }, { lab: 'Éval équipe', val: String(e.ev) }]);
+  y = 324;
+  y = blocC(c, X2, y, GW, 'POINTS ENCAISSÉS', [
+    { lab: 'Sur jeu rapide', frac: String(e.ptsJR ?? '-'), val: e.ptsAdv && e.ptsJR != null ? pc0(e.ptsJR, e.ptsAdv) : '-', bar: fr(e.ptsJR || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR },
+    { lab: 'En 2e chance', frac: String(e.pts2c ?? '-'), val: e.ptsAdv && e.pts2c != null ? pc0(e.pts2c, e.ptsAdv) : '-', bar: fr(e.pts2c || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR }]) + G;
+  const pd = e.possDef || e.poss;
+  y = blocC(c, X2, y, GW, 'POSSESSIONS', [
+    { lab: 'Possessions', val: String(e.poss ?? '-') }, { lab: 'Rendement off.', sous: 'points / possession', val: f2(e.poss ? e.pts / e.poss : null) },
+    { lab: 'Rendement déf.', sous: 'encaissés / possession', val: f2(pd ? e.ptsAdv / pd : null), coul: NOIR }]) + G;
+  blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }, { lab: 'PB par possession', val: f2(e.poss ? e.pb / e.poss : null), coul: NOIR }]);
+  // tableau joueurs
+  const cols = [['#', 56, 'num'], ['JOUEUR', 246, 'nom'], ['MIN', 86, 'min'], ['PTS', 78, 'pts'], ['2 PTS', 100, 'p2'], ['3 PTS', 100, 'p3'], ['LF', 100, 'lf'], ['RO', 62, 'ro'], ['RD', 62, 'rd'], ['BG', 62, 'bg'], ['PB', 62, 'pb'], ['FP', 62, 'fp'], ['ÉVAL', 86, 'ev']];
+  const X0 = 688, Y0 = 324, TW = 1192; let x = X0;
+  const rows = joueurs.slice().sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
+  const rh = Math.min(58, Math.floor(640 / Math.max(rows.length, 1)));
+  c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + rows.length * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
+  titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
+  cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 29, `bold 18px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
+  const mx = k => Math.max(...rows.map(r => r.s[k]));
+  rows.forEach((r, k) => {
+    const y = Y0 + 48 + k * rh; c.fillStyle = k % 2 ? '#fff' : '#faf6f6'; c.fillRect(X0 + 2, y, TW - 4, rh);
+    const s = r.s; const vals = { num: String(r.j?.num ?? ''), nom: r.nom, min: mmss(s.sec), pts: String(s.pts), p2: `${s.m2}/${s.a2}`, p3: `${s.m3}/${s.a3}`, lf: `${s.lfm}/${s.lfa}`, ro: s.ro, rd: s.rd, bg: s.bg, pb: s.pb, fp: s.fp, ev: String(s.ev) };
+    cols.forEach(([l, w, k2], i) => {
+      const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = y + rh / 2;
+      if (k2 === 'num') { c.fillStyle = NOIR; c.beginPath(); c.arc(cx, cy, 17, 0, 7); c.fill(); txt(c, vals.num, cx, cy + 8, `22px ${CO}`, '#fff'); return; }
+      const hot = ['pts', 'ev', 'ro', 'rd', 'bg', 'fp'].includes(k2) && s[k2] > 0 && s[k2] === mx(k2);
+      const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `36px ${CO}` : ['p2', 'p3', 'lf'].includes(k2) ? `30px ${CO}` : `26px ${NA}`;
+      txt(c, String(vals[k2]), cx, cy + 10, font, hot ? RED : NOIR, i === 1 ? 'left' : 'center', w - 8);
+    });
+  });
+  piedMatch(c, d);
+}
+export function drawSystemes(c, d, ptsOf) {
+  const { m } = d; const e = m.stats.equipe, F = m.stats.formes || {};
+  enteteMatch(c, d, 'EFFICACITÉ DES SYSTÈMES ET FORMES DE JEU');
+  const panneau = (x, titre, sections, totalPoss, def) => {
+    const PW = 904, cols = [['', 196], ['POSS.', 84], ['2 PTS', 96], ['3 PTS', 96], ['LF', 96], ['PB', 60], ['FTES', 62], ['PTS', 66], ['PTS / POSS.', 148]];
+    const lignes = []; let nSub = 0;
+    for (const [st, obj] of sections) {
+      const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) continue; nSub++;
+      lignes.push({ sub: st }); keys.forEach(k => lignes.push({ k, f: obj[k] }));
+      if (keys.length > 1) { const t = {}; keys.forEach(k => { for (const z in obj[k]) t[z] = (t[z] || 0) + (obj[k][z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true }); }
+    }
+    const nR = lignes.length - nSub, avail = 992 - 324 - 48 - nSub * 34, rh = Math.min(54, Math.floor(avail / Math.max(nR, 1)));
+    const H = 48 + nSub * 34 + nR * rh + 6;
+    c.fillStyle = '#fff'; rr(c, x, 324, PW, H, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke(); titreBloc(c, x, 324, PW, titre);
+    let cx = x; const xs = cols.map(([, w]) => { const r = cx; cx += w; return r; });
+    cols.forEach(([l, w], i) => i && txt(c, l, xs[i] + w / 2, 353, `bold 15px ${SA}`, '#fff', 'center', w - 4, 1));
+    const vals = lignes.filter(l => l.f && !l.tot).map(l => ptsOf({ ...l.f }) / (l.f.poss || 1)), mxR = Math.max(...vals, .01);
+    let y = 372, k = 0;
+    for (const l of lignes) {
+      if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(x + 2, y, PW - 4, 34); txt(c, l.sub, x + 16, y + 23, `bold 15px ${SA}`, RED, 'left', 0, 3); y += 34; k = 0; continue; }
+      const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0;
+      c.fillStyle = l.tot ? '#ece6e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
+      const cy = y + rh / 2 + 9, fnt = `${Math.min(30, rh - 16)}px ${CO}`;
+      txt(c, l.k, xs[0] + 16, cy, `bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 176);
+      txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
+      [[f.m2, f.a2], [f.m3, f.a3], [f.lfm, f.lfa]].forEach(([a, b], i) => txt(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, NOIR));
+      txt(c, String(f.to), xs[5] + 30, cy, fnt, NOIR); txt(c, String(f.fautes), xs[6] + 31, cy, fnt, NOIR); txt(c, String(p), xs[7] + 33, cy, fnt, NOIR);
+      const moy = LMOY.v, bon = def ? r <= moy : r >= moy, coul = l.tot ? NOIR : bon ? VERT : RED;
+      txt(c, f2(r), xs[8] + 62, cy, fnt, coul, 'right'); barreC(c, xs[8] + 72, y + rh / 2 - 4, 64, l.tot ? Math.min(1, r / mxR) : r / mxR, coul);
+      y += rh;
+    }
+  };
+  const moyenne = o => { let p = 0, n = 0; for (const f of Object.values(o || {})) { p += ptsOf({ ...f }); n += f.poss; } return n ? p / n : 0; };
+  const P = (x, titre, secs, tp, def, moy) => { LMOY.v = moy; panneau(x, titre, secs, tp, def); };
+  const sections = (a, b, la, lb) => [[la, a], [lb, b]];
+  const mA = moyenne(F.att), mD = moyenne(F.def);
+  P(40, 'ATTAQUE', sections(F.attSys, F.att, 'SYSTÈMES (PLAYS)', 'FORMES DE JEU'), e.poss, false, mA);
+  P(976, 'DÉFENSE', sections(F.defSys, F.def, 'SYSTÈMES DÉFENSIFS', "FORMES DE JEU DE L'ADVERSAIRE"), e.possDef || e.poss, true, mD);
+  txt(c, 'Pts / poss. en vert : mieux que la moyenne du match (au-dessus en attaque, en dessous en défense).', 40, 1022, `17px ${NA}`, '#8a8a8a', 'left');
+  piedMatch(c, d);
+}
+const LMOY = { v: 0 };
