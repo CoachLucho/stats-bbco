@@ -373,6 +373,9 @@ async function drawVisuelMatch(id) {
 const GROUPES = [['Résultat', r => ['r2m', 'r2r', 'r3m', 'r3r', 'perte'].includes(r)], ['Fautes et LF', r => r === 'faute' || /^lf/.test(r || '')], ['Joueurs', r => r?.startsWith('j:')], ['Types de perte', r => r === 'to'], ['Systèmes d’attaque', r => r === 'sysA'], ['Systèmes de défense', r => r === 'sysD'], ['Points 2e chance / vide', r => /^adv/.test(r || '')], ['Autres', r => r === 'ign' || !r]];
 const BTN = { Attaque: S.BOUTONS_JEU, 'Défense': S.BOUTONS_JEU, Rebond: ['Off', 'Def', 'Off adv'] };
 let evF = { c: '', q: '' };
+// tags qui s'excluent : un seul résultat de tir par possession, un LF ne peut pas être marqué et raté, une seule valeur de 2e chance
+const EXCLUS = [['r2m', 'r2r', 'r3m', 'r3r'], ['lf1m', 'lf1r'], ['lf2m', 'lf2r'], ['lf3m', 'lf3r'], ['adv0', 'adv1', 'adv2', 'adv3']];
+const exclus = r => (EXCLUS.find(g => g.includes(r)) || []).filter(x => x !== r);
 function evEditor(m, draft) {
   const z = $('#evzone'); if (!z || !m) return;
   const q = evF.q.toLowerCase();
@@ -393,7 +396,7 @@ function openEvent(m, i, draft) {
     <div class="row" style="margin-top:16px"><button id="ev-ok">Valider</button><button class="ghost" id="ev-x">Annuler</button>${isNew ? '' : '<button class="noir" id="ev-del">Supprimer</button>'}</div>`;
     dlg.querySelector('#ev-c').onchange = x => { e.c = x.target.value; e.b = BTN[e.c][0]; draw(); };
     dlg.querySelector('#ev-b').onchange = x => { e.b = x.target.value; };
-    dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; e.t = e.t.includes(c) ? e.t.filter(x => x !== c) : [...e.t, c]; b.classList.toggle('on'); });
+    dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; if (e.t.includes(c)) e.t = e.t.filter(x => x !== c); else { const ex = exclus(m.roles[c]); e.t = [...e.t.filter(x => !ex.includes(m.roles[x])), c]; } dlg.querySelectorAll('[data-chip]').forEach(x => x.classList.toggle('on', e.t.includes(x.dataset.chip))); });
     dlg.querySelector('#ev-x').onclick = () => dlg.close();
     dlg.querySelector('#ev-ok').onclick = () => { e.t = m.cols.filter(c => e.t.includes(c)); if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
     const d = dlg.querySelector('#ev-del'); if (d) d.onclick = () => { m.events.splice(i, 1); dlg.close(); commit(m, draft); };
