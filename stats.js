@@ -88,26 +88,30 @@ function addShot(o, rr) {
 export function statsMatch(m) {
   const roles = m.roles || {};
   const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
-  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, jpSans = forme();
+  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, jpSans = forme(), play = forme(), dpIndiv = forme(), zone = forme();
+  const ajoute = (g, rr, foul) => { addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; };
   const jl = id => (J[id] = J[id] || Z());
   for (const e of m.events || []) {
-    const rr = {}, pl = [], sys = [], tos = [];
-    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) pl.push(r.slice(2)); else if (r === 'sysA' || r === 'sysD') sys.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
+    const rr = {}, pl = [], sysA = [], sysD = [], tos = [];
+    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) pl.push(r.slice(2)); else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
     const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
     if (e.c === 'Attaque') {
       poss++;
       addShot(eq, rr); if (rr.perte) eq.pb++; eq.fp += foul;
       for (const id of pl) { const s = jl(id); addShot(s, rr); if (rr.perte) s.pb++; s.fp += foul; }
       const f = att[e.b] = att[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
-      for (const s of sys) { const g = attSys[s] = attSys[s] || forme(); addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; }
-      if (e.b === 'Jeu placé' && !sys.length) { addShot(jpSans, rr); jpSans.poss++; if (rr.perte) jpSans.to++; jpSans.fautes += foul; }
+      // systèmes d'attaque (plays) : seulement les tags de rôle « système d'attaque »
+      for (const s of sysA) ajoute(attSys[s] = attSys[s] || forme(), rr, foul);
+      if (sysA.length) ajoute(play, rr, foul); else if (e.b === 'Jeu placé') ajoute(jpSans, rr, foul);
       if (rr.perte) for (const t of tos) toPB[t] = (toPB[t] || 0) + 1;
     } else if (e.c === 'Défense') {
       possDef++;
       addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
       for (const id of pl) { const s = jl(id); if (rr.perte) s.bg++; }
       const f = def[e.b] = def[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
-      for (const s of sys) { const g = defSys[s] = defSys[s] || forme(); addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; }
+      // défenses de zone : seulement les tags de rôle « système de défense » (ex. 1-3-1)
+      for (const s of sysD) ajoute(defSys[s] = defSys[s] || forme(), rr, foul);
+      if (sysD.length) ajoute(zone, rr, foul); else if (e.b === 'Jeu placé') ajoute(dpIndiv, rr, foul);
       if (rr.perte) for (const t of tos) toBG[t] = (toBG[t] || 0) + 1;
       if (e.b !== 'Jeu placé') ptsJR += ptsOf({ ...Z(), ...countShot(rr) });
     } else if (e.c === 'Rebond') {
@@ -136,7 +140,7 @@ export function statsMatch(m) {
     roPct: ratesNous ? eq.ro / ratesNous : null
   };
   equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
-  return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans }, to: { pb: toPB, bg: toBG } };
+  return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, dpIndiv, zone }, to: { pb: toPB, bg: toBG } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
 
@@ -175,14 +179,28 @@ export function aggEquipe(matchs) {
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
 export function aggFormes(matchs) {
   const ms = matchs.filter(m => m.stats?.formes && m.source !== 'excel');
-  const out = { att: {}, def: {}, attSys: {}, defSys: {}, jpSans: {}, n: ms.length, poss: 0, possDef: 0, ms };
+  const out = { att: {}, def: {}, attSys: {}, defSys: {}, jpSans: {}, play: {}, dpIndiv: {}, zone: {}, n: ms.length, poss: 0, possDef: 0, ms };
   for (const m of ms) {
     out.poss += m.stats.equipe.poss || 0; out.possDef += m.stats.equipe.possDef || m.stats.equipe.poss || 0;
-    for (const x in m.stats.formes.jpSans || {}) out.jpSans[x] = (out.jpSans[x] || 0) + (m.stats.formes.jpSans[x] || 0);
+    for (const g of ['jpSans', 'play', 'dpIndiv', 'zone']) for (const x in m.stats.formes[g] || {}) out[g][x] = (out[g][x] || 0) + (m.stats.formes[g][x] || 0);
     for (const g of ['att', 'def', 'attSys', 'defSys']) for (const [k, f] of Object.entries(m.stats.formes[g] || {})) {
       const o = out[g][k] || (out[g][k] = {}); for (const x in f) o[x] = (o[x] || 0) + (f[x] || 0);
     }
   }
   return out;
 }
+// lignes du tableau « formes de jeu » : Jeu placé total, puis ses deux parts (hors total), puis les autres formes
+export function lignesFormes(F, def) {
+  const base = (def ? F.def : F.att) || {}; if (!Object.keys(base).length) return [];
+  const parts = def ? [['Jeu placé en individuelle', F.dpIndiv], ['Défense de zone', F.zone]] : [['Jeu placé sans play', F.jpSans], ['Play', F.play]];
+  const keys = Object.keys(base).sort((a, b) => a === 'Jeu placé' ? -1 : b === 'Jeu placé' ? 1 : base[b].poss - base[a].poss);
+  const out = [];
+  for (const k of keys) {
+    out.push({ k: k === 'Jeu placé' ? 'Jeu placé total' : k, f: base[k] });
+    if (k === 'Jeu placé') for (const [l, f] of parts) if (f?.poss) out.push({ k: l, f, horsTotal: true });
+  }
+  if (!base['Jeu placé']) for (const [l, f] of parts) if (f?.poss) out.push({ k: l, f, horsTotal: true });
+  return out;
+}
+export const lignesSys = obj => Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss).map(k => ({ k, f: obj[k] }));
 export const progression = (avant, apres) => (avant == null || apres == null || avant === 0) ? null : (apres - avant) / Math.abs(avant);

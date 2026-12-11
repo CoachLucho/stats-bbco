@@ -239,22 +239,24 @@ function txtX(c, s, x, y, font, e, align = 'center', max) {
   }
   txt(c, s, x, y, font, e === 'worst' ? '#fff' : NOIR, align, max);
 }
-export function drawSystemes(c, d, ptsOf) {
+export function drawSystemes(c, d, S) {
+  const ptsOf = S.ptsOf;
   const { m } = d; const e = m.stats.equipe, F = m.stats.formes || {};
   enteteMatch(c, d, 'EFFICACITÉ DES SYSTÈMES ET FORMES DE JEU');
   const panneau = (x, titre, sections, totalPoss, def) => {
     const PW = 904, cols = [['', 196], ['POSS.', 84], ['2 PTS', 96], ['3 PTS', 96], ['LF', 96], ['PB', 60], ['FTES', 62], ['PTS', 66], ['PTS / POSS.', 148]];
     const lignes = []; let nSub = 0;
-    for (const [st, obj, jps] of sections) {
-      const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) continue; nSub++;
-      const sec = []; keys.forEach(k => { sec.push({ k: jps && k === 'Jeu placé' ? 'Jeu placé total' : k, f: obj[k] }); if (jps && k === 'Jeu placé' && jps.poss) sec.push({ k: 'Jeu placé sans play', f: jps }); });
-      // classement dans la section
+    for (const [st, sec0, avecTotal] of sections) {
+      if (!sec0.length) continue; nSub++;
+      const sec = sec0.map(l => ({ ...l }));
+      // classement dans la section (les parts du jeu placé comprises)
       const sg = def ? -1 : 1, base = sec;
       const M = { p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
       const E = {}; for (const k in M) E[k] = extremes(base.map(l => M[k][0](l.f)), M[k][1]);
       sec.forEach(l => { l.ext = {}; for (const k in M) l.ext[k] = E[k](M[k][0](l.f)); });
       lignes.push({ sub: st }, ...sec);
-      if (keys.length > 1) { const t = {}; keys.forEach(k => { for (const z in obj[k]) t[z] = (t[z] || 0) + (obj[k][z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
+      const somme = sec.filter(l => !l.horsTotal);
+      if (avecTotal && somme.length > 1) { const t = {}; somme.forEach(l => { for (const z in l.f) t[z] = (t[z] || 0) + (l.f[z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
     }
     const nR = lignes.length - nSub, avail = 992 - 324 - 48 - nSub * 34, rh = Math.min(54, Math.floor(avail / Math.max(nR, 1)));
     const H = 48 + nSub * 34 + nR * rh + 6;
@@ -276,8 +278,8 @@ export function drawSystemes(c, d, ptsOf) {
       y += rh;
     }
   };
-  panneau(40, 'ATTAQUE', [['SYSTÈMES (PLAYS)', F.attSys], ['FORMES DE JEU', F.att, F.jpSans]], e.poss, false);
-  panneau(976, 'DÉFENSE', [['SYSTÈMES DÉFENSIFS', F.defSys], ["FORMES DE JEU DE L'ADVERSAIRE", F.def]], e.possDef || e.poss, true);
+  panneau(40, 'ATTAQUE', [['FORMES DE JEU', S.lignesFormes(F, false), true], ['SYSTÈMES (PLAYS)', S.lignesSys(F.attSys), false]], e.poss, false);
+  panneau(976, 'DÉFENSE', [["FORMES DE JEU DE L'ADVERSAIRE", S.lignesFormes(F, true), true], ['SYSTÈMES (ZONES)', S.lignesSys(F.defSys), false]], e.possDef || e.poss, true);
   c.fillStyle = JAUNE; rr(c, 40, 1006, 22, 22, 5); c.fill(); txt(c, 'meilleur', 68, 1024, `18px ${NA}`, '#555', 'left');
   c.fillStyle = ROUGE_X; rr(c, 150, 1006, 22, 22, 5); c.fill(); txt(c, 'moins bon de chaque section (en défense : moins de points encaissés = meilleur)', 178, 1024, `18px ${NA}`, '#555', 'left');
   piedMatch(c, d);

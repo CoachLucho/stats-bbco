@@ -480,13 +480,12 @@ function tableJoueursMatch(m) {
   return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td><td>${tFrac(s.m2, s.a2, C.p2(s))}</td><td>${tFrac(s.m3, s.a3, C.p3(s))}</td><td>${tFrac(s.lfm, s.lfa, C.lf(s))}</td><td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}</tbody></table></div>
   ${LEG_EXT.replace('</p>', ' Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
-// jpSans : ligne « Jeu placé sans play » sous « Jeu placé total »
-function formeTable(titre, obj, totalPoss, def, total, jpSans) {
-  const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) return '';
-  let lignes = keys.map(k => ({ k, f: obj[k] }));
-  if (jpSans && jpSans.poss && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, horsTotal: true }); }
-  const base = lignes.slice();
-  if (total && keys.length > 1) { const t = {}; for (const l of lignes.filter(l => !l.horsTotal)) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
+// lignes : [{ k, f, horsTotal }] ; les lignes « hors total » (parts du jeu placé) sont classées mais pas additionnées
+function formeTable(titre, lignes, totalPoss, def, total) {
+  if (!lignes.length) return '';
+  lignes = lignes.slice(); const base = lignes.slice();
+  const somme = lignes.filter(l => !l.horsTotal);
+  if (total && somme.length > 1) { const t = {}; for (const l of somme) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
   const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
   const M = { p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
   const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(base.map(l => fn(l.f)), sens); E[k] = l => l.tot ? '' : g(fn(l.f)); }
@@ -496,33 +495,33 @@ function formeTable(titre, obj, totalPoss, def, total, jpSans) {
     return `<tr class="${l.tot ? 'tot' : ''}"><td class="nom">${esc(l.k)}</td><td>${xb('', f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${l.tot ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
-// suivi annuel des formes de jeu : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
-function suiviFormes(titre, ms, g, def) {
-  const get = (m, k) => k === 'Jeu placé sans play' ? m.stats.formes.jpSans : m.stats.formes[g]?.[k];
-  const tot = S.aggFormes(ms), T = k => k === 'Jeu placé sans play' ? tot.jpSans : tot[g][k];
-  let cles = [...new Set(ms.flatMap(m => Object.keys(m.stats.formes[g] || {})))]; if (!cles.length) return '';
-  cles.sort((a, b) => tot[g][b].poss - tot[g][a].poss);
-  if (g === 'att' && cles.includes('Jeu placé') && tot.jpSans?.poss) cles.splice(cles.indexOf('Jeu placé') + 1, 0, 'Jeu placé sans play');
+// suivi annuel : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
+function suiviFormes(titre, ms, def, sys) {
+  const A = S.aggFormes(ms);
+  const lignesDe = F => sys ? S.lignesSys(def ? F.defSys : F.attSys) : S.lignesFormes(F, def);
+  const cles = lignesDe(A).map(l => l.k); if (!cles.length) return '';
+  const tot = Object.fromEntries(lignesDe(A).map(l => [l.k, l.f]));
+  const parMatch = ms.map(m => Object.fromEntries(lignesDe(m.stats.formes).map(l => [l.k, l.f])));
   const rp = f => f && f.poss ? S.ptsOf({ ...f }) / f.poss : null;
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${cles.map(k => {
-    const ext = extremes(ms.map(m => rp(get(m, k))), def ? -1 : 1);
-    return `<tr><td class="nom">${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td>${xb(ext(r), n2(r), 'fr')}<small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
+    const ext = extremes(parMatch.map(pm => rp(pm[k])), def ? -1 : 1);
+    return `<tr><td class="nom">${esc(k)}</td>${parMatch.map(pm => { const f = pm[k], r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td>${xb(ext(r), n2(r), 'fr')}<small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(tot[k]))}<small>${tot[k].poss} poss.</small></td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 function formesSaison(ms) {
   const A = S.aggFormes(ms); if (!A.n) return `<div class="issue" style="margin-top:16px"><b>Formes de jeu</b> : aucun match de cette période n'a le détail des événements. Importez l'Excel (ou le CSV) de chaque ancien match dans « Importer » pour les ajouter.</div>`;
   const manq = ms.length - A.n;
   return `<h2 style="margin:28px 0 6px">Formes de jeu et systèmes</h2><p class="mut" style="margin-top:0">${A.n} match(s) analysé(s)${manq ? ` sur ${ms.length} : ${manq} match(s) sans le détail des événements (importez leur Excel pour les ajouter)` : ''}.</p>${LEG_EXT}
-  ${formeTable('Attaque · systèmes (plays) · cumul', A.attSys, A.poss, false, true)}${suiviFormes('Attaque · systèmes · match par match', A.ms, 'attSys', false)}
-  ${formeTable('Attaque · formes de jeu · cumul', A.att, A.poss, false, true, A.jpSans)}${suiviFormes('Attaque · formes de jeu · match par match', A.ms, 'att', false)}
-  ${formeTable('Défense · systèmes · cumul', A.defSys, A.possDef, true, true)}${suiviFormes('Défense · systèmes · match par match', A.ms, 'defSys', true)}
-  ${formeTable("Défense · formes de jeu de l'adversaire · cumul", A.def, A.possDef, true, true)}${suiviFormes("Défense · formes de jeu de l'adversaire · match par match", A.ms, 'def', true)}`;
+  ${formeTable('Attaque · formes de jeu · cumul', S.lignesFormes(A, false), A.poss, false, true)}${suiviFormes('Attaque · formes de jeu · match par match', A.ms, false, false)}
+  ${formeTable('Attaque · systèmes (plays) · cumul', S.lignesSys(A.attSys), A.poss, false, false)}${suiviFormes('Attaque · systèmes · match par match', A.ms, false, true)}
+  ${formeTable("Défense · formes de jeu de l'adversaire · cumul", S.lignesFormes(A, true), A.possDef, true, true)}${suiviFormes("Défense · formes de jeu de l'adversaire · match par match", A.ms, true, false)}
+  ${formeTable('Défense · systèmes (zones) · cumul', S.lignesSys(A.defSys), A.possDef, true, false)}${suiviFormes('Défense · systèmes · match par match', A.ms, true, true)}`;
 }
 function formesHtml(m) {
   const Fm = m.stats.formes, e = m.stats.equipe;
-  return LEG_EXT.replace('</p>', ' En défense, le meilleur est ce qui fait le moins de dégâts (moins de points encaissés, plus de pertes adverses).</p>') +
-    formeTable('Attaque · systèmes (plays)', Fm.attSys, e.poss, false, true) + formeTable('Attaque · formes de jeu', Fm.att, e.poss, false, true, Fm.jpSans) +
-    formeTable('Défense · systèmes', Fm.defSys, e.possDef, true, true) + formeTable("Défense · formes de jeu de l'adversaire", Fm.def, e.possDef, true, true);
+  return LEG_EXT.replace('</p>', ' En défense, le meilleur est ce qui fait le moins de dégâts (moins de points encaissés, plus de pertes adverses). Les lignes « Jeu placé sans play / Play » et « individuelle / zone » détaillent le jeu placé : elles ne sont pas ajoutées au Total.</p>') +
+    formeTable('Attaque · formes de jeu', S.lignesFormes(Fm, false), e.poss, false, true) + formeTable('Attaque · systèmes (plays)', S.lignesSys(Fm.attSys), e.poss, false, false) +
+    formeTable("Défense · formes de jeu de l'adversaire", S.lignesFormes(Fm, true), e.possDef, true, true) + formeTable('Défense · systèmes (zones)', S.lignesSys(Fm.defSys), e.possDef, true, false);
 }
 const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
 function camembert(titre, sous, data, types) {
@@ -595,7 +594,7 @@ async function drawVisuelMatch(id) {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
   const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
   drawMatch(cv.getContext('2d'), d);
-  const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), d, S.ptsOf);
+  const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), d, S);
   } catch (e) { console.error(e); toast('Visuel impossible à dessiner : ' + (e.message || e)); }
 }
 
