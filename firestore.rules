@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function proprio() {
+      return request.auth != null && request.auth.token.email == 'llb.fluc@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function lecteur() {
+      return request.auth != null && exists(/databases/$(database)/documents/lecteurs/$(request.auth.token.email));
+    }
+    match /lecteurs/{email} {
+      allow read: if proprio() || (request.auth != null && request.auth.token.email == email);
+      allow write: if proprio();
+    }
+    match /{collection}/{id} {
+      allow read: if proprio() || (collection != 'lecteurs' && lecteur());
+      allow write: if proprio();
+    }
+  }
+}

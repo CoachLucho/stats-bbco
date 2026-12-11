@@ -1,0 +1,174 @@
+// Moteur de calcul : CSV Donkidunk -> statistiques match -> agrégats saison
+export const ROLES = {
+  r2m: '2 pts marqué', r2r: '2 pts raté', r3m: '3 pts marqué', r3r: '3 pts raté', perte: 'Perte de balle',
+  faute: 'Faute', lf1m: 'LF1 marqué', lf1r: 'LF1 raté', lf2m: 'LF2 marqué', lf2r: 'LF2 raté', lf3m: 'LF3 marqué', lf3r: 'LF3 raté',
+  adv0: '0 pt (vide / 2e chance)', adv1: '1 pt 2e chance', adv2: '2 pts 2e chance', adv3: '3 pts 2e chance',
+  to: 'Type de perte', sysA: "Système d'attaque", sysD: 'Système de défense', ign: 'Ignorer'
+};
+export const DEFAULT_ROLES = {
+  '2pts Marqué': 'r2m', '2pts Raté': 'r2r', '3pts Marqué': 'r3m', '3pts Raté': 'r3r', 'Perte de balle': 'perte',
+  'Faute': 'faute', 'LF1 Marqué': 'lf1m', 'LF1 Raté': 'lf1r', 'LF2 Marqué': 'lf2m', 'LF2 Raté': 'lf2r', 'LF3 Marqué': 'lf3m', 'LF3 Raté': 'lf3r',
+  '0pts': 'adv0', '1pts': 'adv1', '2pts': 'adv2', '3pts': 'adv3',
+  'Arrêt / Départ': 'to', 'Autre': 'to', 'Dribble': 'to', 'Transmition': 'to',
+  'Over': 'sysA', 'Away': 'sysA', 'Opposite': 'sysA', 'Chin': 'sysA', 'Early': 'sysA', '4': 'sysA', 'Côté': 'sysA', 'Fond': 'sysA',
+  '1-3-1': 'sysD', 'à montrer': 'ign'
+};
+export const BOUTONS_JEU = ['Jeu placé', 'Transition', 'Surnombre'];
+export const PHASES = ['P1', 'P2', 'P3', 'PF'];
+export const CODES = ['A1', 'A2', 'A3', 'A4', 'A5', 'R1', 'R2', 'R3', 'R4', 'R5', '1/2 F', 'F'];
+export const COMPS = { REG: 'Championnat régional', COUPE: "Coupe de l'Oise" };
+export const CODES_COUPE = ['T1', 'T2', 'T3', 'T4', 'T5', '1/8', '1/4', '1/2', 'F'];
+// clé de tri : date si connue, sinon ordre phase / journée
+export const cle = m => m.date ? m.date : `0-${m.competition === 'COUPE' ? 9 : PHASES.indexOf(m.phase)}-${String(Math.max(0, (m.competition === 'COUPE' ? CODES_COUPE : CODES).indexOf(m.code))).padStart(2, '0')}`;
+export const tri = (a, b) => cle(a).localeCompare(cle(b));
+
+// ---------- CSV ----------
+export function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const lines = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',' || ch === ';') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x !== '')) lines.push(row); row = []; }
+    else f += ch;
+  }
+  row.push(f); if (row.some(x => x !== '')) lines.push(row);
+  const head = lines[0].map(s => s.trim());
+  const cols = head.slice(2);
+  const events = lines.slice(1).map(r => ({ c: r[0].trim(), b: r[1].trim(), t: cols.filter((c, k) => String(r[k + 2]).trim() === '1') }));
+  return { cols, events };
+}
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export { norm };
+
+// rôle d'une colonne : config des tags + alias des joueurs
+export function roleOf(col, cfg, joueurs) {
+  const r = (cfg.roles || {})[col] || DEFAULT_ROLES[col];
+  if (r) return r;
+  const n = norm(col);
+  const j = joueurs.find(j => (j.alias || []).some(a => norm(a) === n));
+  return j ? 'j:' + j.id : null;
+}
+
+// ---------- contrôles sur les événements ----------
+export function controles(events, roles) {
+  const has = (e, r) => e.t.some(x => roles[x] === r);
+  const out = [];
+  events.forEach((e, i) => {
+    if (e.c === 'Attaque' || e.c === 'Défense') {
+      const tirsRates = (has(e, 'r2r') ? 1 : 0) + (has(e, 'r3r') ? 1 : 0), tirsMarques = (has(e, 'r2m') ? 1 : 0) + (has(e, 'r3m') ? 1 : 0);
+      if (tirsRates + tirsMarques > 1) out.push({ i, type: 'tir', msg: 'Plusieurs résultats de tir sur la même possession' });
+      if (has(e, 'perte') && !has(e, 'to')) out.push({ i, type: 'perteSansType', msg: 'Perte de balle sans type de perte' });
+      if (!has(e, 'perte') && has(e, 'to')) out.push({ i, type: 'typeSansPerte', msg: 'Type de perte sans « Perte de balle » : perte ajoutée' });
+    }
+    if (!e.t.length) out.push({ i, type: 'vide', msg: 'Événement sans aucun tag (compté comme possession vide)' });
+  });
+  return out;
+}
+// correction automatique : type de perte sans perte -> on ajoute la perte
+export function autoCorrige(events, roles) {
+  const perteCol = Object.keys(roles).find(k => roles[k] === 'perte') || 'Perte de balle';
+  let n = 0;
+  for (const e of events) if ((e.c === 'Attaque' || e.c === 'Défense') && !e.t.some(x => roles[x] === 'perte') && e.t.some(x => roles[x] === 'to')) { e.t.push(perteCol); n++; }
+  return n;
+}
+
+// ---------- statistiques d'un match ----------
+const Z = () => ({ m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, bg: 0, pb: 0, rd: 0, ro: 0, fp: 0 });
+export const ptsOf = s => 2 * s.m2 + 3 * s.m3 + s.lfm;
+export const evalOf = s => ptsOf(s) + s.fp + s.ro + s.rd - s.pb + s.bg + (s.lfm - s.lfa) + (s.m2 + s.m3 - s.a2 - s.a3);
+function forme() { return { m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, fautes: 0, poss: 0 }; }
+function addShot(o, rr) {
+  if (rr.r2m) { o.m2++; o.a2++; } if (rr.r2r) o.a2++; if (rr.r3m) { o.m3++; o.a3++; } if (rr.r3r) o.a3++;
+  o.lfm += (rr.lf1m || 0) + (rr.lf2m || 0) + (rr.lf3m || 0);
+  o.lfa += (rr.lf1m || 0) + (rr.lf2m || 0) + (rr.lf3m || 0) + (rr.lf1r || 0) + (rr.lf2r || 0) + (rr.lf3r || 0);
+}
+export function statsMatch(m) {
+  const roles = m.roles || {};
+  const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
+  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {};
+  const jl = id => (J[id] = J[id] || Z());
+  for (const e of m.events || []) {
+    const rr = {}, pl = [], sys = [], tos = [];
+    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) pl.push(r.slice(2)); else if (r === 'sysA' || r === 'sysD') sys.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
+    const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
+    if (e.c === 'Attaque') {
+      poss++;
+      addShot(eq, rr); if (rr.perte) eq.pb++; eq.fp += foul;
+      for (const id of pl) { const s = jl(id); addShot(s, rr); if (rr.perte) s.pb++; s.fp += foul; }
+      const f = att[e.b] = att[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
+      for (const s of sys) { const g = attSys[s] = attSys[s] || forme(); addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; }
+      if (rr.perte) for (const t of tos) toPB[t] = (toPB[t] || 0) + 1;
+    } else if (e.c === 'Défense') {
+      possDef++;
+      addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
+      for (const id of pl) { const s = jl(id); if (rr.perte) s.bg++; }
+      const f = def[e.b] = def[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
+      for (const s of sys) { const g = defSys[s] = defSys[s] || forme(); addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; }
+      if (rr.perte) for (const t of tos) toBG[t] = (toBG[t] || 0) + 1;
+      if (e.b !== 'Jeu placé') ptsJR += ptsOf({ ...Z(), ...countShot(rr) });
+    } else if (e.c === 'Rebond') {
+      if (e.b === 'Def') { eq.rd++; for (const id of pl) jl(id).rd++; }
+      else if (e.b === 'Off') { eq.ro++; for (const id of pl) jl(id).ro++; }
+      else { roAdv++; pts2c += rr.adv1 ? 1 : rr.adv2 ? 2 : rr.adv3 ? 3 : 0; }
+    }
+  }
+  const off = m.officiel || {};
+  const joueurs = {};
+  const ids = new Set([...Object.keys(J), ...(m.presents || [])]);
+  for (const id of ids) {
+    const s = J[id] || Z();
+    const sec = m.minutesOK && m.minutes ? (m.minutes[id] ?? null) : null;
+    joueurs[id] = { ...s, pts: ptsOf(s), ev: evalOf(s), sec };
+  }
+  const fpTags = eq.fp;
+  if (off.fautesAdv != null) eq.fp = off.fautesAdv; // la feuille fait foi sur le total
+  const ptsTags = ptsOf(eq), ptsAdvTags = ptsOf(adv);
+  const ratesNous = eq.a2 + eq.a3 - eq.m2 - eq.m3;
+  const equipe = {
+    ...eq, ptsTags, ptsAdvTags,
+    pts: off.ptsNous ?? ptsTags, ptsAdv: off.ptsEux ?? ptsAdvTags,
+    poss, possDef, roAdv, pts2c, ptsJR, fpTags,
+    rdPct: eq.rd + roAdv ? eq.rd / (eq.rd + roAdv) : null,
+    roPct: ratesNous ? eq.ro / ratesNous : null
+  };
+  equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
+  return { joueurs, equipe, formes: { att, def, attSys, defSys }, to: { pb: toPB, bg: toBG } };
+}
+function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
+
+// ---------- saison ----------
+export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro', 'fp'];
+export function aggJoueur(matchs, id) {
+  const tot = Z(); let n = 0, nMin = 0, sec = 0; const lignes = [];
+  for (const m of matchs) {
+    const s = m.stats && m.stats.joueurs && m.stats.joueurs[id];
+    if (!s) continue;
+    n++; SUMK.forEach(k => tot[k] += s[k] || 0);
+    if (s.sec != null) { nMin++; sec += s.sec; }
+    lignes.push({ m, s });
+  }
+  const avg = {}; SUMK.forEach(k => avg[k] = n ? tot[k] / n : 0);
+  return { n, tot, avg, pts: n ? ptsOf(tot) / n : 0, ev: n ? evalOf(tot) / n : 0, sec: nMin ? sec / nMin : null, nMin, lignes };
+}
+export function aggEquipe(matchs) {
+  const n = matchs.length; const tot = Z(); let pts = 0, ptsAdv = 0, ptsJR = 0, poss = 0, possDef = 0, v = 0, d = 0, ev = 0;
+  const rd = [], ro = [];
+  for (const m of matchs) {
+    const e = m.stats.equipe; SUMK.forEach(k => tot[k] += e[k] || 0);
+    pts += e.pts; ptsAdv += e.ptsAdv; ptsJR += e.ptsJR || 0; poss += e.poss || 0; possDef += e.possDef || e.poss || 0; ev += e.ev || 0;
+    if (e.rdPct != null) rd.push(e.rdPct); if (e.roPct != null) ro.push(e.roPct);
+    if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
+  }
+  const avg = {}; SUMK.forEach(k => avg[k] = n ? tot[k] / n : 0);
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  return {
+    n, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, ptsJR: n ? ptsJR / n : 0, poss: n ? poss / n : 0,
+    rendOff: poss ? pts / poss : null, rendDef: possDef ? ptsAdv / possDef : null,
+    pbPoss: poss ? tot.pb / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
+    rdPct: mean(rd), roPct: mean(ro), ev: n ? ev / n : 0
+  };
+}
+export const progression = (avant, apres) => (avant == null || apres == null || avant === 0) ? null : (apres - avant) / Math.abs(avant);

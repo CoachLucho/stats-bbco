@@ -1,0 +1,29 @@
+// Service worker : l'appli fonctionne hors ligne une fois installée.
+const VERSION = 'stats-bbco-2026-12-11a';
+const CORE = ['./', 'index.html', 'app.js', 'stats.js', 'cards.js', 'emarque.js', 'vecocr.js', 'glyphs.json', 'pdf.min.js', 'pdf.worker.min.js', 'manifest.webmanifest',
+  'img/bbco.png', 'img/u18.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
+  'fonts/RobotoCondensed-ExtraBold.ttf', 'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSansNarrow-Regular.ttf', 'fonts/LiberationSansNarrow-Bold.ttf'];
+const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const CDN = [FB + 'firebase-app.js', FB + 'firebase-auth.js', FB + 'firebase-firestore.js'];
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const c = await caches.open(VERSION); await c.addAll(CORE);
+  await Promise.all(CDN.map(u => fetch(u, { mode: 'cors' }).then(r => r.ok && c.put(u, r)).catch(() => { })));
+  self.skipWaiting();
+})()));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', e => {
+  const r = e.request; if (r.method !== 'GET') return;
+  const u = new URL(r.url);
+  const local = u.origin === location.origin, cdn = u.href.startsWith(FB);
+  if (!local && !cdn) return; // Firestore, connexion Google : toujours par le réseau
+  e.respondWith((async () => {
+    const c = await caches.open(VERSION);
+    const hit = await c.match(r, { ignoreSearch: local });
+    const net = fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }).catch(() => null);
+    if (hit) { e.waitUntil(net); return hit; }
+    const res = await net; return res || (r.mode === 'navigate' ? c.match('index.html') : Response.error());
+  })());
+});

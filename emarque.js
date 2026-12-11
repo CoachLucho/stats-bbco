@@ -1,0 +1,57 @@
+// Lecture des PDF e-Marque (résumé de match + feuille de match) à partir des mots vectoriels
+import {wordsFromOps, matchGlyph} from './vecocr.js';
+export function readPage(ol, OPS, lib){
+  const W=wordsFromOps(ol.fnArray, ol.argsArray, OPS);
+  for(const w of W){
+    let t='', hmax=0; for(const g of w.glyphs) hmax=Math.max(hmax,g.h);
+    w.glyphs.forEach((g,i)=>{ if(i&&g.bb[0]-w.glyphs[i-1].bb[2]>0.38*hmax) t+=' '; t+=matchGlyph(g,lib); });
+    w.text=t; delete w.glyphs;
+  }
+  for(const w of W) w.yc=(w.bb[1]+w.bb[3])/2;
+  W.sort((a,b)=>a.yc-b.yc);
+  const rows=[]; for(const w of W){const r=rows[rows.length-1]; if(r&&Math.abs(r.y-w.yc)<2.6) r.w.push(w); else rows.push({y:w.yc,w:[w]});}
+  rows.forEach(r=>r.w.sort((a,b)=>a.bb[0]-b.bb[0]));
+  return rows;
+}
+const num=t=>/^\d+$/.test(t)?+t:null;
+const tme=t=>{const m=/^(\d{1,3}):(\d{2})$/.exec(t);return m?(+m[1])*60+(+m[2]):null;};
+export function parseResume(rows){
+  const all=rows.flatMap(r=>r.w.map(w=>({...w,y:r.y})));
+  const find=re=>all.find(w=>re.test(w.text.replace(/ /g,'')));
+  const out={equipeA:'',equipeB:'',date:'',rencontre:'',locaux:{joueurs:[]},visiteurs:{joueurs:[]}};
+  const eqA=find(/^ÉquipeA$/), eqB=find(/^ÉquipeB$/);
+  const right=(w)=>all.filter(v=>Math.abs(v.y-w.y)<2.5&&v.bb[0]>w.bb[2]).sort((a,b)=>a.bb[0]-b.bb[0]).map(v=>v.text).join(' ');
+  if(eqA) out.equipeA=right(eqA); if(eqB) out.equipeB=right(eqB);
+  const d=find(/^Date$/); if(d){const n=all.filter(v=>Math.abs(v.y-d.y)<2.5&&v.bb[0]>d.bb[2]).sort((a,b)=>a.bb[0]-b.bb[0])[0]; if(n) out.date=n.text;}
+  const rn=find(/^RencontreN°$/); if(rn){const n=all.filter(v=>v.y>rn.y+3&&v.y<rn.y+14&&Math.abs(v.bb[0]-rn.bb[0])<3)[0]; if(n) out.rencontre=n.text;}
+  const yV=(find(/^VISITEURS$/)||{y:1e9}).y;
+  for(const r of rows){
+    const ws=r.w, side=r.y<yV?out.locaux:out.visiteurs;
+    const t0=ws[0].text.replace(/ /g,'');
+    const nums=ws.filter(w=>w.bb[0]>320).map(w=>num(w.text.replace(/ /g,'')));
+    const time=ws.map(w=>tme(w.text.replace(/ /g,''))).find(v=>v!==null);
+    if(num(t0)!==null && ws[0].bb[0]<45 && time!==undefined && nums.length>=7){
+      const name=ws.filter(w=>w.bb[0]>45&&w.bb[0]<250).map(w=>w.text).join(' ');
+      const [pts,tirs,p3,p2i,p2e,lf,fautes]=nums.slice(-7);
+      side.joueurs.push({num:num(t0),nom:name,sec:time,pts,tirs,p3,p2i,p2e,lf,fautes});
+    } else if(/^TotalÉquipe/.test(t0)) { const [pts,tirs,p3,p2i,p2e,lf,fautes]=nums.slice(-7); side.total={sec:time,pts,tirs,p3,p2i,p2e,lf,fautes}; }
+    else if(/^Total1èreMi/.test(t0)) side.mt1=nums.slice(-7)[0];
+    else if(/^Total2èmeMi/.test(t0)) side.mt2=nums.slice(-7)[0];
+    else if(/^TotalProlong/.test(t0)) side.prol=nums.slice(-7)[0];
+  }
+  return out;
+}
+export function parseFeuille(rows){
+  const all=rows.flatMap(r=>r.w.map(w=>({...w,y:r.y,t:w.text.replace(/ /g,'')})));
+  const qt=[];
+  const res=all.find(v=>/^RÉSULTATS/.test(v.t)); const y0=res?res.y:0;
+  for(const q of ['QT1','QT2','QT3','QT4']){
+    const w=all.find(v=>v.t===q&&v.y>y0); if(!w){qt.push(null);continue;}
+    const seq=all.filter(v=>Math.abs(v.y-w.y)<4&&v.bb[0]>w.bb[2]&&v.bb[0]<w.bb[2]+120&&v.t!==w.t).sort((a,b)=>a.bb[0]-b.bb[0]);
+    let a=null,b=null; for(let i=0;i<seq.length-1;i++){ if(seq[i].t==='A'&&num(seq[i+1].t)!==null) a=num(seq[i+1].t); if(seq[i].t==='B'&&num(seq[i+1].t)!==null) b=num(seq[i+1].t);}
+    qt.push({a,b});
+  }
+  let prol=null; const p=all.find(v=>v.t==='Prolongations'&&v.y>y0);
+  if(p){const seq=all.filter(v=>Math.abs(v.y-p.y)<4&&v.bb[0]>p.bb[2]).sort((a,b)=>a.bb[0]-b.bb[0]); let a=null,b=null; for(let i=0;i<seq.length-1;i++){if(seq[i].t==='A'&&num(seq[i+1].t)!==null)a=num(seq[i+1].t);if(seq[i].t==='B'&&num(seq[i+1].t)!==null)b=num(seq[i+1].t);} if(a!==null||b!==null) prol={a,b};}
+  return {qt,prol};
+}

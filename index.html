@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stats U18 BBCO</title>
+<meta name="theme-color" content="#b5121b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icone-192.png">
+<link rel="apple-touch-icon" href="img/icone-192.png">
+<style>
+@font-face{font-family:"Cond";src:url(fonts/RobotoCondensed-ExtraBold.ttf)}
+@font-face{font-family:"Sans";src:url(fonts/LiberationSans-Regular.ttf);font-weight:400}
+@font-face{font-family:"Sans";src:url(fonts/LiberationSans-Bold.ttf);font-weight:700}
+@font-face{font-family:"Narrow";src:url(fonts/LiberationSansNarrow-Regular.ttf);font-weight:400}
+@font-face{font-family:"Narrow";src:url(fonts/LiberationSansNarrow-Bold.ttf);font-weight:700}
+:root{--rouge:#b5121b;--rouge-f:#8b0d17;--noir:#141414;--gris:#f4f0f0;--bord:#e2d8d8;--texte:#1e1e1e;--mut:#8a8a8a;--or:#e9bd6c;--ok:#1d7a43;--warn:#b26a00;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--gris);color:var(--texte);font:16px/1.45 "Narrow","Arial Narrow",sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:"Cond",sans-serif;font-weight:400;text-transform:uppercase;line-height:1.05;margin:0;letter-spacing:.01em}
+h2{font-size:30px}h3{font-size:22px}
+.lab{font-family:"Sans";font-weight:700;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;padding:10px 16px;min-height:44px;background:var(--rouge);color:#fff;font-family:"Sans";font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+button.ghost{background:#fff;color:var(--rouge);border:2px solid var(--rouge)}button.noir{background:var(--noir)}button.mini{min-height:34px;padding:5px 11px;font-size:11.5px}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+input,select,textarea{background:#fff;border:1.5px solid var(--bord);border-radius:8px;padding:8px 10px;font-size:16px;min-height:44px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:7px 8px;border-bottom:1px solid var(--bord);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--noir)}
+.scroll{overflow-x:auto}
+.card{background:#fff;border:1px solid var(--bord);border-radius:12px;padding:18px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.grow{flex:1}
+.mut{color:var(--mut);font-size:14px}.ok{color:var(--ok)}.bad{color:var(--rouge)}.warn{color:var(--warn)}
+.pill{display:inline-block;border-radius:5px;padding:3px 9px;font:700 11px "Sans";letter-spacing:.1em;text-transform:uppercase;background:var(--rouge);color:#fff}
+.pill.noir{background:var(--noir)}.pill.blanc{background:#fff;color:var(--rouge)}.pill.or{background:transparent;border:1.5px solid var(--or);color:var(--or)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
+</style>
+</head>
+<body>
+<style>
+header{position:relative;background:#a8111c url(img/entete.svg) center/cover;color:#fff;padding:16px 16px 0;padding-top:calc(16px + env(safe-area-inset-top))}
+header .in{max-width:1240px;margin:auto;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.logo{width:72px;height:72px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 4px 12px #0007;flex:none}
+.logo img{max-width:72%;max-height:80%}
+.nomclub{font:400 10px "Sans";letter-spacing:.55em;text-transform:uppercase;opacity:.9}
+header h1{font-size:clamp(30px,6vw,46px)}
+.hp{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.seg{display:flex;background:#0004;border-radius:8px;padding:3px;gap:2px;margin-left:auto}
+.seg button{background:transparent;min-height:34px;padding:4px 10px;font-size:11px}.seg button.on{background:#fff;color:var(--rouge)}
+nav{max-width:1240px;margin:14px auto 0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav a{flex:none;color:#fff;text-decoration:none;padding:11px 14px;border-radius:10px 10px 0 0;font:700 12px "Sans";letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;opacity:.85}
+nav a.on{background:var(--gris);color:var(--rouge);opacity:1}
+nav .badge{background:#fff;color:var(--rouge);border-radius:99px;padding:0 7px;margin-left:6px;font-size:11px}
+main{max-width:1240px;margin:auto;padding:20px 16px 40px}
+footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";letter-spacing:.2em;text-transform:uppercase;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi{background:#fff;border:1px solid var(--bord);border-left:5px solid var(--rouge);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:400 32px/1.05 "Cond";color:var(--rouge)}
+.kpi span{font:700 10.5px "Sans";letter-spacing:.12em;text-transform:uppercase;color:var(--noir)}
+.kpi small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.bloc{background:var(--noir);color:#fff;border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bloc h2,.bloc h3{color:#fff}
+.issue{border:1px solid var(--bord);border-left:5px solid var(--warn);background:#fff;padding:12px 14px;border-radius:10px;margin:8px 0}
+.issue.ok{border-left-color:var(--ok)}.issue.bad{border-left-color:var(--rouge)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:6px;padding:5px 10px;font:700 12px "Sans";letter-spacing:.04em;border:1.5px solid var(--bord);background:#fff;min-height:34px;color:var(--texte);text-transform:none}
+.chip.on{background:var(--rouge);border-color:var(--rouge);color:#fff}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tabs button{background:#fff;color:var(--noir);border:1.5px solid var(--bord);min-height:38px;padding:6px 13px;font-size:11.5px}
+.tabs button.on{background:var(--noir);border-color:var(--noir);color:#fff}
+.drop{display:block;border:2.5px dashed var(--bord);border-radius:12px;padding:16px;background:#fff}.drop.has{border-color:var(--ok)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.score{font:400 clamp(40px,8vw,64px)/1 "Cond"}
+.ev td{text-align:left;white-space:normal}.tag{display:inline-block;background:var(--gris);border-radius:4px;padding:0 6px;margin:1px;font-size:13px}
+dialog{border:0;border-radius:14px;max-width:min(680px,94vw);padding:20px}dialog::backdrop{background:#0009}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px}
+.cards canvas{width:100%;border-radius:10px;display:block;box-shadow:0 2px 10px #0002}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--noir);color:#fff;padding:11px 18px;border-radius:10px;font:700 13px "Sans";z-index:9;box-shadow:0 4px 16px #0005}
+.login{max-width:460px;margin:8vh auto;text-align:center}
+@media(max-width:600px){header .in{gap:10px}.logo{width:54px;height:54px}.nomclub{letter-spacing:.3em;font-size:9px}.seg{margin-left:0;width:100%}.seg button{flex:1}nav{margin-top:10px}nav a{padding:10px 11px}}
+td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700}
+</style>
+<header><div class="in">
+ <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
+ <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
+ <div class="seg" id="seg" hidden><button data-comp="REG">Régional</button><button data-comp="COUPE">Coupe</button><button data-comp="ALL">Combiné</button></div>
+</div>
+<nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
+</header>
+<main id="app"><p class="mut">Chargement…</p></main>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span id="etat"></span></footer>
+<dialog id="dlg"></dialog>
+<script type="module" src="app.js"></script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}</script>
+</body>
+</html>

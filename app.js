@@ -1,0 +1,713 @@
+import * as S from './stats.js';
+import * as E from './emarque.js';
+import { drawTeam, drawPlayer, drawMatch, mmss, W, H, MW, MH } from './cards.js';
+
+// ---------------- configuration ----------------
+const FIREBASE = {
+  apiKey: 'AIzaSyDhajFF4ZlOiAYSHtADEvuCq4x9koDpt2k', authDomain: 'stats-bbco.firebaseapp.com', projectId: 'stats-bbco',
+  storageBucket: 'stats-bbco.firebasestorage.app', messagingSenderId: '636663575373', appId: '1:636663575373:web:2280774d9055dbe2a4fd04'
+};
+const PROPRIO = 'llb.fluc@gmail.com';
+const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const DEF_CFG = { equipe: 'U18MR BBCO', categorie: 'U18', categorieEquipe: 'U18MA', saison: '2026-2027', motCle: 'BEAUVAIS', tolMin: 10, roles: {}, logos: {} };
+const RAISONS = ['Blessure', 'Malade', 'Scolaire', 'Personnel', 'Non convoqué', 'Sélection / autre équipe', 'Autre'];
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n1 = x => (x == null || isNaN(x)) ? '–' : (Math.round(x * 10) / 10).toLocaleString('fr-FR');
+const pct = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
+const pc1 = x => x == null ? '–' : Math.round(100 * x) + ' %';
+const clone = o => JSON.parse(JSON.stringify(o));
+const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+
+const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: LS.get('comp', 'REG'), tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts' }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
+const canEdit = () => st.role === 'proprio';
+const nomJ = j => j ? `${j.prenom || ''} ${j.nom || ''}`.trim() : 'Joueur inconnu';
+const jById = id => st.joueurs.find(j => j.id === id);
+const isoDate = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s || ''); if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : ''; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
+const frDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (s || ''); };
+const compOf = m => m.competition || 'REG';
+const libCode = m => compOf(m) === 'COUPE' ? `Coupe ${m.code}` : `${m.code} ${m.phase}`;
+const libMatch = m => `${libCode(m)}${m.adversaire ? ' · ' + m.adversaire : ''}`;
+const filtre = ms => st.comp === 'ALL' ? ms : ms.filter(m => compOf(m) === st.comp);
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2800); }
+
+// ---------------- Firebase ----------------
+let A = null, U = null, F = null, auth = null, db = null;
+async function initFirebase() {
+  try { [A, U, F] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]); }
+  catch (e) { app.innerHTML = `<div class="card login"><h2>Connexion nécessaire</h2><p>Le premier lancement de l’appli doit se faire avec Internet. Ensuite, elle fonctionnera hors ligne.</p></div>`; return; }
+  const fa = A.initializeApp(FIREBASE);
+  auth = U.getAuth(fa);
+  try { db = F.initializeFirestore(fa, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  catch (e) { db = F.getFirestore(fa); }
+  U.getRedirectResult(auth).catch(() => { });
+  U.onAuthStateChanged(auth, u => { st.user = u; if (u) demarrer(u); else { st.role = null; render(); } });
+}
+let subs = [];
+function demarrer(u) {
+  subs.forEach(f => f()); subs = [];
+  st.role = (u.email || '').toLowerCase() === PROPRIO ? 'proprio' : 'lecteur';
+  const err = e => { if (e.code === 'permission-denied') { st.role = 'refuse'; render(); } else console.warn(e); };
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.num ?? 99) - (b.num ?? 99)); st.loaded.j = 1; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.matchs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort(S.tri); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.cal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.date || '').localeCompare(b.date || '')); st.loaded.c = 1; sched(); }, err));
+  if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
+  render();
+}
+async function connexion() {
+  const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+  try { await U.signInWithPopup(auth, p); }
+  catch (e) { if (/popup|operation-not-supported|cancelled/.test(e.code || '')) { try { await U.signInWithRedirect(auth, p); } catch (e2) { toast('Connexion impossible : ' + e2.code); } } else toast('Connexion impossible : ' + (e.code || e.message)); }
+}
+// écritures : on n'attend pas le serveur (hors ligne, elles partent plus tard)
+function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/'); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
+function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
+function saveMatch(m) {
+  if (m.source !== 'excel') { m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); }
+  const i = st.matchs.findIndex(x => x.id === m.id); if (i >= 0) st.matchs[i] = m; else st.matchs.push(m); st.matchs.sort(S.tri);
+  ecrire('matchs/' + m.id, m);
+}
+const saveJoueur = j => ecrire('joueurs/' + j.id, j);
+const saveCfg = () => ecrire('config/main', st.cfg);
+
+// ---------------- rendu ----------------
+function sched() {
+  const a = document.activeElement;
+  if (a && app.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { st.pending = true; return; }
+  clearTimeout(sched.t); sched.t = setTimeout(render, 30);
+}
+app.addEventListener('focusout', () => setTimeout(() => { if (st.pending && !app.contains(document.activeElement)) { st.pending = false; render(); } }, 0));
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+function route() { const h = location.hash.slice(1) || 'matchs'; const i = h.indexOf('-'); return i > 0 && ['m', 'j'].includes(h.slice(0, i)) ? [h.slice(0, i), h.slice(i + 1)] : [h, null]; }
+function render() {
+  const [v, id] = route();
+  const connecte = st.user && (st.role === 'proprio' || st.role === 'lecteur');
+  $('#nav').hidden = !connecte; $('#seg').hidden = !connecte;
+  document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.hasAttribute('data-edit') && !canEdit(); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.comp === st.comp));
+  const nb = canEdit() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
+  const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
+  $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="pill noir">Saison ${esc(st.cfg.saison)}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
+  $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
+  if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
+  if (!st.user) { app.innerHTML = `<div class="card login"><h2>Connexion</h2><p>Connectez-vous avec votre compte Google pour accéder aux statistiques.</p><button data-act="login">Se connecter avec Google</button></div>`; return; }
+  if (st.role === 'refuse') { app.innerHTML = `<div class="card login"><h2>Accès non autorisé</h2><p>Le compte ${esc(st.user.email)} n’a pas accès à ces statistiques. Demandez à l’entraîneur de vous ajouter.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }
+  if (!st.loaded.m) { app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
+  const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, reglages: vReglages, m: vMatch, j: vJoueur };
+  const fn = views[v] || vMatchs;
+  if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = vMatchs(); return; }
+  app.innerHTML = fn(id);
+  if (v === 'bilans') drawBilans();
+  if (v === 'm' && (st.tab[id] || 'synthese') === 'visuel') drawVisuelMatch(id);
+  if (v === 'm' && st.tab[id] === 'events') setTimeout(() => evEditor(st.matchs.find(x => x.id === id), false), 0);
+}
+
+// ---------------- minutes ----------------
+function bornes(m) { const att = m.minutesAttendu || 12000; const t = (st.cfg.tolMin ?? 10) * 60; return [att - t, att + t]; }
+function minutesOK(m) {
+  if (!m.minutes || !Object.keys(m.minutes).length) return false;
+  if (m.minutesChoix === 'compter' || m.minutesChoix === 'manuel') return true;
+  if (m.minutesChoix === 'ignorer') return false;
+  const [a, b] = bornes(m); return m.minutesTotal >= a && m.minutesTotal <= b;
+}
+
+// ---------------- à traiter ----------------
+function aTraiter(m) {
+  const out = [];
+  if (m.source !== 'excel' && m.events) {
+    for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType') out.push({ k: c.type, i: c.i, msg: c.msg });
+    const e = m.stats?.equipe, o = m.officiel || {};
+    if (e && o.ptsNous != null && !m.ecartOk) {
+      if (e.ptsTags !== o.ptsNous) out.push({ k: 'score', msg: `Score BBCO : ${e.ptsTags} pts dans les tags, ${o.ptsNous} sur la feuille` });
+      if (e.ptsAdvTags !== o.ptsEux) out.push({ k: 'score', msg: `Score adverse : ${e.ptsAdvTags} pts dans les tags, ${o.ptsEux} sur la feuille` });
+    }
+    if (!m.minutesChoix) {
+      if (!m.minutes || !Object.keys(m.minutes).length) out.push({ k: 'minutes', msg: 'Temps de jeu non renseigné' });
+      else if (!minutesOK(m)) out.push({ k: 'minutes', msg: `Temps de jeu hors bornes : total ${mmss(m.minutesTotal)} (attendu entre ${mmss(bornes(m)[0])} et ${mmss(bornes(m)[1])})` });
+    }
+  }
+  for (const [id, a] of Object.entries(m.absences || {})) if (!a.raison) out.push({ k: 'absence', id, msg: `Absence de ${nomJ(jById(id))} : raison à préciser` });
+  return out;
+}
+
+// ---------------- vue : matchs ----------------
+function vMatchs() {
+  const ms = filtre(st.matchs);
+  if (!ms.length) return `<div class="card"><h2>Aucun match</h2><p>${canEdit() ? 'Importez un match, ou restaurez une sauvegarde dans Réglages.' : 'Aucun match enregistré pour l’instant.'}</p>${canEdit() ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>`;
+  let grp = '';
+  const rows = ms.map(m => {
+    const e = m.stats?.equipe || {}; const res = e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N';
+    const t = canEdit() ? aTraiter(m).length : 0;
+    const g = compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + m.phase;
+    const head = g !== grp ? (grp = g, `<tr><th colspan="4">${esc(g)}</th></tr>`) : '';
+    return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td><b>${esc(m.code)}</b> · ${esc(m.adversaire || 'adversaire ?')} <span class="mut">${esc(frDate(m.date))}</span></td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : 'CSV + feuille'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
+  }).join('');
+  const prochains = st.cal.filter(c => (st.comp === 'ALL' || (c.competition || 'REG') === st.comp) && c.date >= new Date().toLocaleDateString('fr-CA') && !st.matchs.some(m => m.calId === c.id)).slice(0, 3);
+  return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs</h2>${canEdit() ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
+  ${prochains.length ? `<div class="bloc"><span class="lab" style="color:#fff">À venir</span>${prochains.map(c => `<span class="pill">${esc(frDate(c.date))} · ${esc(c.adversaire)}</span>`).join('')}</div>` : ''}
+  <div class="card scroll" style="padding:0"><table><tbody>${rows}</tbody></table></div>`;
+}
+
+// ---------------- vue : import ----------------
+const optsH = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+function vImport() {
+  const f = st.files || {};
+  let h = `<h2 style="margin-bottom:12px">Importer un match</h2>
+  <div class="card"><div class="grid2">
+   <label class="drop ${f.csv ? 'has' : ''}"><span class="lab">1. Export CSV Donkidunk</span><br><b>${f.csv ? esc(f.csv.name) : 'Choisir le fichier'}</b><br><input type="file" accept=".csv,text/csv" data-in="csv"></label>
+   <label class="drop ${f.pdfs?.length ? 'has' : ''}"><span class="lab">2. Résumé + feuille de match (PDF)</span><br><b>${f.pdfs?.length ? f.pdfs.map(p => esc(p.name)).join('<br>') : 'Choisir les deux PDF'}</b><br><input type="file" accept=".pdf,application/pdf" multiple data-in="pdfs"></label>
+  </div>
+  <p class="mut">Le match est reconnu automatiquement grâce au calendrier (date et adversaire de la feuille). Sinon, précisez-le ici :</p>
+  <div class="row">
+   <label>Compétition<br><select id="i-comp"><option value="REG" ${f.comp !== 'COUPE' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${f.comp === 'COUPE' ? 'selected' : ''}>Coupe de l'Oise</option></select></label>
+   <label>Phase<br><select id="i-phase">${optsH(S.PHASES, f.phase || 'P2')}</select></label>
+   <label>Journée / tour<br><input id="i-code" list="codes" value="${esc(f.code || 'A1')}" size="6"><datalist id="codes">${[...S.CODES, ...S.CODES_COUPE].map(c => `<option>${c}</option>`).join('')}</datalist></label>
+   <button data-act="analyse" ${f.csv ? '' : 'disabled'}>Analyser</button>
+  </div></div>`;
+  if (st.busy) h += `<div class="card"><p>${esc(st.busy)}</p></div>`;
+  if (st.draft) h += vDraft(st.draft);
+  return h;
+}
+function vDraft(m) {
+  m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m);
+  const e = m.stats.equipe, o = m.officiel || {};
+  const exist = st.matchs.find(x => x.id === m.id);
+  const unk = m.cols.filter(c => !m.roles[c]);
+  const jOpts = st.joueurs.map(j => `<option value="j:${j.id}">${esc(nomJ(j))}</option>`).join('');
+  let h = `<div class="bloc"><div class="grow"><h3>${esc(libCode(m))} · ${esc(m.adversaire || 'adversaire ?')}</h3><span class="lab" style="color:#ddd">${esc(frDate(m.date))} · ${m.events.length} événements · ${e.poss} possessions</span></div>${m.calId ? '<span class="pill">Reconnu dans le calendrier</span>' : '<span class="pill or">Hors calendrier</span>'}</div>
+  <div class="card row"><label class="grow">Adversaire<br><input id="d-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="d-date" type="date" value="${esc(m.date || '')}"></label></div>
+  <h3 style="margin:18px 0 8px">Contrôles</h3>`;
+  if (unk.length) h += `<div class="issue bad"><b>Tags inconnus dans le CSV.</b> Indiquez ce qu’ils représentent : ce sera retenu pour les prochains matchs.${unk.map(c => `<div class="row" style="margin-top:8px"><b class="grow">${esc(c)}</b><select data-role="${esc(c)}"><option value="">Choisir…</option><optgroup label="Joueur de l’effectif">${jOpts}</optgroup><option value="new">Nouveau joueur</option><option value="sysA">Système d’attaque</option><option value="sysD">Système de défense</option><option value="to">Type de perte de balle</option><option value="ign">Ignorer</option></select></div>`).join('')}</div>`;
+  if (m.autoFix) h += `<div class="issue ok">${m.autoFix} type(s) de perte posé(s) sans « Perte de balle » : la perte a été comptée automatiquement.</div>`;
+  h += issuesHtml(m);
+  if (o.ptsNous != null) {
+    const okS = e.ptsTags === o.ptsNous && e.ptsAdvTags === o.ptsEux;
+    h += `<div class="issue ${okS ? 'ok' : 'bad'}"><b>Score</b> : tags ${e.ptsTags} - ${e.ptsAdvTags}, feuille ${o.ptsNous} - ${o.ptsEux}. ${okS ? 'Identique.' : 'Écart à corriger dans les événements (bouton ci-dessous) ou à accepter plus tard.'}</div>`;
+    const dif = (o.joueurs || []).filter(p => p.id && m.stats.joueurs[p.id] && m.stats.joueurs[p.id].pts !== p.pts);
+    h += `<div class="issue ${dif.length ? '' : 'ok'}"><b>Points par joueur</b> : ${dif.length ? dif.map(p => `${esc(nomJ(jById(p.id)))} ${m.stats.joueurs[p.id].pts} (CSV) / ${p.pts} (feuille)`).join(' · ') + '. Votre CSV fait foi.' : 'identiques à la feuille.'}</div>`;
+    h += `<div class="issue ok"><b>Fautes provoquées</b> : ${e.fpTags} dans les tags, ${o.fautesAdv} fautes adverses sur la feuille. Total équipe retenu : ${o.fautesAdv}.</div>`;
+    const [b1, b2] = bornes(m); const inB = m.minutesTotal >= b1 && m.minutesTotal <= b2;
+    h += `<div class="issue ${inB ? 'ok' : 'bad'}"><b>Temps de jeu</b> : total ${mmss(m.minutesTotal)}. ${inB ? 'Dans les bornes : retenu.' : `Hors bornes (${mmss(b1)} à ${mmss(b2)}). À vous de décider :`}
+     ${inB ? '' : `<div class="row" style="margin-top:8px">${[['compter', 'Compter quand même'], ['ignorer', 'Ne pas compter'], ['manuel', 'Je saisirai les minutes']].map(([k, l]) => `<button class="mini ${m.minutesChoix === k ? '' : 'ghost'}" data-act="minChoix" data-k="${k}">${l}</button>`).join('')}</div>`}</div>`;
+    const nonMap = (o.joueurs || []).filter(p => !p.id);
+    if (nonMap.length) h += `<div class="issue bad"><b>Joueurs de la feuille non reconnus</b>${nonMap.map(p => `<div class="row" style="margin-top:6px"><span class="grow">n°${p.num} ${esc(p.nom)}</span><select data-map="${p.num}"><option value="">Pas dans l’effectif</option>${st.joueurs.map(j => `<option value="${j.id}">${esc(nomJ(j))}</option>`).join('')}</select></div>`).join('')}</div>`;
+    h += `<div class="issue ok"><b>Score par quart-temps</b> : ${(o.qt || []).map((q, i) => `QT${i + 1} ${q ? q.n + '-' + q.e : '?'}`).join(' · ')}</div>`;
+  } else h += `<div class="issue">Sans PDF officiel : score de la feuille, minutes et fautes adverses non contrôlés.</div>`;
+  const abs = Object.keys(m.absences || {});
+  if (abs.length) h += `<div class="issue"><b>Absents</b> : ${abs.map(id => esc(nomJ(jById(id)))).join(', ')}. Raisons à préciser plus tard.</div>`;
+  if (exist) h += `<div class="issue bad">Ce match existe déjà (${esc(libMatch(exist))}) : il sera remplacé.</div>`;
+  h += `<div class="row" style="margin:16px 0"><button data-act="saveDraft" ${unk.length ? 'disabled' : ''}>Enregistrer le match</button><button class="ghost" data-act="evDraft">Voir / corriger les événements</button></div><div id="evzone"></div>`;
+  return h;
+}
+function issuesHtml(m) {
+  const items = aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType');
+  const roles = m.roles || {}; const typeCols = Object.keys(roles).filter(k => roles[k] === 'to');
+  return items.map(x => {
+    const ev = m.events[x.i];
+    let act = '';
+    if (x.k === 'tir') act = ev.t.filter(t => ['r2m', 'r2r', 'r3m', 'r3r'].includes(roles[t])).map(t => `<button class="mini" data-act="keepShot" data-i="${x.i}" data-t="${esc(t)}">Garder « ${esc(t)} »</button>`).join(' ');
+    if (x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
+    return `<div class="issue bad"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}</div></div>`;
+  }).join('');
+}
+
+// ---- lecture des fichiers ----
+let pdfjs = null, glyphLib = null;
+async function readPdf(file) {
+  if (!pdfjs) { pdfjs = await import('./pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', import.meta.url).href; }
+  if (!glyphLib) glyphLib = await (await fetch(new URL('./glyphs.json', import.meta.url))).json();
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  return E.readPage(await (await doc.getPage(1)).getOperatorList(), pdfjs.OPS, glyphLib);
+}
+function matchNom(nom) {
+  const [last, first] = nom.split(','); const L = S.norm(last), Fn = S.norm(first || '');
+  let best = null, sc = 0;
+  for (const j of st.joueurs) {
+    const jn = S.norm(j.nom), jp = S.norm(j.prenom); let s = 0;
+    if (jn && jn === L) s += 3; else if (jn && L && (L.includes(jn) || jn.includes(L))) s += 2;
+    if (jp && Fn && (jp === Fn || Fn.startsWith(jp) || jp.startsWith(Fn))) s += 2;
+    if (s > sc) { sc = s; best = j; }
+  }
+  return sc >= 3 ? best.id : null;
+}
+function chercheCal(date, adv) {
+  const A = S.norm(adv), d0 = date ? new Date(date) : null;
+  let best = null, sc = 0;
+  for (const c of st.cal) {
+    let s = 0;
+    if (date && c.date === date) s += 3; else if (d0 && c.date && Math.abs(new Date(c.date) - d0) <= 3 * 864e5) s += 1;
+    const C = S.norm(c.adversaire); if (A && C && (A.includes(C) || C.includes(A))) s += 2;
+    if (s > sc) { sc = s; best = c; }
+  }
+  return sc >= 3 ? best : null;
+}
+const matchId = (comp, phase, code) => (comp === 'COUPE' ? 'coupe-' + code : phase + '-' + code).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+async function analyser() {
+  const f = st.files; f.comp = $('#i-comp').value; f.phase = $('#i-phase').value; f.code = $('#i-code').value.trim() || 'A1';
+  st.busy = 'Lecture des fichiers…'; st.draft = null; render();
+  try {
+    const { cols, events } = S.parseCSV(await f.csv.text());
+    const roles = {}; for (const c of cols) roles[c] = S.roleOf(c, st.cfg, st.joueurs);
+    const m = { competition: f.comp, phase: f.comp === 'COUPE' ? 'COUPE' : f.phase, code: f.code, adversaire: '', date: '', source: 'csv', cols, roles, events, officiel: {}, minutes: null, presents: [], absences: {} };
+    m.autoFix = S.autoCorrige(m.events, roles);
+    let R = null, Fe = null, side = 'A';
+    for (const p of f.pdfs || []) {
+      const rows = await readPdf(p); const words = rows.flatMap(r => r.w.map(w => w.text.replace(/ /g, '')));
+      if (words.includes('LOCAUX')) R = E.parseResume(rows); else if (words.some(w => /^RÉSULTATS/.test(w))) Fe = E.parseFeuille(rows);
+    }
+    if (R) {
+      const kw = S.norm(st.cfg.motCle || 'BEAUVAIS');
+      side = S.norm(R.equipeB).includes(kw) && !S.norm(R.equipeA).includes(kw) ? 'B' : 'A';
+      const nous = side === 'A' ? R.locaux : R.visiteurs, eux = side === 'A' ? R.visiteurs : R.locaux;
+      m.adversaire = (side === 'A' ? R.equipeB : R.equipeA).replace(/\?/g, '').replace(/\s+/g, ' ').trim();
+      m.date = isoDate(R.date); m.rencontre = R.rencontre; m.domicile = side === 'A';
+      const js = nous.joueurs.map(p => ({ ...p, id: matchNom(p.nom) }));
+      const prol = Math.max(0, (nous.total?.sec || 12000) - 12000) > 0 || (nous.prol || 0) + (eux.prol || 0) > 0;
+      m.minutesAttendu = (prol ? 225 : 200) * 60;
+      m.minutesTotal = js.reduce((s, p) => s + (p.sec || 0), 0);
+      m.minutes = {}; js.forEach(p => { if (p.id) m.minutes[p.id] = p.sec; });
+      m.officiel = { ptsNous: nous.total?.pts ?? null, ptsEux: eux.total?.pts ?? null, fautesAdv: eux.total?.fautes ?? null, joueurs: js.map(({ num, nom, id, pts, sec, fautes }) => ({ num, nom, id, pts, sec, fautes })) };
+      m.presents = js.filter(p => p.id).map(p => p.id);
+    } else {
+      const ids = new Set(); for (const e of events) for (const t of e.t) if (roles[t]?.startsWith('j:')) ids.add(roles[t].slice(2));
+      m.presents = [...ids];
+    }
+    if (Fe) m.officiel.qt = Fe.qt.map(q => q && q.a != null ? (side === 'B' ? { n: q.b, e: q.a } : { n: q.a, e: q.b }) : null);
+    const c = chercheCal(m.date, m.adversaire);
+    if (c) { m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; if (!m.adversaire) m.adversaire = c.adversaire; else m.adversaire = c.adversaire || m.adversaire; }
+    m.id = matchId(m.competition, m.phase, m.code);
+    for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: '' };
+    st.draft = m;
+  } catch (e) { console.error(e); toast('Lecture impossible : ' + (e.message || e)); }
+  st.busy = null; render();
+}
+
+// ---------------- vue : match ----------------
+function vMatch(id) {
+  const m = st.matchs.find(x => x.id === id); if (!m) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`;
+  const tab = st.tab[id] || 'synthese';
+  const e = m.stats.equipe, o = m.officiel || {};
+  const tr = canEdit() ? aTraiter(m) : [];
+  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
+  let h = `<p><a href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
+   ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="pill noir" style="background:#333">QT${i + 1} ${q.n}-${q.e}</span>` : '').join('')}</div>` : ''}</div>
+   <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
+   <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
+  if (tab === 'synthese') h += synthEquipe(m);
+  if (tab === 'joueurs') h += tableJoueursMatch(m);
+  if (tab === 'formes') h += formesHtml(m);
+  if (tab === 'pertes') h += pertesHtml(m);
+  if (tab === 'visuel') h += `<div class="card"><canvas id="cv-match" width="${MW}" height="${MH}" style="width:100%;border-radius:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-match" data-nom="Match ${esc(libMatch(m))}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-match" data-nom="Match ${esc(libMatch(m))}">Partager</button></div></div>`;
+  if (tab === 'events') h += `<div id="evzone"></div>`;
+  if (tab === 'traiter') h += traiterHtml(m, tr);
+  if (tab === 'infos') h += infosHtml(m);
+  return h;
+}
+function kpi(v, l, s) { return `<div class="kpi"><b>${v}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`; }
+function synthEquipe(m) {
+  const e = m.stats.equipe;
+  return `<div class="kpis">${[
+    kpi(e.pts, 'Points marqués', e.ptsTags != null && e.ptsTags !== e.pts ? `${e.ptsTags} dans les tags` : ''), kpi(e.ptsAdv, 'Points encaissés', e.ptsAdvTags != null && e.ptsAdvTags !== e.ptsAdv ? `${e.ptsAdvTags} dans les tags` : ''),
+    kpi(e.ptsJR ?? '–', 'Encaissés jeu rapide'), kpi(e.pts2c ?? '–', 'Encaissés 2e chance'), kpi(e.poss ?? '–', 'Possessions'),
+    kpi(n1(e.poss ? e.pts / e.poss : null), 'Rendement off.'), kpi(n1((e.possDef || e.poss) ? e.ptsAdv / (e.possDef || e.poss) : null), 'Rendement déf.'),
+    kpi(`${e.m2}/${e.a2}`, '2 pts', pct(e.m2, e.a2)), kpi(`${e.m3}/${e.a3}`, '3 pts', pct(e.m3, e.a3)), kpi(`${e.lfm}/${e.lfa}`, 'Lancers francs', pct(e.lfm, e.lfa)),
+    kpi(e.rd, 'Rebonds déf.', pc1(e.rdPct)), kpi(e.ro, 'Rebonds off.', pc1(e.roPct)), kpi(e.bg, 'Ballons gagnés'), kpi(e.pb, 'Balles perdues', e.poss ? n1(e.pb / e.poss) + ' par possession' : ''),
+    kpi(e.fp, 'Fautes provoquées', e.fpTags != null && e.fpTags !== e.fp ? `${e.fpTags} dans les tags` : ''), kpi(e.ev, 'Éval')].join('')}</div>`;
+}
+function tableJoueursMatch(m) {
+  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts);
+  return `<div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${mmss(s.sec)}</td><td><b>${s.pts}</b></td><td>${s.m2}/${s.a2}</td><td>${s.m3}/${s.a3}</td><td>${s.lfm}/${s.lfa}</td><td>${s.ro}</td><td>${s.rd}</td><td>${s.bg}</td><td>${s.pb}</td><td>${s.fp}</td><td><b>${s.ev}</b></td></tr>`).join('')}</tbody></table></div>`;
+}
+function formeTable(titre, obj, totalPoss) {
+  const keys = Object.keys(obj || {}); if (!keys.length) return '';
+  return `<div class="card scroll" style="padding:0"><div class="bloc" style="margin:0;border-radius:0"><h3>${titre}</h3></div><table><thead><tr><th></th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts/poss.</th><th>PB/poss.</th></tr></thead><tbody>${keys.sort((a, b) => obj[b].poss - obj[a].poss).map(k => { const f = obj[k], p = S.ptsOf({ ...f }); return `<tr><td>${esc(k)}</td><td>${f.poss}</td><td>${pct(f.poss, totalPoss)}</td><td>${f.m2}/${f.a2}</td><td>${f.m3}/${f.a3}</td><td>${f.lfm}/${f.lfa}</td><td>${f.to}</td><td>${f.fautes}</td><td><b>${p}</b></td><td>${n1(p / f.poss)}</td><td>${n1(f.to / f.poss)}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function formesHtml(m) { const Fm = m.stats.formes, e = m.stats.equipe; return formeTable('Attaque · formes de jeu', Fm.att, e.poss) + formeTable('Attaque · systèmes', Fm.attSys, e.poss) + formeTable('Défense · formes de jeu (adversaire)', Fm.def, e.possDef) + formeTable('Défense · systèmes', Fm.defSys, e.possDef); }
+function pertesHtml(m) {
+  const t = m.stats.to; const types = [...new Set([...Object.keys(t.pb), ...Object.keys(t.bg)])]; const tot = o => Object.values(o).reduce((s, x) => s + x, 0);
+  return `<div class="card scroll" style="padding:0"><table><thead><tr><th>Type</th><th>Balles perdues</th><th>Ballons gagnés</th></tr></thead><tbody>${types.map(k => `<tr><td>${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${t.bg[k] || 0}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${tot(t.pb)}</b></td><td><b>${tot(t.bg)}</b></td></tr></tbody></table></div>`;
+}
+function traiterHtml(m, tr) {
+  let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
+  h += issuesHtml(m);
+  const sc = tr.filter(x => x.k === 'score');
+  if (sc.length) h += `<div class="issue bad">${sc.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
+  if (m.source !== 'excel') {
+    const ids = m.presents?.length ? m.presents : Object.keys(m.stats.joueurs);
+    const tot = ids.reduce((s, id) => s + (m.minutes?.[id] || 0), 0);
+    const [b1, b2] = bornes(m);
+    h += `<div class="card"><h3>Temps de jeu</h3><p class="mut">${m.minutesOK ? 'Minutes retenues dans le suivi.' : 'Minutes non retenues pour l’instant.'} Bornes acceptées : ${mmss(b1)} à ${mmss(b2)}.</p>
+    ${m.minutes && Object.keys(m.minutes).length && !(m.minutesTotal >= b1 && m.minutesTotal <= b2) ? `<div class="row" style="margin-bottom:10px">${[['compter', 'Compter quand même'], ['ignorer', 'Ne pas compter']].map(([k, l]) => `<button class="mini ${m.minutesChoix === k ? '' : 'ghost'}" data-act="minChoixM" data-k="${k}" data-id="${esc(m.id)}">${l}</button>`).join('')}</div>` : ''}
+    <div class="grid2">${ids.map(id => `<label class="row"><span class="grow">${esc(nomJ(jById(id)))}</span><input data-min="${esc(id)}" value="${m.minutes?.[id] != null ? mmss(m.minutes[id]) : ''}" placeholder="mm:ss" size="6"></label>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><span class="grow">Total saisi : <b id="mintot">${mmss(tot)}</b></span><button data-act="saveMin" data-id="${esc(m.id)}">Enregistrer ces minutes</button></div></div>`;
+  }
+  const abs = Object.entries(m.absences || {});
+  if (abs.length) h += `<div class="card"><h3>Absences</h3>${abs.map(([id, a]) => absLine(m.id, id, a)).join('')}</div>`;
+  return h;
+}
+function absLine(mid, id, a) {
+  if (!canEdit()) return `<div class="row" style="margin:6px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><span class="mut">${esc(a.raison || 'raison non précisée')}${a.note ? ' · ' + esc(a.note) : ''}</span></div>`;
+  return `<div class="row" style="margin:8px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><select data-abs="${esc(mid)}|${esc(id)}"><option value="">Raison à préciser</option>${RAISONS.map(r => `<option ${a.raison === r ? 'selected' : ''}>${r}</option>`).join('')}</select><input data-absnote="${esc(mid)}|${esc(id)}" value="${esc(a.note || '')}" placeholder="Précision (facultatif)"></div>`;
+}
+function infosHtml(m) {
+  const c = compOf(m);
+  return `<div class="card"><div class="row">
+  <label>Compétition<br><select id="mi-comp"><option value="REG" ${c === 'REG' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${c === 'COUPE' ? 'selected' : ''}>Coupe de l'Oise</option></select></label>
+  <label>Phase<br><select id="mi-phase">${optsH(S.PHASES, m.phase)}</select></label><label>Journée / tour<br><input id="mi-code" list="codes2" value="${esc(m.code)}" size="6"><datalist id="codes2">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
+  <label class="grow">Adversaire<br><input id="mi-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="mi-date" type="date" value="${esc(m.date || '')}"></label></div>
+  ${m.source === 'excel' ? `<div class="row" style="margin-top:10px"><label>Points marqués<br><input id="mi-pts" type="number" value="${m.stats.equipe.pts}"></label><label>Points encaissés<br><input id="mi-adv-pts" type="number" value="${m.stats.equipe.ptsAdv}"></label></div>` : ''}
+  <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>`;
+}
+async function drawVisuelMatch(id) {
+  const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
+  await polices(); const logos = await chargeLogos(); const fondMatch = await img('img/fond-match.jpg');
+  const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
+  drawMatch(cv.getContext('2d'), { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` });
+}
+
+// ---------------- éditeur d'événements ----------------
+const GROUPES = [['Résultat', r => ['r2m', 'r2r', 'r3m', 'r3r', 'perte'].includes(r)], ['Fautes et LF', r => r === 'faute' || /^lf/.test(r || '')], ['Joueurs', r => r?.startsWith('j:')], ['Types de perte', r => r === 'to'], ['Systèmes d’attaque', r => r === 'sysA'], ['Systèmes de défense', r => r === 'sysD'], ['Points 2e chance / vide', r => /^adv/.test(r || '')], ['Autres', r => r === 'ign' || !r]];
+const BTN = { Attaque: S.BOUTONS_JEU, 'Défense': S.BOUTONS_JEU, Rebond: ['Off', 'Def', 'Off adv'] };
+let evF = { c: '', q: '' };
+function evEditor(m, draft) {
+  const z = $('#evzone'); if (!z || !m) return;
+  const q = evF.q.toLowerCase();
+  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!q || e.t.some(t => t.toLowerCase().includes(q)) || e.b.toLowerCase().includes(q)));
+  z.innerHTML = `<div class="card"><div class="row"><label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => `<option ${evF.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="grow">Rechercher un tag ou un joueur<br><input id="evf-q" value="${esc(evF.q)}" style="width:100%"></label><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
+  <p class="mut">${list.length} événement(s). Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
+  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" style="cursor:pointer"><td>${i + 2}</td><td>${esc(e.c)}</td><td>${esc(e.b)}</td><td>${e.t.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  $('#evf-c').onchange = ev => { evF.c = ev.target.value; evEditor(m, draft); };
+  $('#evf-q').oninput = ev => { evF.q = ev.target.value; clearTimeout(evEditor.t); evEditor.t = setTimeout(() => { evEditor(m, draft); const i = $('#evf-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
+}
+function openEvent(m, i, draft) {
+  const isNew = i < 0; const e = isNew ? { c: 'Attaque', b: 'Jeu placé', t: [] } : clone(m.events[i]);
+  const dlg = $('#dlg');
+  const draw = () => {
+    dlg.innerHTML = `<h3>${isNew ? 'Nouvel événement' : 'Ligne ' + (i + 2)}</h3>
+    <div class="row" style="margin:10px 0"><select id="ev-c">${Object.keys(BTN).map(c => `<option ${e.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select><select id="ev-b">${BTN[e.c].map(b => `<option ${e.b === b ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
+    ${GROUPES.map(([g, fn]) => { const cs = m.cols.filter(c => fn(m.roles[c])); return cs.length ? `<p class="lab" style="margin:12px 0 4px">${g}</p><div class="chips">${cs.map(c => `<button class="chip ${e.t.includes(c) ? 'on' : ''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''; }).join('')}
+    <div class="row" style="margin-top:16px"><button id="ev-ok">Valider</button><button class="ghost" id="ev-x">Annuler</button>${isNew ? '' : '<button class="noir" id="ev-del">Supprimer</button>'}</div>`;
+    dlg.querySelector('#ev-c').onchange = x => { e.c = x.target.value; e.b = BTN[e.c][0]; draw(); };
+    dlg.querySelector('#ev-b').onchange = x => { e.b = x.target.value; };
+    dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; e.t = e.t.includes(c) ? e.t.filter(x => x !== c) : [...e.t, c]; b.classList.toggle('on'); });
+    dlg.querySelector('#ev-x').onclick = () => dlg.close();
+    dlg.querySelector('#ev-ok').onclick = () => { e.t = m.cols.filter(c => e.t.includes(c)); if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
+    const d = dlg.querySelector('#ev-del'); if (d) d.onclick = () => { m.events.splice(i, 1); dlg.close(); commit(m, draft); };
+  };
+  draw(); dlg.showModal();
+}
+function commit(m, draft) { if (!draft) { saveMatch(m); toast('Match mis à jour'); } render(); if (draft) setTimeout(() => evEditor(m, true), 0); }
+
+// ---------------- périodes (phases, coupe, saison) ----------------
+function periodes() {
+  const ms = filtre(st.matchs); const out = [];
+  for (const p of S.PHASES) if (ms.some(m => compOf(m) === 'REG' && m.phase === p)) out.push({ k: p, lab: 'Phase ' + p, ms: ms.filter(m => compOf(m) === 'REG' && m.phase === p) });
+  if (ms.some(m => compOf(m) === 'COUPE')) out.push({ k: 'COUPE', lab: "Coupe de l'Oise", ms: ms.filter(m => compOf(m) === 'COUPE') });
+  if (ms.length) out.push({ k: 'SAISON', lab: 'Toute la saison', ms });
+  return out;
+}
+const libComp = () => ({ REG: 'Championnat régional', COUPE: "Coupe de l'Oise", ALL: 'Régional + Coupe' }[st.comp]);
+
+// ---------------- vue : saison ----------------
+function vSaison() {
+  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match pour ce filtre (${libComp()}).</p></div>`;
+  const cur = ps.find(p => p.k === st.tab.saison) || ps[ps.length - 1];
+  const regPs = ps.filter(p => S.PHASES.includes(p.k)); const prev = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null;
+  const e = S.aggEquipe(cur.ms), ep = prev ? S.aggEquipe(prev.ms) : null;
+  const pr = (a, b, inv) => { const p = S.progression(a, b); if (p == null) return ''; const good = inv ? p < 0 : p > 0; return `<span class="${good ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} % vs ${prev.k}</span>`; };
+  let h = `<div class="tabs">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="saison" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
+  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>${esc(cur.lab)}</h2><span class="lab" style="color:#ccc">${e.n} match(s) · moyennes par match</span></div><span class="score">${e.v}V - ${e.d}D</span></div>
+  <div class="kpis">${[
+    kpi(n1(e.pts), 'Points marqués', pr(ep?.pts, e.pts)), kpi(n1(e.ptsAdv), 'Points encaissés', pr(ep?.ptsAdv, e.ptsAdv, true)), kpi(n1(e.ptsJR), 'Encaissés jeu rapide', pr(ep?.ptsJR, e.ptsJR, true)),
+    kpi(n1(e.rendOff), 'Rendement off.', pr(ep?.rendOff, e.rendOff)), kpi(n1(e.rendDef), 'Rendement déf.', pr(ep?.rendDef, e.rendDef, true)),
+    kpi(pct(e.tot.m2, e.tot.a2), '2 pts', `${n1(e.avg.m2)} / ${n1(e.avg.a2)}`), kpi(pct(e.tot.m3, e.tot.a3), '3 pts', `${n1(e.avg.m3)} / ${n1(e.avg.a3)}`), kpi(pct(e.tot.lfm, e.tot.lfa), 'Lancers francs', `${n1(e.avg.lfm)} / ${n1(e.avg.lfa)}`),
+    kpi(n1(e.avg.rd), 'Rebonds déf.', pc1(e.rdPct)), kpi(n1(e.avg.ro), 'Rebonds off.', pc1(e.roPct)), kpi(n1(e.avg.bg), 'Ballons gagnés', pr(ep?.avg.bg, e.avg.bg)), kpi(n1(e.avg.pb), 'Balles perdues', pr(ep?.avg.pb, e.avg.pb, true)),
+    kpi(n1(e.pbPoss), 'PB par possession'), kpi(n1(e.bgPb), 'Ratio BG / PB'), kpi(n1(e.avg.fp), 'Fautes provoquées'), kpi(n1(e.ev), 'Éval', pr(ep?.ev, e.ev))].join('')}</div>`;
+  const lignes = st.joueurs.map(j => ({ j, a: S.aggJoueur(cur.ms, j.id), p: prev ? S.aggJoueur(prev.ms, j.id) : null })).filter(x => x.a.n);
+  const pv = (a, b) => { const p = S.progression(a, b); return p == null ? '' : `<br><small class="${p > 0 ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</small>`; };
+  h += `<div class="card scroll" style="margin-top:16px;padding:0"><table><thead><tr><th>Joueur${prev ? ` (évol. vs ${prev.k})` : ''}</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${lignes.map(({ j, a, p }) => `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${a.n}</td><td>${mmss(a.sec)}</td><td><b>${n1(a.pts)}</b>${p?.n ? pv(p.pts, a.pts) : ''}</td><td>${n1(a.avg.m2)}/${n1(a.avg.a2)}<br><small>${pct(a.tot.m2, a.tot.a2)}</small></td><td>${n1(a.avg.m3)}/${n1(a.avg.a3)}<br><small>${pct(a.tot.m3, a.tot.a3)}</small></td><td>${n1(a.avg.lfm)}/${n1(a.avg.lfa)}<br><small>${pct(a.tot.lfm, a.tot.lfa)}</small></td><td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td><b>${n1(a.ev)}</b>${p?.n ? pv(p.ev, a.ev) : ''}</td></tr>`).join('')}</tbody></table></div>
+  <p class="mut">Évolution = (nouvelle moyenne − ancienne) ÷ ancienne : 10 → 12 pts = +20 %. Pour comparer d’autres périodes ou des matchs précis, utilisez l’onglet Comparer.</p>`;
+  return h;
+}
+
+// ---------------- vue : comparer ----------------
+const MET_EQ = [['Points marqués', e => e.pts], ['Points encaissés', e => e.ptsAdv, 1], ['Encaissés jeu rapide', e => e.ptsJR, 1], ['Rendement off.', e => e.rendOff], ['Rendement déf.', e => e.rendDef, 1], ['% 2 pts', e => e.tot.a2 ? e.tot.m2 / e.tot.a2 : null, 0, 1], ['% 3 pts', e => e.tot.a3 ? e.tot.m3 / e.tot.a3 : null, 0, 1], ['% LF', e => e.tot.lfa ? e.tot.lfm / e.tot.lfa : null, 0, 1], ['Rebonds déf.', e => e.avg.rd], ['% rebonds déf.', e => e.rdPct, 0, 1], ['Rebonds off.', e => e.avg.ro], ['% rebonds off.', e => e.roPct, 0, 1], ['Ballons gagnés', e => e.avg.bg], ['Balles perdues', e => e.avg.pb, 1], ['PB par possession', e => e.pbPoss, 1], ['Fautes provoquées', e => e.avg.fp], ['Éval', e => e.ev]];
+const MET_J = [['pts', 'Points', a => a.pts], ['ev', 'Éval', a => a.ev], ['sec', 'Minutes', a => a.sec, 0, 0, 1], ['p2', '% 2 pts', a => a.tot.a2 ? a.tot.m2 / a.tot.a2 : null, 0, 1], ['p3', '% 3 pts', a => a.tot.a3 ? a.tot.m3 / a.tot.a3 : null, 0, 1], ['lf', '% LF', a => a.tot.lfa ? a.tot.lfm / a.tot.lfa : null, 0, 1], ['rd', 'Rebonds déf.', a => a.avg.rd], ['ro', 'Rebonds off.', a => a.avg.ro], ['bg', 'Ballons gagnés', a => a.avg.bg], ['pb', 'Balles perdues', a => a.avg.pb, 1], ['fp', 'Fautes provoquées', a => a.avg.fp]];
+const fmtV = (v, isPct, isMin) => v == null ? '–' : isPct ? Math.round(v * 100) + ' %' : isMin ? mmss(v) : n1(v);
+function evolTd(a, b, inv) { const p = S.progression(a, b); if (p == null) return '<td>–</td>'; const good = inv ? p < 0 : p > 0; return `<td class="${Math.abs(p) < .005 ? '' : good ? 'up' : 'down'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</td>`; }
+const advNorm = s => S.norm(s).replace(/BASKETBALL|BASKET|UNIONSPORTIVE|US|BC|CLUB/g, '');
+function adversaires(ms) { const m = new Map(); for (const x of ms) if (x.adversaire) { const k = advNorm(x.adversaire); if (!m.has(k)) m.set(k, x.adversaire); } return [...m.entries()]; }
+function vComparer() {
+  const ms = filtre(st.matchs), C = st.cmp;
+  let h = `<div class="tabs"><button class="${C.mode === 'sel' ? 'on' : ''}" data-act="cmode" data-k="sel">Deux sélections</button><button class="${C.mode === 'adv' ? 'on' : ''}" data-act="cmode" data-k="adv">Face à un même adversaire</button></div>`;
+  if (C.mode === 'adv') return h + vCmpAdv(ms);
+  const ps = periodes();
+  const advs = adversaires(ms);
+  const pick = side => `<div class="card"><div class="row"><h3 class="grow">Sélection ${side}</h3><span class="pill ${side === 'A' ? 'noir' : ''}">${C[side].length} match(s)</span></div>
+   <div class="chips" style="margin:8px 0">${ps.map(p => `<button class="chip" data-act="cpre" data-s="${side}" data-k="${p.k}">${esc(p.lab)}</button>`).join('')}${advs.map(([k, l]) => `<button class="chip" data-act="cadv" data-s="${side}" data-k="${esc(k)}">vs ${esc(l)}</button>`).join('')}<button class="chip" data-act="cclr" data-s="${side}">Vider</button></div>
+   <div style="max-height:260px;overflow:auto">${ms.map(m => `<label class="row" style="gap:8px;padding:3px 0"><input type="checkbox" data-cm="${side}|${esc(m.id)}" ${C[side].includes(m.id) ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> <span>${esc(libMatch(m))} <span class="mut">${esc(frDate(m.date))}</span></span></label>`).join('')}</div></div>`;
+  h += `<div class="grid2">${pick('A')}${pick('B')}</div>`;
+  const mA = ms.filter(m => C.A.includes(m.id)), mB = ms.filter(m => C.B.includes(m.id));
+  if (!mA.length || !mB.length) return h + `<p class="mut">Choisissez au moins un match dans chaque sélection : une phase, un adversaire ou des matchs précis.</p>`;
+  const eA = S.aggEquipe(mA), eB = S.aggEquipe(mB);
+  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Équipe (moyenne par match)</th><th>A</th><th>B</th><th>Évolution</th></tr></thead><tbody>
+   <tr><td>Bilan</td><td>${eA.v}V-${eA.d}D</td><td>${eB.v}V-${eB.d}D</td><td></td></tr>
+   ${MET_EQ.map(([l, fn, inv, isP]) => `<tr><td>${l}</td><td>${fmtV(fn(eA), isP)}</td><td>${fmtV(fn(eB), isP)}</td>${evolTd(fn(eA), fn(eB), inv)}</tr>`).join('')}</tbody></table></div>`;
+  const opts = `<option value="">Tous les joueurs</option>${st.joueurs.map(j => `<option value="${j.id}" ${C.j === j.id ? 'selected' : ''}>${esc(nomJ(j))}</option>`).join('')}`;
+  h += `<div class="row" style="margin:12px 0"><label>Joueur<br><select data-cset="j">${opts}</select></label></div>`;
+  if (C.j) {
+    const aA = S.aggJoueur(mA, C.j), aB = S.aggJoueur(mB, C.j);
+    h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>${esc(nomJ(jById(C.j)))}</th><th>A (${aA.n} MJ)</th><th>B (${aB.n} MJ)</th><th>Évolution</th></tr></thead><tbody>${MET_J.map(([k, l, fn, inv, isP, isM]) => `<tr><td>${l}</td><td>${aA.n ? fmtV(fn(aA), isP, isM) : '–'}</td><td>${aB.n ? fmtV(fn(aB), isP, isM) : '–'}</td>${aA.n && aB.n ? evolTd(fn(aA), fn(aB), inv) : '<td>–</td>'}</tr>`).join('')}</tbody></table></div>`;
+  } else {
+    const rows = st.joueurs.map(j => ({ j, a: S.aggJoueur(mA, j.id), b: S.aggJoueur(mB, j.id) })).filter(x => x.a.n || x.b.n);
+    h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>Pts A</th><th>Pts B</th><th>Évol.</th><th>Éval A</th><th>Éval B</th><th>Évol.</th><th>Min A</th><th>Min B</th></tr></thead><tbody>${rows.map(({ j, a, b }) => `<tr><td>${esc(nomJ(j))}</td><td>${a.n ? n1(a.pts) : '–'}</td><td>${b.n ? n1(b.pts) : '–'}</td>${a.n && b.n ? evolTd(a.pts, b.pts) : '<td>–</td>'}<td>${a.n ? n1(a.ev) : '–'}</td><td>${b.n ? n1(b.ev) : '–'}</td>${a.n && b.n ? evolTd(a.ev, b.ev) : '<td>–</td>'}<td>${mmss(a.sec)}</td><td>${mmss(b.sec)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  return h;
+}
+function vCmpAdv(ms) {
+  const C = st.cmp, advs = adversaires(ms);
+  if (!advs.length) return `<div class="card"><p>Aucun adversaire renseigné pour l’instant. Les adversaires viennent de la feuille de match ou du calendrier.</p></div>`;
+  if (!C.adv || !advs.some(([k]) => k === C.adv)) C.adv = advs[0][0];
+  const sel = ms.filter(m => m.adversaire && advNorm(m.adversaire) === C.adv);
+  const met = MET_J.find(x => x[0] === C.met) || MET_J[0];
+  let h = `<div class="card row"><label>Adversaire<br><select data-cset="adv">${advs.map(([k, l]) => `<option value="${esc(k)}" ${k === C.adv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+   <label>Statistique des joueurs<br><select data-cset="met">${MET_J.map(([k, l]) => `<option value="${k}" ${k === C.met ? 'selected' : ''}>${l}</option>`).join('')}</select></label><span class="pill noir">${sel.length} match(s)</span></div>`;
+  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Match</th><th>Score</th><th>Pts/poss.</th><th>% 2 pts</th><th>% 3 pts</th><th>% LF</th><th>RD</th><th>RO</th><th>BG</th><th>PB</th><th>Éval</th></tr></thead><tbody>${sel.map(m => { const e = m.stats.equipe; return `<tr><td><a href="#m-${esc(m.id)}">${esc(libCode(m))}</a> <span class="mut">${esc(frDate(m.date))}</span></td><td><b class="${e.pts > e.ptsAdv ? 'ok' : 'bad'}">${e.pts}-${e.ptsAdv}</b></td><td>${n1(e.poss ? e.pts / e.poss : null)}</td><td>${pct(e.m2, e.a2)}</td><td>${pct(e.m3, e.a3)}</td><td>${pct(e.lfm, e.lfa)}</td><td>${e.rd}</td><td>${e.ro}</td><td>${e.bg}</td><td>${e.pb}</td><td><b>${e.ev}</b></td></tr>`; }).join('')}</tbody></table></div>`;
+  const [k, lab, fn, inv, isP, isM] = met;
+  const rows = st.joueurs.map(j => ({ j, v: sel.map(m => { const a = S.aggJoueur([m], j.id); return a.n ? fn(a) : null; }) })).filter(r => r.v.some(x => x != null));
+  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>${lab}</th>${sel.map(m => `<th>${esc(libCode(m))}</th>`).join('')}<th>1er → dernier</th></tr></thead><tbody>${rows.map(({ j, v }) => { const pres = v.filter(x => x != null); return `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td>${v.map(x => `<td>${x == null ? '<span class="mut">abs.</span>' : fmtV(x, isP, isM)}</td>`).join('')}${pres.length > 1 ? evolTd(pres[0], pres[pres.length - 1], inv) : '<td>–</td>'}</tr>`; }).join('')}</tbody></table></div>`;
+  return h;
+}
+
+// ---------------- vue : joueurs ----------------
+function vJoueurs() {
+  if (!canEdit()) return `<h2 style="margin-bottom:12px">Effectif</h2><div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>N°</th></tr></thead><tbody>${st.joueurs.filter(j => j.actif !== false).map(j => `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${esc(j.num ?? '')}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="row" style="margin-bottom:12px"><h2 class="grow">Effectif</h2><button data-act="addJ">Ajouter un joueur</button></div>
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Fiche</th><th>N°</th><th>Prénom</th><th>Nom</th><th>Nom(s) dans Donkidunk</th><th>Photo</th><th>Actif</th></tr></thead><tbody>${st.joueurs.map(j => `<tr>
+   <td><a href="#j-${esc(j.id)}">Voir</a></td><td><input data-jf="${esc(j.id)}|num" value="${esc(j.num ?? '')}" size="3"></td>
+   <td><input data-jf="${esc(j.id)}|prenom" value="${esc(j.prenom || '')}"></td><td><input data-jf="${esc(j.id)}|nom" value="${esc(j.nom || '')}"></td>
+   <td><input data-jf="${esc(j.id)}|alias" value="${esc((j.alias || []).join(', '))}"></td>
+   <td>${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px;vertical-align:middle"> ` : ''}<label class="chip" style="display:inline-block">Choisir<input type="file" accept="image/*" data-photo="${esc(j.id)}" hidden></label></td>
+   <td><input type="checkbox" data-jf="${esc(j.id)}|actif" ${j.actif !== false ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"></td></tr>`).join('')}</tbody></table></div>
+   <p class="mut">« Nom(s) dans Donkidunk » : le nom du bouton joueur dans le CSV (plusieurs possibles, séparés par des virgules). Un joueur inactif n’est plus compté absent.</p>`;
+}
+function vJoueur(id) {
+  const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
+  let h = `<p><a href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%;border:3px solid #fff">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(nomJ(j))}</h2></div></div>`;
+  let prevA = null, prevP = null;
+  for (const p of periodes()) {
+    const a = S.aggJoueur(p.ms, id); const absP = p.k === 'SAISON' ? [] : p.ms.filter(m => m.absences?.[id]);
+    if (!a.n && !absP.length) continue;
+    const ligne = (lab, s, sec, extra = '') => `<tr${extra}><td>${lab}</td><td>${mmss(sec)}</td><td><b>${n1(s.pts ?? S.ptsOf(s))}</b></td><td>${n1(s.m2)}/${n1(s.a2)}</td><td>${n1(s.m3)}/${n1(s.a3)}</td><td>${n1(s.lfm)}/${n1(s.lfa)}</td><td>${n1(s.ro)}</td><td>${n1(s.rd)}</td><td>${n1(s.bg)}</td><td>${n1(s.pb)}</td><td>${n1(s.fp)}</td><td><b>${n1(s.ev ?? S.evalOf(s))}</b></td></tr>`;
+    const prog = k => { const v = S.progression(prevA?.[k], a[k]); return v == null ? '–' : `<span class="${v > 0 ? 'ok' : 'bad'}">${v > 0 ? '+' : ''}${Math.round(v * 100)} %</span>`; };
+    const showProg = prevA?.n && a.n && S.PHASES.includes(p.k);
+    h += `<div class="card scroll" style="padding:0"><div class="bloc" style="margin:0;border-radius:0"><h3 class="grow">${esc(p.lab)}</h3></div><table><thead><tr><th>Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>
+    ${p.k === 'SAISON' ? '' : a.lignes.map(({ m, s }) => ligne(`<a href="#m-${esc(m.id)}">${esc(libMatch(m))}</a>`, s, s.sec)).join('')}
+    ${a.n ? ligne(`<b>Moyenne (${a.n} MJ)</b>`, { ...a.avg, pts: a.pts, ev: a.ev }, a.sec, ' style="background:#fbeeee"') : ''}
+    ${showProg ? `<tr><td>Évolution vs ${prevP}</td><td>${prog('sec')}</td><td>${prog('pts')}</td><td colspan="9" style="text-align:left">Éval ${prog('ev')}</td></tr>` : ''}
+    </tbody></table>${absP.length ? `<div style="padding:10px 16px"><p class="lab">Absences</p>${absP.map(m => `<div><span class="mut">${esc(libMatch(m))}</span>${absLine(m.id, id, m.absences[id])}</div>`).join('')}</div>` : ''}</div>`;
+    if (a.n && S.PHASES.includes(p.k)) { prevA = a; prevP = p.k; }
+  }
+  return h;
+}
+
+// ---------------- vue : bilans (fiches à télécharger) ----------------
+function vBilans() {
+  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match pour ce filtre.</p></div>`;
+  const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
+  return `<div class="tabs">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="bilans" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
+  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h3>Fiches · ${esc(cur.lab)}</h3></div><button class="ghost" data-act="dlAll" style="background:transparent;color:#fff;border-color:#fff">Tout télécharger</button></div>
+  ${!st.cfg.logos?.ligue ? `<div class="issue">Ajoutez le logo de la Ligue dans Réglages pour des fiches complètes${canEdit() ? '' : ''}.</div>` : ''}
+  <div class="cards" id="cards"></div>`;
+}
+const imgCache = {};
+function img(src) { if (!src) return Promise.resolve(null); if (!imgCache[src]) imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); return imgCache[src]; }
+async function polices() { try { await Promise.all(['40px Cond', 'bold 30px Sans', '24px Narrow', 'bold 24px Narrow'].map(f => document.fonts.load(f))); } catch (e) { } }
+async function chargeLogos() { const L = st.cfg.logos || {}; return { bbco: await img(L.bbco || 'img/bbco.png'), u18: await img(L.u18 || 'img/u18.png'), ligue: await img(L.ligue) }; }
+async function drawBilans() {
+  const z = $('#cards'); if (!z) return;
+  const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
+  await polices(); const logos = await chargeLogos(); const fond = await img('img/fond-carte.jpg');
+  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'COUPE' ? 'COUPE' : cur.k} ${st.cfg.saison}`;
+  const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond }) }];
+  for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: st.cfg, periode, fond }) }); }
+  if (!$('#cards')) return; z.innerHTML = '';
+  items.forEach((it, k) => {
+    const fig = document.createElement('figure'); fig.style.margin = '0';
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.id = 'cv-b' + k; cv.dataset.nom = `${cur.lab} ${it.nom}`; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Fiche ' + it.nom);
+    it.fn(cv.getContext('2d'));
+    const cap = document.createElement('figcaption'); cap.className = 'row'; cap.style.marginTop = '8px';
+    cap.innerHTML = `<b class="grow">${esc(it.nom)}</b><button class="mini" data-act="dl" data-cv="${cv.id}">Télécharger</button><button class="mini ghost" data-act="share" data-cv="${cv.id}">Partager</button>`;
+    fig.append(cv, cap); z.append(fig);
+  });
+}
+const nomFichier = s => s.replace(/[^\p{L}\d ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.png';
+function blobOf(cv) { return new Promise(r => cv.toBlob(r, 'image/png')); }
+async function telecharger(cv, nom) { const b = await blobOf(cv); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = nomFichier(nom); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+async function partager(cv, nom) {
+  const b = await blobOf(cv); const f = new File([b], nomFichier(nom), { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: nom }); } catch (e) { } }
+  else { toast('Partage direct indisponible ici : l’image est téléchargée'); telecharger(cv, nom); }
+}
+
+// ---------------- vue : calendrier ----------------
+function vCalendrier() {
+  const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
+  const ed = canEdit();
+  let h = `<div class="row" style="margin-bottom:12px"><h2 class="grow">Calendrier</h2></div>
+  <p class="mut">Le calendrier permet de reconnaître chaque match à l’import et de connaître les adversaires et les dates à l’avance.</p>
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Date</th><th>Compétition</th><th>Phase</th><th>Journée</th><th>Adversaire</th><th>Lieu</th><th>Match</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(c => { const m = st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code))); return `<tr><td>${esc(frDate(c.date))}</td><td>${(c.competition || 'REG') === 'COUPE' ? 'Coupe' : 'Régional'}</td><td>${esc(c.phase || '')}</td><td>${esc(c.code)}</td><td>${esc(c.adversaire)}</td><td>${c.domicile ? 'Domicile' : 'Extérieur'}</td><td>${m ? `<a href="#m-${esc(m.id)}">${m.stats.equipe.pts}-${m.stats.equipe.ptsAdv}</a>` : '<span class="mut">à venir</span>'}</td>${ed ? `<td><button class="mini ghost" data-act="calDel" data-id="${esc(c.id)}">Retirer</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="8" class="mut">Aucun match au calendrier.</td></tr>`}</tbody></table></div>`;
+  if (ed) h += `<div class="card"><h3>Ajouter un match au calendrier</h3><div class="row" style="margin-top:10px">
+   <label>Date<br><input id="c-date" type="date"></label>
+   <label>Compétition<br><select id="c-comp"><option value="REG">Championnat régional</option><option value="COUPE">Coupe de l'Oise</option></select></label>
+   <label>Phase<br><select id="c-phase">${optsH(S.PHASES, 'P2')}</select></label>
+   <label>Journée / tour<br><input id="c-code" list="codes3" size="6" placeholder="A1"><datalist id="codes3">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
+   <label class="grow">Adversaire<br><input id="c-adv" style="width:100%"></label>
+   <label>Lieu<br><select id="c-dom"><option value="1">Domicile</option><option value="0">Extérieur</option></select></label>
+   <button data-act="calAdd">Ajouter</button></div><p class="mut">Pour la Coupe de l’Oise, ajoutez chaque tour au fur et à mesure (T1, T2… ou 1/4, 1/2, F).</p></div>`;
+  return h;
+}
+function lierCalendrier(c) {
+  // complète les matchs déjà enregistrés à la même place (adversaire, date)
+  const id = matchId(c.competition || 'REG', c.phase, c.code); const m = st.matchs.find(x => x.id === id);
+  if (m && (!m.adversaire || !m.date || !m.calId)) { m.adversaire = m.adversaire || c.adversaire; m.date = m.date || c.date; m.calId = c.id; m.competition = m.competition || c.competition || 'REG'; saveMatch(m); }
+}
+
+// ---------------- vue : réglages ----------------
+function vReglages() {
+  const c = st.cfg, L = c.logos || {};
+  const champ = (k, l) => `<label>${l}<br><input data-cfg="${k}" value="${esc(c[k] ?? '')}"></label>`;
+  const roles = { ...S.DEFAULT_ROLES, ...(c.roles || {}) };
+  const logo = (k, l, def) => `<div class="kpi"><span>${l}</span>${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="" style="display:block;max-width:100%;height:90px;object-fit:contain;margin:8px 0">` : '<small>Aucun logo</small>'}<label class="chip" style="display:inline-block">Choisir une image<input type="file" accept="image/*" data-logo="${k}" hidden></label></div>`;
+  return `<h2 style="margin-bottom:12px">Réglages</h2>
+  <div class="card"><div class="row">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}<label>Tolérance temps de jeu (± min)<br><input data-cfg="tolMin" type="number" min="0" value="${esc(c.tolMin)}"></label></div></div>
+  <h3 style="margin:16px 0 8px">Partage en lecture seule</h3>
+  <div class="card"><p class="mut">Ajoutez l’adresse Gmail d’un autre entraîneur : il pourra installer l’appli, se connecter avec ce compte et tout consulter, sans rien modifier.</p>
+  ${st.lecteurs.map(e => `<div class="row" style="margin:6px 0"><span class="grow">${esc(e)}</span><button class="mini ghost" data-act="lectDel" data-e="${esc(e)}">Retirer</button></div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}
+  <div class="row" style="margin-top:8px"><input id="lect" type="email" placeholder="adresse@gmail.com" class="grow"><button data-act="lectAdd">Donner l’accès</button></div></div>
+  <h3 style="margin:16px 0 8px">Logos des fiches</h3><div class="kpis">${logo('bbco', 'Logo BBCO', 'img/bbco.png')}${logo('u18', 'Logo U18 FFBB', 'img/u18.png')}${logo('ligue', 'Logo Ligue HDF')}</div>
+  <h3 style="margin:16px 0 8px">Sauvegarde</h3><div class="card row"><button data-act="backup">Télécharger une sauvegarde</button><label class="chip" style="display:inline-block;min-height:44px;padding:11px 14px">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label><span class="mut grow">Fichier .json contenant joueurs, matchs, calendrier et réglages.</span></div>
+  <h3 style="margin:16px 0 8px">Tags Donkidunk</h3><div class="card scroll" style="padding:0"><table><thead><tr><th>Tag (colonne du CSV)</th><th>Signification</th></tr></thead><tbody>${Object.keys(roles).map(k => `<tr><td>${esc(k)}</td><td><select data-rolecfg="${esc(k)}">${Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}" ${roles[k] === r ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:16px"><span class="mut grow">Connecté : ${esc(st.user?.email)}</span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
+}
+function compresse(file, max, type = 'image/jpeg', q = .82) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => { const r = Math.min(1, max / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round(i.width * r); c.height = Math.round(i.height * r); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL(type, q)); URL.revokeObjectURL(i.src); }; i.onerror = rej; i.src = URL.createObjectURL(file); });
+}
+
+// ---------------- interactions ----------------
+$('#seg').addEventListener('click', e => { const b = e.target.closest('[data-comp]'); if (!b) return; st.comp = b.dataset.comp; LS.set('comp', st.comp); st.cmp.A = []; st.cmp.B = []; render(); });
+app.addEventListener('change', async ev => {
+  const t = ev.target, d = t.dataset;
+  if (d.in === 'csv' || d.in === 'pdfs') {
+    st.files = { ...(st.files || {}), [d.in]: d.in === 'csv' ? t.files[0] : [...t.files], comp: $('#i-comp').value, phase: $('#i-phase').value, code: $('#i-code').value }; st.draft = null; render();
+  } else if (d.role !== undefined) {
+    const m = st.draft, col = d.role, v = t.value; if (!v) return;
+    if (v === 'new') { const j = { id: (S.norm(col).toLowerCase() || 'j') + Date.now().toString(36).slice(-3), prenom: col, nom: '', num: null, alias: [col], actif: true }; st.joueurs.push(j); saveJoueur(j); m.roles[col] = 'j:' + j.id; }
+    else if (v.startsWith('j:')) { const j = { ...jById(v.slice(2)) }; j.alias = [...(j.alias || []), col]; saveJoueur(j); m.roles[col] = v; }
+    else { st.cfg.roles = { ...(st.cfg.roles || {}), [col]: v }; saveCfg(); m.roles[col] = v; }
+    render();
+  } else if (d.map !== undefined) {
+    const m = st.draft; const p = m.officiel.joueurs.find(x => String(x.num) === d.map); p.id = t.value || null;
+    m.presents = m.officiel.joueurs.filter(x => x.id).map(x => x.id); m.minutes = {}; m.officiel.joueurs.forEach(x => { if (x.id) m.minutes[x.id] = x.sec; });
+    m.absences = {}; for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: '' }; render();
+  } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
+  else if (d.abs !== undefined || d.absnote !== undefined) {
+    const [mid, id] = (d.abs ?? d.absnote).split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
+    m.absences[id] = { ...m.absences[id], [d.abs !== undefined ? 'raison' : 'note']: t.value }; saveMatch(m); toast('Absence mise à jour');
+  } else if (d.jf) {
+    const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
+    j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
+    saveJoueur(j);
+  } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; saveJoueur(j); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
+  else if (d.logo && t.files[0]) { try { st.cfg.logos = { ...(st.cfg.logos || {}), [d.logo]: await compresse(t.files[0], 600, 'image/png') }; saveCfg(); toast('Logo enregistré'); render(); } catch (e) { toast('Image illisible'); } }
+  else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
+  else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
+  else if (d.restore !== undefined && t.files[0]) restaurer(t.files[0]);
+  else if (d.cm) { const [s, id] = d.cm.split('|'); const L = st.cmp[s]; st.cmp[s] = t.checked ? [...new Set([...L, id])] : L.filter(x => x !== id); render(); }
+  else if (d.cset) { st.cmp[d.cset] = t.value; render(); }
+  else if (t.id === 'd-adv') st.draft.adversaire = t.value;
+  else if (t.id === 'd-date') st.draft.date = t.value;
+});
+app.addEventListener('input', ev => { if (ev.target.dataset.min !== undefined) { let s = 0; app.querySelectorAll('[data-min]').forEach(i => s += parseMin(i.value) || 0); const o = $('#mintot'); if (o) o.textContent = mmss(s); } });
+const parseMin = v => { const m = /^\s*(\d{1,3})(?::(\d{1,2}))?\s*$/.exec(v); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; };
+function curMatch() { const [v, id] = route(); return v === 'm' ? st.matchs.find(x => x.id === id) : st.draft; }
+function afterEdit(m) { if (m !== st.draft) saveMatch(m); render(); }
+function restaurer(file) {
+  file.text().then(txt => {
+    const d = JSON.parse(txt); let n = 0;
+    if (d.config) { st.cfg = { ...DEF_CFG, ...d.config }; saveCfg(); n++; }
+    for (const j of d.joueurs || []) { ecrire('joueurs/' + j.id, j); n++; }
+    for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); ecrire('matchs/' + m.id, m); n++; }
+    for (const c of d.calendrier || []) { ecrire('calendrier/' + c.id, c); n++; }
+    toast(`${n} élément(s) restauré(s)`);
+  }).catch(() => toast('Fichier de sauvegarde illisible'));
+}
+document.addEventListener('click', async ev => {
+  const row = ev.target.closest('#app tr[data-ev]');
+  if (row) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
+  const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
+  switch (d.act) {
+    case 'login': connexion(); break;
+    case 'logout': U.signOut(auth); break;
+    case 'analyse': analyser(); break;
+    case 'evDraft': evEditor(st.draft, true); $('#evzone').scrollIntoView({ behavior: 'smooth' }); break;
+    case 'evAdd': openEvent(d.draft ? st.draft : curMatch(), -1, !!d.draft); break;
+    case 'minChoix': st.draft.minutesChoix = st.draft.minutesChoix === d.k ? null : d.k; render(); break;
+    case 'minChoixM': { const m = curMatch(); m.minutesChoix = m.minutesChoix === d.k ? null : d.k; saveMatch(m); render(); break; }
+    case 'saveDraft': {
+      const m = st.draft; delete m.autoFix;
+      if (m.calId && !st.cal.some(c => c.id === m.calId)) delete m.calId;
+      saveMatch(m); st.draft = null; st.files = null; toast('Match enregistré'); location.hash = 'm-' + m.id; break;
+    }
+    case 'tab': st.tab[d.id] = d.k; render(); break;
+    case 'ptab': st.tab[d.v] = d.k; render(); break;
+    case 'cmode': st.cmp.mode = d.k; render(); break;
+    case 'cpre': { const p = periodes().find(x => x.k === d.k); st.cmp[d.s] = p ? p.ms.map(m => m.id) : []; render(); break; }
+    case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
+    case 'cclr': st.cmp[d.s] = []; render(); break;
+    case 'keepShot': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !['r2m', 'r2r', 'r3m', 'r3r'].includes(r[x]) || x === d.t); afterEdit(m); break; }
+    case 'ecartOk': { const m = curMatch(); m.ecartOk = true; saveMatch(m); render(); break; }
+    case 'saveMin': {
+      const m = curMatch(); const mins = {}; let tot = 0;
+      app.querySelectorAll('[data-min]').forEach(i => { const s = parseMin(i.value); if (s != null) { mins[i.dataset.min] = s; tot += s; } });
+      m.minutes = mins; m.minutesTotal = tot; m.minutesChoix = 'manuel'; saveMatch(m); render(); toast('Minutes enregistrées'); break;
+    }
+    case 'saveInfos': {
+      const m = curMatch(); const old = m.id;
+      m.competition = $('#mi-comp').value; m.phase = m.competition === 'COUPE' ? 'COUPE' : $('#mi-phase').value; m.code = $('#mi-code').value.trim(); m.adversaire = $('#mi-adv').value.trim(); m.date = $('#mi-date').value;
+      if (m.source === 'excel') { m.stats.equipe.pts = +$('#mi-pts').value; m.stats.equipe.ptsAdv = +$('#mi-adv-pts').value; }
+      m.id = matchId(m.competition, m.phase, m.code);
+      if (m.id !== old && st.matchs.some(x => x.id === m.id)) { toast('Un match existe déjà à cette place'); m.id = old; break; }
+      saveMatch(m); if (m.id !== old) { effacer('matchs/' + old); st.matchs = st.matchs.filter(x => x.id !== old || x === m); location.hash = 'm-' + m.id; } toast('Enregistré'); render(); break;
+    }
+    case 'delMatch': {
+      const dlg = $('#dlg'); dlg.innerHTML = `<h3>Supprimer ce match ?</h3><p>Toutes ses données seront perdues.</p><div class="row"><button id="dx-ok">Supprimer</button><button class="ghost" id="dx-no">Annuler</button></div>`;
+      dlg.querySelector('#dx-no').onclick = () => dlg.close();
+      dlg.querySelector('#dx-ok').onclick = () => { dlg.close(); effacer('matchs/' + d.id); st.matchs = st.matchs.filter(x => x.id !== d.id); location.hash = 'matchs'; };
+      dlg.showModal(); break;
+    }
+    case 'addJ': { const j = { id: 'j' + Date.now().toString(36), prenom: 'Nouveau', nom: 'JOUEUR', num: null, alias: [], actif: true }; st.joueurs.push(j); saveJoueur(j); render(); break; }
+    case 'dl': { const cv = document.getElementById(d.cv); if (cv) telecharger(cv, d.nom || cv.dataset.nom || 'fiche'); break; }
+    case 'share': { const cv = document.getElementById(d.cv); if (cv) partager(cv, d.nom || cv.dataset.nom || 'fiche'); break; }
+    case 'dlAll': { const cvs = [...document.querySelectorAll('#cards canvas')]; for (const cv of cvs) { await telecharger(cv, cv.dataset.nom); await new Promise(r => setTimeout(r, 400)); } break; }
+    case 'calAdd': {
+      const date = $('#c-date').value, adv = $('#c-adv').value.trim(), code = $('#c-code').value.trim(); if (!date || !adv || !code) { toast('Date, journée et adversaire sont nécessaires'); break; }
+      const comp = $('#c-comp').value; const c = { id: date + '-' + S.norm(adv).toLowerCase().slice(0, 20), date, competition: comp, phase: comp === 'COUPE' ? 'COUPE' : $('#c-phase').value, code, adversaire: adv, domicile: $('#c-dom').value === '1' };
+      ecrire('calendrier/' + c.id, c); st.cal.push(c); lierCalendrier(c); toast('Ajouté au calendrier'); render(); break;
+    }
+    case 'calDel': effacer('calendrier/' + d.id); break;
+    case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
+    case 'lectDel': effacer('lecteurs/' + d.e); break;
+    case 'backup': {
+      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.joueurs, matchs: st.matchs, calendrier: st.cal };
+      const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;
+    }
+  }
+});
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').close(); });
+window.addEventListener('online', render); window.addEventListener('offline', render);
+navigator.serviceWorker?.addEventListener('controllerchange', () => toast('Appli mise à jour'));
+render(); initFirebase();
