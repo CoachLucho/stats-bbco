@@ -484,16 +484,16 @@ function tableJoueursMatch(m) {
 function formeTable(titre, obj, totalPoss, def, total, jpSans) {
   const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) return '';
   let lignes = keys.map(k => ({ k, f: obj[k] }));
-  if (jpSans && jpSans.poss && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, sous: true }); }
-  const base = lignes.filter(l => !l.sous);
-  if (total && keys.length > 1) { const t = {}; for (const l of base) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
+  if (jpSans && jpSans.poss && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, horsTotal: true }); }
+  const base = lignes.slice();
+  if (total && keys.length > 1) { const t = {}; for (const l of lignes.filter(l => !l.horsTotal)) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
   const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
   const M = { p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
-  const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(base.map(l => fn(l.f)), sens); E[k] = l => l.tot || l.sous ? '' : g(fn(l.f)); }
+  const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(base.map(l => fn(l.f)), sens); E[k] = l => l.tot ? '' : g(fn(l.f)); }
   const mxR = Math.max(...base.map(l => rp(l.f)), 0.01);
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:170px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(l => {
     const f = l.f, r = rp(f);
-    return `<tr class="${l.tot ? 'tot' : l.sous ? 'sous' : ''}"><td class="nom">${l.sous ? '↳ ' : ''}${esc(l.k)}</td><td>${xb('', f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${l.tot ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`;
+    return `<tr class="${l.tot ? 'tot' : ''}"><td class="nom">${esc(l.k)}</td><td>${xb('', f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${l.tot ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 // suivi annuel des formes de jeu : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
@@ -505,8 +505,8 @@ function suiviFormes(titre, ms, g, def) {
   if (g === 'att' && cles.includes('Jeu placé') && tot.jpSans?.poss) cles.splice(cles.indexOf('Jeu placé') + 1, 0, 'Jeu placé sans play');
   const rp = f => f && f.poss ? S.ptsOf({ ...f }) / f.poss : null;
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${cles.map(k => {
-    const ext = extremes(ms.map(m => rp(get(m, k))), def ? -1 : 1), sous = k === 'Jeu placé sans play';
-    return `<tr class="${sous ? 'sous' : ''}"><td class="nom">${sous ? '↳ ' : ''}${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td>${xb(ext(r), n2(r), 'fr')}<small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
+    const ext = extremes(ms.map(m => rp(get(m, k))), def ? -1 : 1);
+    return `<tr><td class="nom">${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td>${xb(ext(r), n2(r), 'fr')}<small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 function formesSaison(ms) {

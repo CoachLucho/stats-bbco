@@ -247,12 +247,12 @@ export function drawSystemes(c, d, ptsOf) {
     const lignes = []; let nSub = 0;
     for (const [st, obj, jps] of sections) {
       const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) continue; nSub++;
-      const sec = []; keys.forEach(k => { sec.push({ k: jps && k === 'Jeu placé' ? 'Jeu placé total' : k, f: obj[k] }); if (jps && k === 'Jeu placé' && jps.poss) sec.push({ k: '↳ sans play', f: jps, sous: true }); });
+      const sec = []; keys.forEach(k => { sec.push({ k: jps && k === 'Jeu placé' ? 'Jeu placé total' : k, f: obj[k] }); if (jps && k === 'Jeu placé' && jps.poss) sec.push({ k: 'Jeu placé sans play', f: jps }); });
       // classement dans la section
-      const sg = def ? -1 : 1, base = sec.filter(l => !l.sous);
+      const sg = def ? -1 : 1, base = sec;
       const M = { p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
       const E = {}; for (const k in M) E[k] = extremes(base.map(l => M[k][0](l.f)), M[k][1]);
-      sec.forEach(l => { l.ext = {}; if (!l.sous) for (const k in M) l.ext[k] = E[k](M[k][0](l.f)); });
+      sec.forEach(l => { l.ext = {}; for (const k in M) l.ext[k] = E[k](M[k][0](l.f)); });
       lignes.push({ sub: st }, ...sec);
       if (keys.length > 1) { const t = {}; keys.forEach(k => { for (const z in obj[k]) t[z] = (t[z] || 0) + (obj[k][z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
     }
@@ -266,9 +266,9 @@ export function drawSystemes(c, d, ptsOf) {
     for (const l of lignes) {
       if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(x + 2, y, PW - 4, 34); txt(c, l.sub, x + 16, y + 23, `bold 15px ${SA}`, RED, 'left', 0, 3); y += 34; k = 0; continue; }
       const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0;
-      c.fillStyle = l.tot ? '#ece6e6' : l.sous ? '#fff8e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
+      c.fillStyle = l.tot ? '#ece6e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
       const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 14)}px ${CO}`;
-      txt(c, l.k, xs[0] + (l.sous ? 30 : 16), cy - 1, `${l.sous ? 'italic ' : ''}bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
+      txt(c, l.k, xs[0] + 16, cy - 1, `bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
       txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
       [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, l.ext[kk]));
       txtX(c, String(f.to), xs[5] + 30, cy, fnt, l.ext.pb); txtX(c, String(f.fautes), xs[6] + 31, cy, fnt, l.ext.fa); txtX(c, String(p), xs[7] + 33, cy, fnt, l.ext.pts);
