@@ -233,7 +233,8 @@ function matchNom(nom) {
   }
   return sc >= 3 ? best.id : null;
 }
-function chercheCal(date, adv) {
+function chercheCal(date, adv, renc) {
+  if (renc) { const r = st.cal.find(c => c.rencontre && String(c.rencontre) === String(renc)); if (r) return r; }
   const A = S.norm(adv), d0 = date ? new Date(date) : null;
   let best = null, sc = 0;
   for (const c of st.cal) {
@@ -276,7 +277,7 @@ async function analyser() {
       m.presents = [...ids];
     }
     if (Fe) m.officiel.qt = Fe.qt.map(q => q && q.a != null ? (side === 'B' ? { n: q.b, e: q.a } : { n: q.a, e: q.b }) : null);
-    const c = chercheCal(m.date, m.adversaire);
+    const c = chercheCal(m.date, m.adversaire, m.rencontre);
     if (c) { m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; if (!m.adversaire) m.adversaire = c.adversaire; else m.adversaire = c.adversaire || m.adversaire; }
     m.id = matchId(m.competition, m.phase, m.code);
     for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: '' };
@@ -559,7 +560,7 @@ function vCalendrier() {
   const ed = canEdit();
   let h = `<div class="row" style="margin-bottom:12px"><h2 class="grow">Calendrier</h2></div>
   <p class="mut">Le calendrier permet de reconnaître chaque match à l’import et de connaître les adversaires et les dates à l’avance.</p>
-  <div class="card scroll" style="padding:0"><table><thead><tr><th>Date</th><th>Compétition</th><th>Phase</th><th>Journée</th><th>Adversaire</th><th>Lieu</th><th>Match</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(c => { const m = st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code))); return `<tr><td>${esc(frDate(c.date))}</td><td>${(c.competition || 'REG') === 'COUPE' ? 'Coupe' : 'Régional'}</td><td>${esc(c.phase || '')}</td><td>${esc(c.code)}</td><td>${esc(c.adversaire)}</td><td>${c.domicile ? 'Domicile' : 'Extérieur'}</td><td>${m ? `<a href="#m-${esc(m.id)}">${m.stats.equipe.pts}-${m.stats.equipe.ptsAdv}</a>` : '<span class="mut">à venir</span>'}</td>${ed ? `<td><button class="mini ghost" data-act="calDel" data-id="${esc(c.id)}">Retirer</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="8" class="mut">Aucun match au calendrier.</td></tr>`}</tbody></table></div>`;
+  <div class="card scroll" style="padding:0"><table><thead><tr><th>Date</th><th>Compétition</th><th>Phase</th><th>Journée</th><th>Adversaire</th><th>Lieu</th><th>Match</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(c => { const m = st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code))); return `<tr><td>${esc(frDate(c.date))}${c.heure ? ' <span class="mut">' + esc(c.heure) + '</span>' : ''}</td><td>${(c.competition || 'REG') === 'COUPE' ? 'Coupe' : 'Régional'}</td><td>${esc(c.phase || '')}</td><td>${esc(c.code)}</td><td>${esc(c.adversaire)}</td><td>${c.domicile ? 'Domicile' : 'Extérieur'}</td><td>${m ? `<a href="#m-${esc(m.id)}">${m.stats.equipe.pts}-${m.stats.equipe.ptsAdv}</a>` : '<span class="mut">à venir</span>'}</td>${ed ? `<td><button class="mini ghost" data-act="calDel" data-id="${esc(c.id)}">Retirer</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="8" class="mut">Aucun match au calendrier.</td></tr>`}</tbody></table></div>`;
   if (ed) h += `<div class="card"><h3>Ajouter un match au calendrier</h3><div class="row" style="margin-top:10px">
    <label>Date<br><input id="c-date" type="date"></label>
    <label>Compétition<br><select id="c-comp"><option value="REG">Championnat régional</option><option value="COUPE">Coupe de l'Oise</option></select></label>
