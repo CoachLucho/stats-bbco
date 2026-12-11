@@ -54,7 +54,7 @@ function demarrer(u) {
   const err = e => { if (e.code === 'permission-denied') { st.role = 'refuse'; render(); } else console.warn(e); };
   subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; sched(); }, err));
   subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.num ?? 99) - (b.num ?? 99)); st.loaded.j = 1; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.matchs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort(S.tri); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }).sort(S.tri); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
   subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.cal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.date || '').localeCompare(b.date || '')); st.loaded.c = 1; sched(); }, err));
   if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
   render();
@@ -428,7 +428,7 @@ function synthBlocs(d, f, nt = {}) {
   const dont = (lab, x, k) => `<div class="dont"><div class="row"><span class="grow">dont ${lab}</span><b>${f(x)}</b><span class="mut">${x != null && d.ptsAdv ? Math.round(100 * x / d.ptsAdv) + ' %' : ''}</span></div>${barre(part(x), '#141414')}${nt[k] ? `<small>${nt[k]}</small>` : ''}</div>`;
   const score = grp('Points', `<div class="duo">
     <div><span class="lab">Marqués</span><b class="gros">${f(d.pts)}</b>${nt.pts ? `<small>${nt.pts}</small>` : ''}</div>
-    <div><span class="lab">Encaissés</span><b class="gros noir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}</div>
+    <div><span class="lab">Encaissés</span><b class="gros tnoir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}</div>
     <div class="ec ${ecart > 0 ? 'ok' : ecart < 0 ? 'bad' : ''}">${ecart > 0 ? '+' : ''}${f(ecart)}<small>écart</small></div></div>
     <div class="donts">${dont('sur jeu rapide', d.ptsJR, 'ptsJR')}${dont('en 2e chance', d.pts2c, 'pts2c')}</div>`);
   const tir = ([lab, m, a, p]) => `<div class="li"><div class="grow"><div class="row" style="align-items:baseline"><span class="lb grow">${lab}</span><span class="frac">${f(m)}<em>/${f(a)}</em></span></div>${barre(p)}</div><b class="vl">${p == null ? '–' : Math.round(100 * p) + ' %'}</b></div>`;
@@ -438,7 +438,7 @@ function synthBlocs(d, f, nt = {}) {
     li('Rendement offensif', n2(d.rendOff), 'points marqués par possession' + (nt.rendOff ? ' · ' + nt.rendOff : '')) +
     li('Rendement défensif', n2(d.rendDef), 'points encaissés par possession adverse' + (nt.rendDef ? ' · ' + nt.rendDef : '')));
   const tot = (d.bg || 0) + (d.pb || 0);
-  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="noir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div></div>` +
+  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div></div>` +
     li('Rendement BG / PB', n2(d.bgPb), 'ballons gagnés pour 1 balle perdue' + (nt.bgPb ? ' · ' + nt.bgPb : '')) +
     li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
   const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '') + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
@@ -455,64 +455,89 @@ function synthEquipe(m) {
   }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' });
 }
 const tFrac = (m, a) => `<span class="fr">${m}/${a}</span><small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
+// meilleur (jaune) / moins bon (rouge) d'une colonne ; sens +1 : plus grand = mieux, -1 : plus petit = mieux
+function extremes(vals, sens) {
+  const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return () => '';
+  const mx = Math.max(...v), mn = Math.min(...v); if (mx === mn) return () => '';
+  let best = sens > 0 ? mx : mn, worst = sens > 0 ? mn : mx;
+  // une valeur partagée par plus de la moitié des lignes n'est pas mise en couleur (trop d'égalités)
+  const trop = x => v.length > 2 && v.filter(y => y === x).length > v.length / 2;
+  if (trop(best)) best = NaN; if (trop(worst)) worst = NaN;
+  return x => x == null || isNaN(x) ? '' : x === best ? 'best' : x === worst ? 'worst' : '';
+}
+const MIN_TIRS = { 2: 3, 3: 2, lf: 2 }; // tentatives minimum pour être classé au pourcentage
+const pctMin = (m, a, n) => a >= n ? m / a : null;
+const cls = c => c ? ` class="${c}"` : '';
+const LEG_EXT = `<p class="mut leg-ext"><span class="best">Jaune</span> : meilleur · <span class="worst">Rouge</span> : moins bon. Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF).</p>`;
 function tableJoueursMatch(m) {
   const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
-  const mx = k => Math.max(...rows.map(r => r.s[k]));
-  const top = (k, v) => v > 0 && v === mx(k) ? ' class="top"' : '';
-  return `<div class="deco scroll"><table><thead><tr><th>#</th><th>Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${mmss(s.sec)}</td><td class="big${s.pts === mx('pts') && s.pts > 0 ? ' top' : ''}">${s.pts}</td><td>${tFrac(s.m2, s.a2)}</td><td>${tFrac(s.m3, s.a3)}</td><td>${tFrac(s.lfm, s.lfa)}</td><td${top('ro', s.ro)}>${s.ro}</td><td${top('rd', s.rd)}>${s.rd}</td><td${top('bg', s.bg)}>${s.bg}</td><td>${s.pb}</td><td${top('fp', s.fp)}>${s.fp}</td><td class="big${s.ev === mx('ev') && s.ev > 0 ? ' top' : ''}">${s.ev}</td></tr>`).join('')}</tbody></table></div>
-  <p class="mut">En rouge : meilleur total du match. Touchez un nom pour ouvrir la fiche du joueur.</p>`;
+  const col = (f, sens) => { const g = extremes(rows.map(r => f(r.s)), sens); return s => g(f(s)); };
+  const C = {
+    min: col(s => s.sec, 1), pts: col(s => s.pts, 1), p2: col(s => pctMin(s.m2, s.a2, MIN_TIRS[2]), 1), p3: col(s => pctMin(s.m3, s.a3, MIN_TIRS[3]), 1), lf: col(s => pctMin(s.lfm, s.lfa, MIN_TIRS.lf), 1),
+    ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
+  };
+  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td${cls(C.min(s))}>${mmss(s.sec)}</td><td class="big ${C.pts(s)}">${s.pts}</td><td${cls(C.p2(s))}>${tFrac(s.m2, s.a2)}</td><td${cls(C.p3(s))}>${tFrac(s.m3, s.a3)}</td><td${cls(C.lf(s))}>${tFrac(s.lfm, s.lfa)}</td><td${cls(C.ro(s))}>${s.ro}</td><td${cls(C.rd(s))}>${s.rd}</td><td${cls(C.bg(s))}>${s.bg}</td><td${cls(C.pb(s))}>${s.pb}</td><td${cls(C.fp(s))}>${s.fp}</td><td class="big ${C.ev(s)}">${s.ev}</td></tr>`).join('')}</tbody></table></div>
+  ${LEG_EXT.replace('</p>', ' Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
-function formeTable(titre, obj, totalPoss, def, total) {
+// opts : { def, total, jpSans } — jpSans : ligne « Jeu placé sans play » sous « Jeu placé total »
+function formeTable(titre, obj, totalPoss, def, total, jpSans) {
   const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) return '';
-  const lignes = keys.map(k => [k, obj[k]]);
-  if (total && keys.length > 1) { const t = {}; for (const [, f] of lignes) for (const x in f) t[x] = (t[x] || 0) + (f[x] || 0); lignes.push(['Total', t]); }
-  const all = lignes.filter(([k]) => k !== 'Total').map(([, f]) => S.ptsOf({ ...f }) / (f.poss || 1)), mxR = Math.max(...all, 0.01);
-  const sum = lignes.filter(([k]) => k !== 'Total').reduce((a, [, f]) => [a[0] + S.ptsOf({ ...f }), a[1] + f.poss], [0, 0]), moy = sum[1] ? sum[0] / sum[1] : 0;
-  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'} · moyenne ${n2(moy)} pt / poss.</span></h4><div class="deco plat scroll"><table><thead><tr><th>${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:150px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(([k, f]) => {
-    const p = S.ptsOf({ ...f }), r = f.poss ? p / f.poss : 0, bon = def ? r <= moy : r >= moy, tot = k === 'Total';
-    return `<tr${tot ? ' class="tot"' : ''}><td class="nom">${esc(k)}</td><td><span class="fr">${f.poss}</span><small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2)}</td><td>${tFrac(f.m3, f.a3)}</td><td>${tFrac(f.lfm, f.lfa)}</td><td>${f.to}</td><td>${f.fautes}</td><td class="big">${p}</td><td><div class="rp"><span class="${tot ? '' : bon ? 'up' : 'down'}">${n2(r)}</span><div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%;background:${tot ? '#141414' : bon ? 'var(--ok)' : 'var(--rouge)'}"></i></div></div></td><td>${n2(f.poss ? f.to / f.poss : 0)}</td></tr>`;
+  let lignes = keys.map(k => ({ k, f: obj[k] }));
+  if (jpSans && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, sous: true }); }
+  const base = lignes.filter(l => !l.sous);
+  if (total && keys.length > 1) { const t = {}; for (const l of base) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
+  const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
+  const M = { p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
+  const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(base.map(l => fn(l.f)), sens); E[k] = l => l.tot || l.sous ? '' : g(fn(l.f)); }
+  const mxR = Math.max(...base.map(l => rp(l.f)), 0.01);
+  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:160px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(l => {
+    const f = l.f, r = rp(f);
+    return `<tr class="${l.tot ? 'tot' : l.sous ? 'sous' : ''}"><td class="nom">${l.sous ? '↳ ' : ''}${esc(l.k)}</td><td><span class="fr">${f.poss}</span><small>${pct(f.poss, totalPoss)}</small></td><td${cls(E.p2(l))}>${tFrac(f.m2, f.a2)}</td><td${cls(E.p3(l))}>${tFrac(f.m3, f.a3)}</td><td${cls(E.lf(l))}>${tFrac(f.lfm, f.lfa)}</td><td${cls(E.pb(l))}>${f.to}</td><td${cls(E.fa(l))}>${f.fautes}</td><td class="big ${E.pts(l)}">${S.ptsOf({ ...f })}</td><td${cls(E.rp(l))}><div class="rp"><span>${n2(r)}</span><div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%"></i></div></div></td><td${cls(E.pbp(l))}>${n2(f.poss ? f.to / f.poss : 0)}</td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
-// suivi annuel des formes de jeu : cumul de la période + points par possession match par match
+// suivi annuel des formes de jeu : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
 function suiviFormes(titre, ms, g, def) {
-  const cles = [...new Set(ms.flatMap(m => Object.keys(m.stats.formes[g] || {})))]; if (!cles.length) return '';
-  const tot = S.aggFormes(ms)[g], rp = f => f && f.poss ? S.ptsOf({ ...f }) / f.poss : null;
-  cles.sort((a, b) => tot[b].poss - tot[a].poss);
-  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th>${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${cles.map(k => {
-    const moy = rp(tot[k]);
-    return `<tr><td class="nom">${esc(k)}</td>${ms.map(m => { const f = m.stats.formes[g]?.[k], r = rp(f); if (r == null) return '<td class="mut">–</td>'; const bon = def ? r <= moy : r >= moy; return `<td><span class="fr ${r === moy ? '' : bon ? 'up' : 'down'}">${n2(r)}</span><small>${f.poss} poss.</small></td>`; }).join('')}<td class="big" style="font-size:20px">${n2(moy)}<small>${tot[k].poss} poss.</small></td></tr>`;
+  const get = (m, k) => k === 'Jeu placé sans play' ? m.stats.formes.jpSans : m.stats.formes[g]?.[k];
+  const tot = S.aggFormes(ms), T = k => k === 'Jeu placé sans play' ? tot.jpSans : tot[g][k];
+  let cles = [...new Set(ms.flatMap(m => Object.keys(m.stats.formes[g] || {})))]; if (!cles.length) return '';
+  cles.sort((a, b) => tot[g][b].poss - tot[g][a].poss);
+  if (g === 'att' && cles.includes('Jeu placé') && tot.jpSans?.poss) cles.splice(cles.indexOf('Jeu placé') + 1, 0, 'Jeu placé sans play');
+  const rp = f => f && f.poss ? S.ptsOf({ ...f }) / f.poss : null;
+  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${cles.map(k => {
+    const ext = extremes(ms.map(m => rp(get(m, k))), def ? -1 : 1), sous = k === 'Jeu placé sans play';
+    return `<tr class="${sous ? 'sous' : ''}"><td class="nom">${sous ? '↳ ' : ''}${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td${cls(ext(r))}><span class="fr">${n2(r)}</span><small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 function formesSaison(ms) {
   const A = S.aggFormes(ms); if (!A.n) return `<div class="issue" style="margin-top:16px"><b>Formes de jeu</b> : aucun match de cette période n'a le détail des événements. Importez l'Excel (ou le CSV) de chaque ancien match dans « Importer » pour les ajouter.</div>`;
   const manq = ms.length - A.n;
-  return `<h2 style="margin:28px 0 6px">Formes de jeu et systèmes</h2><p class="mut" style="margin-top:0">${A.n} match(s) analysé(s)${manq ? ` sur ${ms.length} : ${manq} match(s) sans le détail des événements (importez leur Excel pour les ajouter)` : ''}. Vert : mieux que la moyenne de la ligne (au-dessus en attaque, en dessous en défense).</p>
+  return `<h2 style="margin:28px 0 6px">Formes de jeu et systèmes</h2><p class="mut" style="margin-top:0">${A.n} match(s) analysé(s)${manq ? ` sur ${ms.length} : ${manq} match(s) sans le détail des événements (importez leur Excel pour les ajouter)` : ''}.</p>${LEG_EXT}
   ${formeTable('Attaque · systèmes (plays) · cumul', A.attSys, A.poss, false, true)}${suiviFormes('Attaque · systèmes · match par match', A.ms, 'attSys', false)}
-  ${formeTable('Attaque · formes de jeu · cumul', A.att, A.poss, false, true)}${suiviFormes('Attaque · formes de jeu · match par match', A.ms, 'att', false)}
+  ${formeTable('Attaque · formes de jeu · cumul', A.att, A.poss, false, true, A.jpSans)}${suiviFormes('Attaque · formes de jeu · match par match', A.ms, 'att', false)}
   ${formeTable('Défense · systèmes · cumul', A.defSys, A.possDef, true, true)}${suiviFormes('Défense · systèmes · match par match', A.ms, 'defSys', true)}
   ${formeTable("Défense · formes de jeu de l'adversaire · cumul", A.def, A.possDef, true, true)}${suiviFormes("Défense · formes de jeu de l'adversaire · match par match", A.ms, 'def', true)}`;
 }
 function formesHtml(m) {
   const Fm = m.stats.formes, e = m.stats.equipe;
-  return `<p class="mut" style="margin-top:0">Vert : au-dessus de la moyenne du match en attaque (en dessous en défense). Rouge : l'inverse.</p>` +
-    formeTable('Attaque · systèmes (plays)', Fm.attSys, e.poss, false, true) + formeTable('Attaque · formes de jeu', Fm.att, e.poss, false, true) +
+  return LEG_EXT.replace('</p>', ' En défense, le meilleur est ce qui fait le moins de dégâts (moins de points encaissés, plus de pertes adverses).</p>') +
+    formeTable('Attaque · systèmes (plays)', Fm.attSys, e.poss, false, true) + formeTable('Attaque · formes de jeu', Fm.att, e.poss, false, true, Fm.jpSans) +
     formeTable('Défense · systèmes', Fm.defSys, e.possDef, true, true) + formeTable("Défense · formes de jeu de l'adversaire", Fm.def, e.possDef, true, true);
 }
 const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
 function camembert(titre, sous, data, types) {
   const tot = data.reduce((s, d) => s + d.v, 0);
   if (!tot) return `<div class="card"><h3>${titre}</h3><p class="mut">Aucune donnée.</p></div>`;
-  const R = 100, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
+  const R = 116, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
   for (const d of data) {
     if (!d.v) continue; const f = d.v / tot, a1 = a0 + f * 2 * Math.PI, col = COUL[types.indexOf(d.lab) % COUL.length];
     if (f >= .999) parts += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${col}"/>`;
     else parts += `<path d="M${cx} ${cy} L${(cx + R * Math.cos(a0)).toFixed(2)} ${(cy + R * Math.sin(a0)).toFixed(2)} A${R} ${R} 0 ${f > .5 ? 1 : 0} 1 ${(cx + R * Math.cos(a1)).toFixed(2)} ${(cy + R * Math.sin(a1)).toFixed(2)} Z" fill="${col}" stroke="#fff" stroke-width="2"/>`;
-    if (f >= .07) { const am = (a0 + a1) / 2; labels += `<text x="${(cx + R * .62 * Math.cos(am)).toFixed(1)}" y="${(cy + R * .62 * Math.sin(am) + 6).toFixed(1)}" text-anchor="middle" font-family="Cond" font-size="19" fill="${col === '#e9bd6c' ? '#141414' : '#fff'}">${Math.round(f * 100)}%</text>`; }
+    if (f >= .07) { const am = (a0 + a1) / 2; labels += `<text x="${(cx + R * .66 * Math.cos(am)).toFixed(1)}" y="${(cy + R * .66 * Math.sin(am) + 7).toFixed(1)}" text-anchor="middle" font-family="Cond" font-size="22" fill="${col === '#e9bd6c' ? '#141414' : '#fff'}">${Math.round(f * 100)}%</text>`; }
     a0 = a1;
   }
-  const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:8px;margin:4px 0"><span style="width:14px;height:14px;border-radius:3px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span class="grow">${esc(d.lab)}</span><b>${d.v}</b><span class="mut" style="width:44px;text-align:right">${Math.round(100 * d.v / tot)} %</span></div>`).join('');
-  return `<div class="card"><div class="row"><h3 class="grow">${titre}</h3><span class="pill noir">${tot}</span></div><p class="mut" style="margin:2px 0 8px">${sous}</p>
-  <div class="row" style="align-items:center;gap:20px"><svg viewBox="0 0 240 240" width="200" height="200" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .34}" fill="#fff"/><text x="${cx}" y="${cy + 9}" text-anchor="middle" font-family="Cond" font-size="30" fill="#141414">${tot}</text>${labels}</svg><div class="grow" style="min-width:160px">${leg}</div></div></div>`;
+  const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:10px;margin:7px 0;font-size:16px"><span style="width:16px;height:16px;border-radius:4px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span class="grow">${esc(d.lab)}</span><b style="font:400 24px/1 Cond">${d.v}</b><span class="mut" style="width:46px;text-align:right">${Math.round(100 * d.v / tot)} %</span></div>`).join('');
+  return `<div class="card camb"><h3>${titre}</h3><p class="mut" style="margin:2px 0 6px">${sous}</p>
+  <div class="row" style="align-items:center;gap:18px;flex-wrap:wrap"><svg viewBox="0 0 240 240" style="width:min(100%,250px);height:auto;flex:none" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .36}" fill="#fff"/><text x="${cx}" y="${cy + 11}" text-anchor="middle" font-family="Cond" font-size="36" fill="#141414">${tot}</text>${labels}</svg><div class="grow" style="min-width:170px">${leg}</div></div></div>`;
 }
 function pertesHtml(m) {
   const t = m.stats.to; const ordre = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
@@ -521,8 +546,8 @@ function pertesHtml(m) {
   const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
   const manq = (m.stats.equipe.pb || 0) - tot(t.pb), manqBG = (m.stats.equipe.bg || 0) - tot(t.bg);
   const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : non compté(s) dans les graphiques. Précisez le type dans « À traiter ».</div>` : '';
-  return note + `<div class="grid2">${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}</div>
-  <div class="card scroll" style="padding:0"><table><thead><tr><th>Type</th><th>Balles perdues</th><th>%</th><th>Ballons gagnés</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td>${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${pct(t.pb[k] || 0, tot(t.pb))}</td><td>${t.bg[k] || 0}</td><td>${pct(t.bg[k] || 0, tot(t.bg))}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${tot(t.pb)}</b></td><td></td><td><b>${tot(t.bg)}</b></td><td></td></tr></tbody></table></div>`;
+  return note + `<div class="grid2" style="gap:12px">${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}</div>
+  <div class="deco scroll compact" style="margin-top:12px"><table><thead><tr><th class="g">Type</th><th>Balles perdues</th><th>%</th><th>Ballons gagnés</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td class="nom">${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${pct(t.pb[k] || 0, tot(t.pb))}</td><td>${t.bg[k] || 0}</td><td>${pct(t.bg[k] || 0, tot(t.bg))}</td></tr>`).join('')}<tr class="tot"><td class="nom">Total</td><td>${tot(t.pb)}</td><td></td><td>${tot(t.bg)}</td><td></td></tr></tbody></table></div>`;
 }
 function traiterHtml(m, tr) {
   let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
@@ -575,18 +600,18 @@ const catCls = c => ({ Attaque: 'att', 'Défense': 'def', Rebond: 'reb' }[c] || 
 // couleurs du texte reprises des boutons Donkidunk (réussi en vert, raté en bleu)
 function tagCls(t) {
   const r = S.roleOf(t, st.cfg, st.joueurs) || '';
-  if (r.startsWith('j:')) return 't-j'; if (/^(r2m|r3m|lf\dm)$/.test(r)) return 't-ok'; if (/^(r2r|r3r|lf\dr)$/.test(r)) return 't-rate';
+  if (r.startsWith('j:')) return 't-j'; if (/^(r2m|r3m)$/.test(r)) return 't-ok'; if (/^(r2r|r3r)$/.test(r)) return 't-rate'; if (/^lf\dm$/.test(r)) return 't-lfok'; if (/^lf\dr$/.test(r)) return 't-lfrate';
   if (r === 'perte') return 't-perte'; if (r === 'to') return 't-to'; if (r === 'faute') return 't-faute';
   if (r === 'sysD') return 't-sysd'; if (r === 'sysA') return ['Côté', 'Fond'].includes(t) ? 't-sysj' : 't-sys'; if (r.startsWith('adv')) return 't-adv'; if (r === 'ign') return 't-ign'; return '';
 }
-const btnCls = (c, b) => c === 'Défense' ? 'b-def' : c === 'Rebond' ? (b === 'Def' ? 'b-def' : b === 'Off adv' ? 'b-adv' : '') : '';
+const btnCls = (c, b) => c === 'Rebond' ? (b === 'Def' ? 'b-def' : b === 'Off adv' ? 'b-adv' : '') : '';
 function evEditor(m, draft) {
   const z = $('#evzone'); if (!z || !m) return;
   const q = evF.q.toLowerCase();
   const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!q || e.t.some(t => t.toLowerCase().includes(q)) || e.b.toLowerCase().includes(q)));
   z.innerHTML = `<div class="card"><div class="row"><label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => `<option ${evF.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="grow">Rechercher un tag ou un joueur<br><input id="evf-q" value="${esc(evF.q)}" style="width:100%"></label><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
   <p class="mut">${list.length} événement(s). Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
-  <div class="legende"><span class="tag t-ok">Réussi</span><span class="tag t-rate">Raté</span><span class="tag t-perte">Perte de balle</span><span class="tag t-to">Type de perte</span><span class="tag t-faute">Faute</span><span class="tag t-j">Joueur</span><span class="tag t-sys">Système</span><span class="tag t-sysd">Défense 1-3-1</span><span class="tag t-adv">Rebond off adv</span></div>
+  <div class="legende"><span class="tag t-ok">Tir réussi</span><span class="tag t-rate">Tir raté</span><span class="tag t-lfok">LF réussi</span><span class="tag t-lfrate">LF raté</span><span class="tag t-perte">Perte de balle</span><span class="tag t-to">Type de perte</span><span class="tag t-faute">Faute</span><span class="tag t-j">Joueur</span><span class="tag t-sys">Système</span><span class="tag t-sysd">Défense 1-3-1</span><span class="tag t-adv">Rebond off adv</span></div>
   <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
   $('#evf-c').onchange = ev => { evF.c = ev.target.value; evEditor(m, draft); };
   $('#evf-q').oninput = ev => { evF.q = ev.target.value; clearTimeout(evEditor.t); evEditor.t = setTimeout(() => { evEditor(m, draft); const i = $('#evf-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };

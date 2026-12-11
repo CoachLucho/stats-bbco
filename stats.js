@@ -88,7 +88,7 @@ function addShot(o, rr) {
 export function statsMatch(m) {
   const roles = m.roles || {};
   const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
-  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {};
+  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, jpSans = forme();
   const jl = id => (J[id] = J[id] || Z());
   for (const e of m.events || []) {
     const rr = {}, pl = [], sys = [], tos = [];
@@ -100,6 +100,7 @@ export function statsMatch(m) {
       for (const id of pl) { const s = jl(id); addShot(s, rr); if (rr.perte) s.pb++; s.fp += foul; }
       const f = att[e.b] = att[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
       for (const s of sys) { const g = attSys[s] = attSys[s] || forme(); addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; }
+      if (e.b === 'Jeu placé' && !sys.length) { addShot(jpSans, rr); jpSans.poss++; if (rr.perte) jpSans.to++; jpSans.fautes += foul; }
       if (rr.perte) for (const t of tos) toPB[t] = (toPB[t] || 0) + 1;
     } else if (e.c === 'Défense') {
       possDef++;
@@ -135,7 +136,7 @@ export function statsMatch(m) {
     roPct: ratesNous ? eq.ro / ratesNous : null
   };
   equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
-  return { joueurs, equipe, formes: { att, def, attSys, defSys }, to: { pb: toPB, bg: toBG } };
+  return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans }, to: { pb: toPB, bg: toBG } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
 
@@ -174,9 +175,10 @@ export function aggEquipe(matchs) {
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
 export function aggFormes(matchs) {
   const ms = matchs.filter(m => m.stats?.formes && m.source !== 'excel');
-  const out = { att: {}, def: {}, attSys: {}, defSys: {}, n: ms.length, poss: 0, possDef: 0, ms };
+  const out = { att: {}, def: {}, attSys: {}, defSys: {}, jpSans: {}, n: ms.length, poss: 0, possDef: 0, ms };
   for (const m of ms) {
     out.poss += m.stats.equipe.poss || 0; out.possDef += m.stats.equipe.possDef || m.stats.equipe.poss || 0;
+    for (const x in m.stats.formes.jpSans || {}) out.jpSans[x] = (out.jpSans[x] || 0) + (m.stats.formes.jpSans[x] || 0);
     for (const g of ['att', 'def', 'attSys', 'defSys']) for (const [k, f] of Object.entries(m.stats.formes[g] || {})) {
       const o = out[g][k] || (out[g][k] = {}); for (const x in f) o[x] = (o[x] || 0) + (f[x] || 0);
     }

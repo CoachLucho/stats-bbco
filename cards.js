@@ -202,30 +202,52 @@ export function drawMatch(c, d) {
   c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + rows.length * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
   titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
   cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 29, `bold 18px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
-  const mx = k => Math.max(...rows.map(r => r.s[k]));
+  const MET = { min: [s => s.sec, 1], pts: [s => s.pts, 1], p2: [s => pctMin(s.m2, s.a2, 3), 1], p3: [s => pctMin(s.m3, s.a3, 2), 1], lf: [s => pctMin(s.lfm, s.lfa, 2), 1], ro: [s => s.ro, 1], rd: [s => s.rd, 1], bg: [s => s.bg, 1], pb: [s => s.pb, -1], fp: [s => s.fp, 1], ev: [s => s.ev, 1] };
+  const EX = {}; for (const k in MET) { const g = extremes(rows.map(r => MET[k][0](r.s)), MET[k][1]); EX[k] = s => g(MET[k][0](s)); }
   rows.forEach((r, k) => {
     const y = Y0 + 48 + k * rh; c.fillStyle = k % 2 ? '#fff' : '#faf6f6'; c.fillRect(X0 + 2, y, TW - 4, rh);
     const s = r.s; const vals = { num: String(r.j?.num ?? ''), nom: r.nom, min: mmss(s.sec), pts: String(s.pts), p2: `${s.m2}/${s.a2}`, p3: `${s.m3}/${s.a3}`, lf: `${s.lfm}/${s.lfa}`, ro: s.ro, rd: s.rd, bg: s.bg, pb: s.pb, fp: s.fp, ev: String(s.ev) };
     cols.forEach(([l, w, k2], i) => {
       const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = y + rh / 2;
       if (k2 === 'num') { c.fillStyle = NOIR; c.beginPath(); c.arc(cx, cy, 17, 0, 7); c.fill(); txt(c, vals.num, cx, cy + 8, `22px ${CO}`, '#fff'); return; }
-      const hot = ['pts', 'ev', 'ro', 'rd', 'bg', 'fp'].includes(k2) && s[k2] > 0 && s[k2] === mx(k2);
-      const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `36px ${CO}` : ['p2', 'p3', 'lf'].includes(k2) ? `30px ${CO}` : `26px ${NA}`;
-      txt(c, String(vals[k2]), cx, cy + 10, font, hot ? RED : NOIR, i === 1 ? 'left' : 'center', w - 8);
+      const col = EX[k2] ? caseExt(c, xs[i], y, w, rh, EX[k2](s)) : NOIR;
+      const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `32px ${CO}`;
+      txt(c, String(vals[k2]), cx, cy + 11, font, col, i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 8);
     });
   });
+  c.fillStyle = JAUNE; rr(c, X0, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'meilleur du match', X0 + 30, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
+  c.fillStyle = ROUGE_X; rr(c, X0 + 190, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'moins bon (tirs au % : 3 tentatives min. à 2 pts, 2 à 3 pts et aux LF)', X0 + 220, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
+// meilleur (jaune) / moins bon (rouge) d'une colonne
+const JAUNE = '#ffd43b', ROUGE_X = '#e03131';
+function extremes(vals, sens) {
+  const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return () => '';
+  const mx = Math.max(...v), mn = Math.min(...v); if (mx === mn) return () => '';
+  let best = sens > 0 ? mx : mn, worst = sens > 0 ? mn : mx;
+  // une valeur partagée par plus de la moitié des lignes n'est pas mise en couleur (trop d'égalités)
+  const trop = x => v.length > 2 && v.filter(y => y === x).length > v.length / 2;
+  if (trop(best)) best = NaN; if (trop(worst)) worst = NaN;
+  return x => x == null || isNaN(x) ? '' : x === best ? 'best' : x === worst ? 'worst' : '';
+}
+const pctMin = (m, a, n) => a >= n ? m / a : null;
+function caseExt(c, x, y, w, h, e) { if (!e) return NOIR; c.fillStyle = e === 'best' ? JAUNE : ROUGE_X; rr(c, x + 3, y + 4, w - 6, h - 8, 8); c.fill(); return e === 'best' ? NOIR : '#fff'; }
 export function drawSystemes(c, d, ptsOf) {
   const { m } = d; const e = m.stats.equipe, F = m.stats.formes || {};
   enteteMatch(c, d, 'EFFICACITÉ DES SYSTÈMES ET FORMES DE JEU');
   const panneau = (x, titre, sections, totalPoss, def) => {
     const PW = 904, cols = [['', 196], ['POSS.', 84], ['2 PTS', 96], ['3 PTS', 96], ['LF', 96], ['PB', 60], ['FTES', 62], ['PTS', 66], ['PTS / POSS.', 148]];
     const lignes = []; let nSub = 0;
-    for (const [st, obj] of sections) {
+    for (const [st, obj, jps] of sections) {
       const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) continue; nSub++;
-      lignes.push({ sub: st }); keys.forEach(k => lignes.push({ k, f: obj[k] }));
-      if (keys.length > 1) { const t = {}; keys.forEach(k => { for (const z in obj[k]) t[z] = (t[z] || 0) + (obj[k][z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true }); }
+      const sec = []; keys.forEach(k => { sec.push({ k: jps && k === 'Jeu placé' ? 'Jeu placé total' : k, f: obj[k] }); if (jps && k === 'Jeu placé' && jps.poss) sec.push({ k: '↳ sans play', f: jps, sous: true }); });
+      // classement dans la section
+      const sg = def ? -1 : 1, base = sec.filter(l => !l.sous);
+      const M = { p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
+      const E = {}; for (const k in M) E[k] = extremes(base.map(l => M[k][0](l.f)), M[k][1]);
+      sec.forEach(l => { l.ext = {}; if (!l.sous) for (const k in M) l.ext[k] = E[k](M[k][0](l.f)); });
+      lignes.push({ sub: st }, ...sec);
+      if (keys.length > 1) { const t = {}; keys.forEach(k => { for (const z in obj[k]) t[z] = (t[z] || 0) + (obj[k][z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
     }
     const nR = lignes.length - nSub, avail = 992 - 324 - 48 - nSub * 34, rh = Math.min(54, Math.floor(avail / Math.max(nR, 1)));
     const H = 48 + nSub * 34 + nR * rh + 6;
@@ -237,24 +259,20 @@ export function drawSystemes(c, d, ptsOf) {
     for (const l of lignes) {
       if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(x + 2, y, PW - 4, 34); txt(c, l.sub, x + 16, y + 23, `bold 15px ${SA}`, RED, 'left', 0, 3); y += 34; k = 0; continue; }
       const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0;
-      c.fillStyle = l.tot ? '#ece6e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
-      const cy = y + rh / 2 + 9, fnt = `${Math.min(30, rh - 16)}px ${CO}`;
-      txt(c, l.k, xs[0] + 16, cy, `bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 176);
+      c.fillStyle = l.tot ? '#ece6e6' : l.sous ? '#fff8e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
+      const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 14)}px ${CO}`;
+      txt(c, l.k, xs[0] + (l.sous ? 30 : 16), cy - 1, `${l.sous ? 'italic ' : ''}bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
       txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
-      [[f.m2, f.a2], [f.m3, f.a3], [f.lfm, f.lfa]].forEach(([a, b], i) => txt(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, NOIR));
-      txt(c, String(f.to), xs[5] + 30, cy, fnt, NOIR); txt(c, String(f.fautes), xs[6] + 31, cy, fnt, NOIR); txt(c, String(p), xs[7] + 33, cy, fnt, NOIR);
-      const moy = LMOY.v, bon = def ? r <= moy : r >= moy, coul = l.tot ? NOIR : bon ? VERT : RED;
-      txt(c, f2(r), xs[8] + 62, cy, fnt, coul, 'right'); barreC(c, xs[8] + 72, y + rh / 2 - 4, 64, l.tot ? Math.min(1, r / mxR) : r / mxR, coul);
+      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => { const col = caseExt(c, xs[2 + i], y, 96, rh, l.ext[kk]); txt(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, col); });
+      txt(c, String(f.to), xs[5] + 30, cy, fnt, caseExt(c, xs[5], y, 60, rh, l.ext.pb)); txt(c, String(f.fautes), xs[6] + 31, cy, fnt, caseExt(c, xs[6], y, 62, rh, l.ext.fa)); txt(c, String(p), xs[7] + 33, cy, fnt, caseExt(c, xs[7], y, 66, rh, l.ext.pts));
+      const col = caseExt(c, xs[8], y, 146, rh, l.ext.rp);
+      txt(c, f2(r), xs[8] + 64, cy, fnt, col, 'right'); barreC(c, xs[8] + 74, y + rh / 2 - 4, 62, Math.min(1, r / mxR), l.ext.rp === 'worst' ? '#fff' : l.tot ? NOIR : RED);
       y += rh;
     }
   };
-  const moyenne = o => { let p = 0, n = 0; for (const f of Object.values(o || {})) { p += ptsOf({ ...f }); n += f.poss; } return n ? p / n : 0; };
-  const P = (x, titre, secs, tp, def, moy) => { LMOY.v = moy; panneau(x, titre, secs, tp, def); };
-  const sections = (a, b, la, lb) => [[la, a], [lb, b]];
-  const mA = moyenne(F.att), mD = moyenne(F.def);
-  P(40, 'ATTAQUE', sections(F.attSys, F.att, 'SYSTÈMES (PLAYS)', 'FORMES DE JEU'), e.poss, false, mA);
-  P(976, 'DÉFENSE', sections(F.defSys, F.def, 'SYSTÈMES DÉFENSIFS', "FORMES DE JEU DE L'ADVERSAIRE"), e.possDef || e.poss, true, mD);
-  txt(c, 'Pts / poss. en vert : mieux que la moyenne du match (au-dessus en attaque, en dessous en défense).', 40, 1022, `17px ${NA}`, '#8a8a8a', 'left');
+  panneau(40, 'ATTAQUE', [['SYSTÈMES (PLAYS)', F.attSys], ['FORMES DE JEU', F.att, F.jpSans]], e.poss, false);
+  panneau(976, 'DÉFENSE', [['SYSTÈMES DÉFENSIFS', F.defSys], ["FORMES DE JEU DE L'ADVERSAIRE", F.def]], e.possDef || e.poss, true);
+  c.fillStyle = JAUNE; rr(c, 40, 1006, 22, 22, 5); c.fill(); txt(c, 'meilleur', 68, 1024, `18px ${NA}`, '#555', 'left');
+  c.fillStyle = ROUGE_X; rr(c, 150, 1006, 22, 22, 5); c.fill(); txt(c, 'moins bon de chaque section (en défense : moins de points encaissés = meilleur)', 178, 1024, `18px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
-const LMOY = { v: 0 };

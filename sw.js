@@ -1,5 +1,5 @@
 // Service worker : l'appli fonctionne hors ligne une fois installée.
-const VERSION = 'stats-bbco-2026-12-11i';
+const VERSION = 'stats-bbco-2026-12-11j';
 const CORE = ['./', 'index.html', 'app.js', 'stats.js', 'cards.js', 'emarque.js', 'vecocr.js', 'glyphs.json', 'pdf.min.js', 'pdf.worker.min.js', 'jszip.min.js', 'manifest.webmanifest',
   'img/bbco.png', 'img/u18.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
   'fonts/RobotoCondensed-ExtraBold.ttf', 'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSansNarrow-Regular.ttf', 'fonts/LiberationSansNarrow-Bold.ttf'];
