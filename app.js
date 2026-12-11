@@ -308,15 +308,40 @@ function vMatch(id) {
   return h;
 }
 function kpi(v, l, s) { return `<div class="kpi"><b>${v}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`; }
+const n2 = x => (x == null || isNaN(x)) ? '–' : x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const barre = (f, coul) => f == null || isNaN(f) ? '' : `<div class="barre"><i style="width:${Math.max(0, Math.min(100, f * 100)).toFixed(1)}%${coul ? ';background:' + coul : ''}"></i></div>`;
+const li = (lab, val, sous, bar) => `<div class="li"><div class="grow"><span class="lb">${lab}</span>${sous ? `<small>${sous}</small>` : ''}${bar || ''}</div><b class="vl">${val}</b></div>`;
+const grp = (titre, corps, extra, cls) => `<section class="grp ${cls || ''}"><h4><span>${titre}</span>${extra ? `<span>${extra}</span>` : ''}</h4>${corps}</section>`;
+// d : valeurs (match = totaux, saison = moyennes) ; f : format des nombres ; nt : remarques (écarts, évolutions)
+function synthBlocs(d, f, nt = {}) {
+  const ecart = d.pts - d.ptsAdv, part = x => d.ptsAdv && x != null ? x / d.ptsAdv : null;
+  const dont = (lab, x, k) => `<div class="dont"><div class="row"><span class="grow">dont ${lab}</span><b>${f(x)}</b><span class="mut">${x != null && d.ptsAdv ? Math.round(100 * x / d.ptsAdv) + ' %' : ''}</span></div>${barre(part(x), '#141414')}${nt[k] ? `<small>${nt[k]}</small>` : ''}</div>`;
+  const score = grp('Points', `<div class="duo">
+    <div><span class="lab">Marqués</span><b class="gros">${f(d.pts)}</b>${nt.pts ? `<small>${nt.pts}</small>` : ''}</div>
+    <div class="ec ${ecart > 0 ? 'ok' : ecart < 0 ? 'bad' : ''}">${ecart > 0 ? '+' : ''}${f(ecart)}<small>écart</small></div>
+    <div><span class="lab">Encaissés</span><b class="gros noir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}${dont('sur jeu rapide', d.ptsJR, 'ptsJR')}${dont('en 2e chance', d.pts2c, 'pts2c')}</div></div>`, '', 'large');
+  const tir = ([lab, m, a, p]) => li(lab, p == null ? '–' : Math.round(100 * p) + ' %', `${f(m)} réussis sur ${f(a)}`, barre(p));
+  const tirs = grp('Tirs', d.tirs.map(tir).join(''));
+  const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct)) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct)), `Total ${f(d.rd + d.ro)}`);
+  const rend = grp('Possessions et rendements', li('Possessions', f(d.poss), nt.poss || '') +
+    li('Rendement offensif', n2(d.rendOff), 'points marqués par possession' + (nt.rendOff ? ' · ' + nt.rendOff : '')) +
+    li('Rendement défensif', n2(d.rendDef), 'points encaissés par possession adverse' + (nt.rendDef ? ' · ' + nt.rendDef : '')));
+  const tot = (d.bg || 0) + (d.pb || 0);
+  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="noir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div></div>` +
+    li('Rendement BG / PB', n2(d.bgPb), 'ballons gagnés pour 1 balle perdue' + (nt.bgPb ? ' · ' + nt.bgPb : '')) +
+    li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
+  const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '') + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
+  return `<div class="synth">${score}${tirs}${reb}${rend}${pertes}${plus}</div>`;
+}
 function synthEquipe(m) {
-  const e = m.stats.equipe;
-  return `<div class="kpis">${[
-    kpi(e.pts, 'Points marqués', e.ptsTags != null && e.ptsTags !== e.pts ? `${e.ptsTags} dans les tags` : ''), kpi(e.ptsAdv, 'Points encaissés', e.ptsAdvTags != null && e.ptsAdvTags !== e.ptsAdv ? `${e.ptsAdvTags} dans les tags` : ''),
-    kpi(e.ptsJR ?? '–', 'Encaissés jeu rapide'), kpi(e.pts2c ?? '–', 'Encaissés 2e chance'), kpi(e.poss ?? '–', 'Possessions'),
-    kpi(n1(e.poss ? e.pts / e.poss : null), 'Rendement off.'), kpi(n1((e.possDef || e.poss) ? e.ptsAdv / (e.possDef || e.poss) : null), 'Rendement déf.'),
-    kpi(`${e.m2}/${e.a2}`, '2 pts', pct(e.m2, e.a2)), kpi(`${e.m3}/${e.a3}`, '3 pts', pct(e.m3, e.a3)), kpi(`${e.lfm}/${e.lfa}`, 'Lancers francs', pct(e.lfm, e.lfa)),
-    kpi(e.rd, 'Rebonds déf.', pc1(e.rdPct)), kpi(e.ro, 'Rebonds off.', pc1(e.roPct)), kpi(e.bg, 'Ballons gagnés'), kpi(e.pb, 'Balles perdues', e.poss ? n1(e.pb / e.poss) + ' par possession' : ''),
-    kpi(e.fp, 'Fautes provoquées', e.fpTags != null && e.fpTags !== e.fp ? `${e.fpTags} dans les tags` : ''), kpi(e.ev, 'Éval')].join('')}</div>`;
+  const e = m.stats.equipe, fr = x => x == null ? '–' : String(x);
+  const ecTags = (o, t) => t != null && t !== o ? `${t} dans les tags` : '';
+  return synthBlocs({
+    pts: e.pts, ptsAdv: e.ptsAdv, ptsJR: e.ptsJR, pts2c: e.pts2c, poss: e.poss,
+    rendOff: e.poss ? e.pts / e.poss : null, rendDef: (e.possDef || e.poss) ? e.ptsAdv / (e.possDef || e.poss) : null,
+    tirs: [['2 points', e.m2, e.a2, e.a2 ? e.m2 / e.a2 : null], ['3 points', e.m3, e.a3, e.a3 ? e.m3 / e.a3 : null], ['Lancers francs', e.lfm, e.lfa, e.lfa ? e.lfm / e.lfa : null]],
+    rd: e.rd, ro: e.ro, rdPct: e.rdPct, roPct: e.roPct, bg: e.bg, pb: e.pb, pbPoss: e.poss ? e.pb / e.poss : null, bgPb: e.pb ? e.bg / e.pb : null, fp: e.fp, ev: e.ev
+  }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' });
 }
 function tableJoueursMatch(m) {
   const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts);
@@ -446,12 +471,11 @@ function vSaison() {
   const pr = (a, b, inv) => { const p = S.progression(a, b); if (p == null) return ''; const good = inv ? p < 0 : p > 0; return `<span class="${good ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} % vs ${prev.k}</span>`; };
   let h = `<div class="tabs">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="saison" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
   <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>${esc(cur.lab)}</h2><span class="lab" style="color:#ccc">${e.n} match(s) · moyennes par match</span></div><span class="score">${e.v}V - ${e.d}D</span></div>
-  <div class="kpis">${[
-    kpi(n1(e.pts), 'Points marqués', pr(ep?.pts, e.pts)), kpi(n1(e.ptsAdv), 'Points encaissés', pr(ep?.ptsAdv, e.ptsAdv, true)), kpi(n1(e.ptsJR), 'Encaissés jeu rapide', pr(ep?.ptsJR, e.ptsJR, true)),
-    kpi(n1(e.rendOff), 'Rendement off.', pr(ep?.rendOff, e.rendOff)), kpi(n1(e.rendDef), 'Rendement déf.', pr(ep?.rendDef, e.rendDef, true)),
-    kpi(pct(e.tot.m2, e.tot.a2), '2 pts', `${n1(e.avg.m2)} / ${n1(e.avg.a2)}`), kpi(pct(e.tot.m3, e.tot.a3), '3 pts', `${n1(e.avg.m3)} / ${n1(e.avg.a3)}`), kpi(pct(e.tot.lfm, e.tot.lfa), 'Lancers francs', `${n1(e.avg.lfm)} / ${n1(e.avg.lfa)}`),
-    kpi(n1(e.avg.rd), 'Rebonds déf.', pc1(e.rdPct)), kpi(n1(e.avg.ro), 'Rebonds off.', pc1(e.roPct)), kpi(n1(e.avg.bg), 'Ballons gagnés', pr(ep?.avg.bg, e.avg.bg)), kpi(n1(e.avg.pb), 'Balles perdues', pr(ep?.avg.pb, e.avg.pb, true)),
-    kpi(n1(e.pbPoss), 'PB par possession'), kpi(n1(e.bgPb), 'Ratio BG / PB'), kpi(n1(e.avg.fp), 'Fautes provoquées'), kpi(n1(e.ev), 'Éval', pr(ep?.ev, e.ev))].join('')}</div>`;
+  ${synthBlocs({
+    pts: e.pts, ptsAdv: e.ptsAdv, ptsJR: e.ptsJR, pts2c: e.pts2c, poss: e.poss, rendOff: e.rendOff, rendDef: e.rendDef,
+    tirs: [['2 points', e.avg.m2, e.avg.a2, e.tot.a2 ? e.tot.m2 / e.tot.a2 : null], ['3 points', e.avg.m3, e.avg.a3, e.tot.a3 ? e.tot.m3 / e.tot.a3 : null], ['Lancers francs', e.avg.lfm, e.avg.lfa, e.tot.lfa ? e.tot.lfm / e.tot.lfa : null]],
+    rd: e.avg.rd, ro: e.avg.ro, rdPct: e.rdPct, roPct: e.roPct, bg: e.avg.bg, pb: e.avg.pb, pbPoss: e.pbPoss, bgPb: e.bgPb, fp: e.avg.fp, ev: e.ev
+  }, n1, ep ? { pts: pr(ep.pts, e.pts), ptsAdv: pr(ep.ptsAdv, e.ptsAdv, true), ptsJR: pr(ep.ptsJR, e.ptsJR, true), pts2c: pr(ep.pts2c, e.pts2c, true), rendOff: pr(ep.rendOff, e.rendOff), rendDef: pr(ep.rendDef, e.rendDef, true), bgPb: pr(ep.bgPb, e.bgPb), pb: pr(ep.avg.pb, e.avg.pb, true) && 'PB ' + pr(ep.avg.pb, e.avg.pb, true), bg: pr(ep.avg.bg, e.avg.bg) && 'BG ' + pr(ep.avg.bg, e.avg.bg), fp: pr(ep.avg.fp, e.avg.fp), ev: pr(ep.ev, e.ev) } : {})}`;
   const lignes = st.joueurs.map(j => ({ j, a: S.aggJoueur(cur.ms, j.id), p: prev ? S.aggJoueur(prev.ms, j.id) : null })).filter(x => x.a.n);
   const pv = (a, b) => { const p = S.progression(a, b); return p == null ? '' : `<br><small class="${p > 0 ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</small>`; };
   h += `<div class="card scroll" style="margin-top:16px;padding:0"><table><thead><tr><th>Joueur${prev ? ` (évol. vs ${prev.k})` : ''}</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${lignes.map(({ j, a, p }) => `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${a.n}</td><td>${mmss(a.sec)}</td><td><b>${n1(a.pts)}</b>${p?.n ? pv(p.pts, a.pts) : ''}</td><td>${n1(a.avg.m2)}/${n1(a.avg.a2)}<br><small>${pct(a.tot.m2, a.tot.a2)}</small></td><td>${n1(a.avg.m3)}/${n1(a.avg.a3)}<br><small>${pct(a.tot.m3, a.tot.a3)}</small></td><td>${n1(a.avg.lfm)}/${n1(a.avg.lfa)}<br><small>${pct(a.tot.lfm, a.tot.lfa)}</small></td><td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td><b>${n1(a.ev)}</b>${p?.n ? pv(p.ev, a.ev) : ''}</td></tr>`).join('')}</tbody></table></div>

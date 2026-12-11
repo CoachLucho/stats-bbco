@@ -60,6 +60,26 @@ footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";
 .kpi b{display:block;font:400 32px/1.05 "Cond";color:var(--rouge)}
 .kpi span{font:700 10.5px "Sans";letter-spacing:.12em;text-transform:uppercase;color:var(--noir)}
 .kpi small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.synth{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.grp{background:#fff;border:1px solid var(--bord);border-radius:12px;overflow:hidden}
+.grp.large{grid-column:1/-1}
+.grp>h4{margin:0;background:var(--noir);color:#fff;padding:9px 14px;font:700 11px "Sans";letter-spacing:.16em;text-transform:uppercase;display:flex;justify-content:space-between;gap:10px;border-bottom:3px solid var(--rouge)}
+.grp>h4 span+span{color:#e9bd6c}
+.li{display:flex;align-items:center;gap:14px;padding:11px 14px;border-top:1px solid #eee}.grp>h4+.li{border-top:0}
+.li .lb{display:block;font:700 14px "Sans";color:var(--noir)}
+.li small,.grp small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.vl{font:400 30px/1 "Cond";color:var(--rouge);white-space:nowrap}
+.noir{color:var(--noir)!important}
+.barre{height:7px;background:#eee;border-radius:9px;overflow:hidden;margin-top:7px}.barre i{display:block;height:100%;background:var(--rouge);border-radius:9px}
+.barre.double{height:12px;background:var(--noir)}.barre.double i{border-radius:9px 0 0 9px}
+.bgpb{padding:12px 14px 14px}.bgpb b{font:400 30px/1 "Cond";color:var(--rouge);margin-right:4px}
+.duo{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;padding:16px 18px;align-items:start}
+.duo .lab{font:700 11px "Sans";letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+.gros{display:block;font:400 clamp(52px,9vw,76px)/1 "Cond";color:var(--rouge)}
+.ec{align-self:center;text-align:center;font:400 34px/1 "Cond";border-radius:10px;padding:10px 14px;background:#eee}.ec.ok{background:#e5f3ea;color:var(--ok)}.ec.bad{background:#fbe6e7;color:var(--rouge)}
+.ec small{font:700 10px "Sans";letter-spacing:.14em;text-transform:uppercase;margin-top:4px}
+.dont{margin-top:10px;font-size:14px}.dont b{margin:0 8px;font:400 20px/1 "Cond"}.dont .mut{width:40px;text-align:right}
+@media(max-width:560px){.duo{grid-template-columns:1fr 1fr}.duo .ec{grid-column:1/-1;grid-row:2}.duo>div:last-child{grid-column:1/-1}}
 .bloc{background:var(--noir);color:#fff;border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .bloc h2,.bloc h3{color:#fff}
 .issue{border:1px solid var(--bord);border-left:5px solid var(--warn);background:#fff;padding:12px 14px;border-radius:10px;margin:8px 0}
@@ -90,7 +110,7 @@ td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><span id="etat"></span> · v5</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><span id="etat"></span> · v6</span></footer>
 <dialog id="dlg"></dialog>
 <script type="module" src="app.js"></script>
 <script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>

@@ -155,20 +155,20 @@ export function aggJoueur(matchs, id) {
 }
 export function aggEquipe(matchs) {
   const n = matchs.length; const tot = Z(); let pts = 0, ptsAdv = 0, ptsJR = 0, poss = 0, possDef = 0, v = 0, d = 0, ev = 0;
-  const rd = [], ro = [];
+  const rd = [], ro = [], jr = [], c2 = [];
   for (const m of matchs) {
     const e = m.stats.equipe; SUMK.forEach(k => tot[k] += e[k] || 0);
     pts += e.pts; ptsAdv += e.ptsAdv; ptsJR += e.ptsJR || 0; poss += e.poss || 0; possDef += e.possDef || e.poss || 0; ev += e.ev || 0;
-    if (e.rdPct != null) rd.push(e.rdPct); if (e.roPct != null) ro.push(e.roPct);
+    if (e.rdPct != null) rd.push(e.rdPct); if (e.roPct != null) ro.push(e.roPct); if (e.ptsJR != null) jr.push(e.ptsJR); if (e.pts2c != null) c2.push(e.pts2c);
     if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
   }
   const avg = {}; SUMK.forEach(k => avg[k] = n ? tot[k] / n : 0);
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   return {
-    n, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, ptsJR: n ? ptsJR / n : 0, poss: n ? poss / n : 0,
+    n, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: n ? poss / n : 0,
     rendOff: poss ? pts / poss : null, rendDef: possDef ? ptsAdv / possDef : null,
     pbPoss: poss ? tot.pb / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
-    rdPct: mean(rd), roPct: mean(ro), ev: n ? ev / n : 0
+    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: n ? ev / n : 0
   };
 }
 export const progression = (avant, apres) => (avant == null || apres == null || avant === 0) ? null : (apres - avant) / Math.abs(avant);
