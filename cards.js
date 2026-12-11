@@ -210,28 +210,35 @@ export function drawMatch(c, d) {
     cols.forEach(([l, w, k2], i) => {
       const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = y + rh / 2;
       if (k2 === 'num') { c.fillStyle = NOIR; c.beginPath(); c.arc(cx, cy, 17, 0, 7); c.fill(); txt(c, vals.num, cx, cy + 8, `22px ${CO}`, '#fff'); return; }
-      const col = EX[k2] ? caseExt(c, xs[i], y, w, rh, EX[k2](s)) : NOIR;
       const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `32px ${CO}`;
-      txt(c, String(vals[k2]), cx, cy + 11, font, col, i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 8);
+      txtX(c, String(vals[k2]), cx, cy + 11, font, EX[k2] ? EX[k2](s) : '', i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 16);
     });
   });
   c.fillStyle = JAUNE; rr(c, X0, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'meilleur du match', X0 + 30, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
-  c.fillStyle = ROUGE_X; rr(c, X0 + 190, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'moins bon (tirs au % : 3 tentatives min. à 2 pts, 2 à 3 pts et aux LF)', X0 + 220, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
+  c.fillStyle = ROUGE_X; rr(c, X0 + 190, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'moins bon (tirs au % : 3 tentatives min. à 2 pts, 2 à 3 pts et aux LF ; à % égal, le plus de tirs)', X0 + 220, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
 // meilleur (jaune) / moins bon (rouge) d'une colonne
 const JAUNE = '#ffd43b', ROUGE_X = '#e03131';
 function extremes(vals, sens) {
-  const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return () => '';
-  const mx = Math.max(...v), mn = Math.min(...v); if (mx === mn) return () => '';
-  let best = sens > 0 ? mx : mn, worst = sens > 0 ? mn : mx;
-  // une valeur partagée par plus de la moitié des lignes n'est pas mise en couleur (trop d'égalités)
-  const trop = x => v.length > 2 && v.filter(y => y === x).length > v.length / 2;
-  if (trop(best)) best = NaN; if (trop(worst)) worst = NaN;
-  return x => x == null || isNaN(x) ? '' : x === best ? 'best' : x === worst ? 'worst' : '';
+  const it = x => x == null ? null : Array.isArray(x) ? x : [x, 0];
+  const v = vals.map(it).filter(x => x && !isNaN(x[0])); if (v.length < 2) return () => '';
+  const p = v.map(x => x[0]), mx = Math.max(...p), mn = Math.min(...p); if (mx === mn) return () => '';
+  const choisir = cible => { const c = v.filter(x => x[0] === cible), ma = Math.max(...c.map(x => x[1])), sel = c.filter(x => x[1] === ma); return sel.length >= 3 ? null : [cible, ma]; };
+  const B = choisir(sens > 0 ? mx : mn), Wo = choisir(sens > 0 ? mn : mx);
+  return x => { const y = it(x); if (!y || isNaN(y[0])) return ''; if (B && y[0] === B[0] && y[1] === B[1]) return 'best'; if (Wo && y[0] === Wo[0] && y[1] === Wo[1]) return 'worst'; return ''; };
 }
-const pctMin = (m, a, n) => a >= n ? m / a : null;
-function caseExt(c, x, y, w, h, e) { if (!e) return NOIR; c.fillStyle = e === 'best' ? JAUNE : ROUGE_X; rr(c, x + 3, y + 4, w - 6, h - 8, 8); c.fill(); return e === 'best' ? NOIR : '#fff'; }
+const pctMin = (m, a, n) => a >= n ? [m / a, a] : null;
+// texte avec, si besoin, une pastille arrondie jaune (meilleur) ou rouge (moins bon) juste autour du chiffre
+function txtX(c, s, x, y, font, e, align = 'center', max) {
+  if (e) {
+    c.font = font; c.letterSpacing = '0px'; let w = c.measureText(s).width; if (max) w = Math.min(w, max);
+    const size = +(/(\d+)px/.exec(font) || [0, 30])[1], h = size * 1.08, px = size * .32;
+    const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    c.fillStyle = e === 'best' ? JAUNE : ROUGE_X; rr(c, x0 - px, y - size * .86, w + 2 * px, h, h / 2); c.fill();
+  }
+  txt(c, s, x, y, font, e === 'worst' ? '#fff' : NOIR, align, max);
+}
 export function drawSystemes(c, d, ptsOf) {
   const { m } = d; const e = m.stats.equipe, F = m.stats.formes || {};
   enteteMatch(c, d, 'EFFICACITÉ DES SYSTÈMES ET FORMES DE JEU');
@@ -263,10 +270,9 @@ export function drawSystemes(c, d, ptsOf) {
       const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 14)}px ${CO}`;
       txt(c, l.k, xs[0] + (l.sous ? 30 : 16), cy - 1, `${l.sous ? 'italic ' : ''}bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
       txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
-      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => { const col = caseExt(c, xs[2 + i], y, 96, rh, l.ext[kk]); txt(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, col); });
-      txt(c, String(f.to), xs[5] + 30, cy, fnt, caseExt(c, xs[5], y, 60, rh, l.ext.pb)); txt(c, String(f.fautes), xs[6] + 31, cy, fnt, caseExt(c, xs[6], y, 62, rh, l.ext.fa)); txt(c, String(p), xs[7] + 33, cy, fnt, caseExt(c, xs[7], y, 66, rh, l.ext.pts));
-      const col = caseExt(c, xs[8], y, 146, rh, l.ext.rp);
-      txt(c, f2(r), xs[8] + 64, cy, fnt, col, 'right'); barreC(c, xs[8] + 74, y + rh / 2 - 4, 62, Math.min(1, r / mxR), l.ext.rp === 'worst' ? '#fff' : l.tot ? NOIR : RED);
+      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, l.ext[kk]));
+      txtX(c, String(f.to), xs[5] + 30, cy, fnt, l.ext.pb); txtX(c, String(f.fautes), xs[6] + 31, cy, fnt, l.ext.fa); txtX(c, String(p), xs[7] + 33, cy, fnt, l.ext.pts);
+      txtX(c, f2(r), xs[8] + 64, cy, fnt, l.ext.rp, 'right'); barreC(c, xs[8] + 78, y + rh / 2 - 4, 58, Math.min(1, r / mxR), l.tot ? NOIR : RED);
       y += rh;
     }
   };

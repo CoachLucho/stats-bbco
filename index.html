@@ -88,24 +88,24 @@ footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";
 .deco td:first-child,.deco td.nom{text-align:left}.deco td.nom{font:700 15px "Sans"}.deco td.nom a{color:var(--noir);text-decoration:none;border-bottom:1.5px solid var(--rouge)}
 .deco .num{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:var(--noir);color:#fff;font:400 16px "Cond"}
 .deco td.big{font-size:27px}
-.deco .fr{display:block;font:400 22px/1 "Cond"}.deco td small{display:block;color:var(--mut);font:400 11.5px "Sans";margin-top:2px}
-.deco td.best,.leg-ext .best{background:#ffd43b!important;color:var(--noir)}.deco td.worst,.leg-ext .worst{background:#e03131!important;color:#fff}.deco td.worst small{color:#ffe3e3}.deco td.best small{color:#5c4a00}
-.leg-ext span{padding:1px 7px;border-radius:4px;font-weight:700}
+.deco .fr{font:400 22px/1 "Cond"}.deco td small{display:block;color:var(--mut);font:400 11.5px "Sans";margin-top:2px}
+.xb{display:inline-block;min-width:1.5em;padding:2px 8px;border-radius:999px;line-height:1.05}.xb.best{background:#ffd43b;color:var(--noir)}.xb.worst{background:#e03131;color:#fff}
+.leg-ext .xb{font-weight:700;padding:1px 9px}
 .deco.plat th{background:#f1ecec;color:var(--noir);border-bottom:2px solid var(--bord)}
 .deco tr.tot td{background:#f1ecec;font-weight:700;border-top:2px solid var(--noir)}
 .deco tr.sous td{background:#fff8e6;font-style:italic}.deco tr.sous td.nom{padding-left:22px;font-weight:600}
 .deco.compact table{font:600 15px "Sans"}.deco.compact td{padding:5px 10px}.deco.compact th{padding:8px 10px}
-.camb{padding:14px 16px}.camb h3{margin:0}
-.rp{display:flex;align-items:center;gap:8px}.rp span{font:400 22px "Cond";width:48px;text-align:right}.rp .barre{flex:1;margin:0;background:rgba(0,0,0,.08)}.worst .rp .barre i{background:#fff}
+.camb{padding:14px 16px;margin:0}.camb h3{margin:0}.pertes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}.pertes>div{display:flex;flex-direction:column;gap:8px}
+.rp{display:flex;align-items:center;gap:8px}.rp .xb{min-width:58px;text-align:center}.rp .barre{flex:1;margin:0;background:rgba(0,0,0,.08)}
 .ev th,.ev td{text-align:left!important}.ev td{vertical-align:middle}
-.ev tr.r-att td{background:#e4e4e4}.ev tr.r-def td{background:#b8141b;color:#fff;border-color:#9a1016}.ev tr.r-reb td{background:#141414;color:#fff;border-color:#333}
-.ev tbody tr:hover td{filter:brightness(1.08)}
+.ev tr td:nth-child(-n+2){font-weight:700}.ev tr.r-att td:nth-child(-n+2){background:#e4e4e4}.ev tr.r-def td:nth-child(-n+2){background:#b8141b;color:#fff}.ev tr.r-reb td:nth-child(-n+2){background:#141414;color:#fff}
+.ev tbody tr:hover td{background-color:#fbf3f3}
 .cat{font:700 12px "Sans";letter-spacing:.08em;text-transform:uppercase}.cat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:currentColor}
 .cat.c-att::before{background:#fff;border:1.5px solid #555}
-.btn-ev{display:inline-block;padding:3px 10px;border-radius:7px;font:600 13.5px "Sans";background:#fff;color:#141414;border:1.5px solid rgba(0,0,0,.15)}.btn-ev.b-def{background:#c00000;color:#fff;border-color:#fff}.btn-ev.b-adv{background:#a100e6;color:#fff;border-color:#fff}
-.tag{display:inline-block;border-radius:7px;padding:2px 8px;margin:2px;font:600 13px "Sans";background:#ddd;color:#141414;border:1.5px solid rgba(255,255,255,.7)}
-.tag.t-ok,.tag.t-rate{background:#fff;font-weight:800}.tag.t-ok{color:#0e8f0e;border-color:#18c418}.tag.t-rate{color:#d00000;border-color:#2b2bff}
-.tag.t-lfok,.tag.t-lfrate{background:#fff;font-weight:800;border-color:#e2b93b}.tag.t-lfok{color:#0e8f0e}.tag.t-lfrate{color:#d00000}
+.btn-ev{display:inline-block;padding:3px 10px;border-radius:7px;font:600 13.5px "Sans";background:#fff;color:#141414;border:1.5px solid rgba(0,0,0,.18)}.btn-ev.b-def{background:#c00000;color:#fff;border-color:#c00000}.btn-ev.b-adv{background:#a100e6;color:#fff;border-color:#a100e6}
+.tag{display:inline-block;border-radius:7px;padding:2px 8px;margin:2px;font:600 13px "Sans";background:#ddd;color:#141414}
+.tag.t-ok{background:#22c322;color:#062b06}.tag.t-rate{background:#2424ff;color:#fff}
+.tag.t-lfok,.tag.t-lfrate{background:#e2b93b;font-weight:800}.tag.t-lfok{color:#065f06}.tag.t-lfrate{color:#a30000}
 .tag.t-perte{background:#ff1a1a;color:#fff}.tag.t-to{background:#c2305a;color:#fff}.tag.t-faute{background:#e2b93b;color:#2a2000}
 .tag.t-j{background:#d43fd4;color:#fff}.tag.t-sys{background:#29a8e0;color:#fff}.tag.t-sysj{background:#f0d21e;color:#2a2400}.tag.t-sysd{background:#e3256b;color:#fff}.tag.t-adv{background:#a100e6;color:#fff}.tag.t-ign{background:#d9542b;color:#fff}
 .legende{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
@@ -139,7 +139,7 @@ td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v10</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v11</span></footer>
 <dialog id="dlg"></dialog>
 <script type="module" src="app.js"></script>
 <script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>

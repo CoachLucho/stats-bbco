@@ -454,21 +454,22 @@ function synthEquipe(m) {
     rd: e.rd, ro: e.ro, rdPct: e.rdPct, roPct: e.roPct, bg: e.bg, pb: e.pb, pbPoss: e.poss ? e.pb / e.poss : null, bgPb: e.pb ? e.bg / e.pb : null, fp: e.fp, ev: e.ev
   }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' });
 }
-const tFrac = (m, a) => `<span class="fr">${m}/${a}</span><small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
+const xb = (e, html, extra = '') => `<span class="xb ${e || ''} ${extra}">${html}</span>`;
+const tFrac = (m, a, e) => `${xb(e, `${m}/${a}`, 'fr')}<small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
 // meilleur (jaune) / moins bon (rouge) d'une colonne ; sens +1 : plus grand = mieux, -1 : plus petit = mieux
+// une valeur peut être [pourcentage, tentatives] : à pourcentage égal, celui qui a le plus tiré est départagé
+// (0/4 est moins bon que 0/2, 3/3 meilleur que 2/2) ; 3 ex æquo ou plus : pas de couleur
 function extremes(vals, sens) {
-  const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return () => '';
-  const mx = Math.max(...v), mn = Math.min(...v); if (mx === mn) return () => '';
-  let best = sens > 0 ? mx : mn, worst = sens > 0 ? mn : mx;
-  // une valeur partagée par plus de la moitié des lignes n'est pas mise en couleur (trop d'égalités)
-  const trop = x => v.length > 2 && v.filter(y => y === x).length > v.length / 2;
-  if (trop(best)) best = NaN; if (trop(worst)) worst = NaN;
-  return x => x == null || isNaN(x) ? '' : x === best ? 'best' : x === worst ? 'worst' : '';
+  const it = x => x == null ? null : Array.isArray(x) ? x : [x, 0];
+  const v = vals.map(it).filter(x => x && !isNaN(x[0])); if (v.length < 2) return () => '';
+  const p = v.map(x => x[0]), mx = Math.max(...p), mn = Math.min(...p); if (mx === mn) return () => '';
+  const choisir = cible => { const c = v.filter(x => x[0] === cible), ma = Math.max(...c.map(x => x[1])), sel = c.filter(x => x[1] === ma); return sel.length >= 3 ? null : [cible, ma]; };
+  const B = choisir(sens > 0 ? mx : mn), Wo = choisir(sens > 0 ? mn : mx);
+  return x => { const y = it(x); if (!y || isNaN(y[0])) return ''; if (B && y[0] === B[0] && y[1] === B[1]) return 'best'; if (Wo && y[0] === Wo[0] && y[1] === Wo[1]) return 'worst'; return ''; };
 }
 const MIN_TIRS = { 2: 3, 3: 2, lf: 2 }; // tentatives minimum pour être classé au pourcentage
-const pctMin = (m, a, n) => a >= n ? m / a : null;
-const cls = c => c ? ` class="${c}"` : '';
-const LEG_EXT = `<p class="mut leg-ext"><span class="best">Jaune</span> : meilleur · <span class="worst">Rouge</span> : moins bon. Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF).</p>`;
+const pctMin = (m, a, n) => a >= n ? [m / a, a] : null;
+const LEG_EXT = `<p class="mut leg-ext"><span class="xb best">Jaune</span> meilleur · <span class="xb worst">Rouge</span> moins bon. Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF) ; à pourcentage égal, celui qui a le plus tiré. À partir de 3 ex æquo, pas de couleur.</p>`;
 function tableJoueursMatch(m) {
   const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
   const col = (f, sens) => { const g = extremes(rows.map(r => f(r.s)), sens); return s => g(f(s)); };
@@ -476,23 +477,23 @@ function tableJoueursMatch(m) {
     min: col(s => s.sec, 1), pts: col(s => s.pts, 1), p2: col(s => pctMin(s.m2, s.a2, MIN_TIRS[2]), 1), p3: col(s => pctMin(s.m3, s.a3, MIN_TIRS[3]), 1), lf: col(s => pctMin(s.lfm, s.lfa, MIN_TIRS.lf), 1),
     ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
   };
-  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td${cls(C.min(s))}>${mmss(s.sec)}</td><td class="big ${C.pts(s)}">${s.pts}</td><td${cls(C.p2(s))}>${tFrac(s.m2, s.a2)}</td><td${cls(C.p3(s))}>${tFrac(s.m3, s.a3)}</td><td${cls(C.lf(s))}>${tFrac(s.lfm, s.lfa)}</td><td${cls(C.ro(s))}>${s.ro}</td><td${cls(C.rd(s))}>${s.rd}</td><td${cls(C.bg(s))}>${s.bg}</td><td${cls(C.pb(s))}>${s.pb}</td><td${cls(C.fp(s))}>${s.fp}</td><td class="big ${C.ev(s)}">${s.ev}</td></tr>`).join('')}</tbody></table></div>
+  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td><td>${tFrac(s.m2, s.a2, C.p2(s))}</td><td>${tFrac(s.m3, s.a3, C.p3(s))}</td><td>${tFrac(s.lfm, s.lfa, C.lf(s))}</td><td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}</tbody></table></div>
   ${LEG_EXT.replace('</p>', ' Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
-// opts : { def, total, jpSans } — jpSans : ligne « Jeu placé sans play » sous « Jeu placé total »
+// jpSans : ligne « Jeu placé sans play » sous « Jeu placé total »
 function formeTable(titre, obj, totalPoss, def, total, jpSans) {
   const keys = Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss); if (!keys.length) return '';
   let lignes = keys.map(k => ({ k, f: obj[k] }));
-  if (jpSans && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, sous: true }); }
+  if (jpSans && jpSans.poss && obj['Jeu placé']) { const i = lignes.findIndex(l => l.k === 'Jeu placé'); lignes[i] = { k: 'Jeu placé total', f: obj['Jeu placé'] }; lignes.splice(i + 1, 0, { k: 'Jeu placé sans play', f: jpSans, sous: true }); }
   const base = lignes.filter(l => !l.sous);
   if (total && keys.length > 1) { const t = {}; for (const l of base) for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); lignes.push({ k: 'Total', f: t, tot: true }); }
   const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
   const M = { p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
   const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(base.map(l => fn(l.f)), sens); E[k] = l => l.tot || l.sous ? '' : g(fn(l.f)); }
   const mxR = Math.max(...base.map(l => rp(l.f)), 0.01);
-  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:160px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(l => {
+  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th style="min-width:170px">Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${lignes.map(l => {
     const f = l.f, r = rp(f);
-    return `<tr class="${l.tot ? 'tot' : l.sous ? 'sous' : ''}"><td class="nom">${l.sous ? '↳ ' : ''}${esc(l.k)}</td><td><span class="fr">${f.poss}</span><small>${pct(f.poss, totalPoss)}</small></td><td${cls(E.p2(l))}>${tFrac(f.m2, f.a2)}</td><td${cls(E.p3(l))}>${tFrac(f.m3, f.a3)}</td><td${cls(E.lf(l))}>${tFrac(f.lfm, f.lfa)}</td><td${cls(E.pb(l))}>${f.to}</td><td${cls(E.fa(l))}>${f.fautes}</td><td class="big ${E.pts(l)}">${S.ptsOf({ ...f })}</td><td${cls(E.rp(l))}><div class="rp"><span>${n2(r)}</span><div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%"></i></div></div></td><td${cls(E.pbp(l))}>${n2(f.poss ? f.to / f.poss : 0)}</td></tr>`;
+    return `<tr class="${l.tot ? 'tot' : l.sous ? 'sous' : ''}"><td class="nom">${l.sous ? '↳ ' : ''}${esc(l.k)}</td><td>${xb('', f.poss, 'fr')}<small>${pct(f.poss, totalPoss)}</small></td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td><div class="rp">${xb(E.rp(l), n2(r))}<div class="barre"><i style="width:${Math.min(100, 100 * r / mxR).toFixed(1)}%${l.tot ? ';background:#141414' : ''}"></i></div></div></td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 // suivi annuel des formes de jeu : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
@@ -505,7 +506,7 @@ function suiviFormes(titre, ms, g, def) {
   const rp = f => f && f.poss ? S.ptsOf({ ...f }) / f.poss : null;
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>points ${def ? 'encaissés' : 'marqués'} par possession</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th>${ms.map(m => `<th><a href="#m-${esc(m.id)}" style="color:inherit">${esc(m.code || '')}${m.phase && m.phase !== 'COUPE' ? ' ' + esc(m.phase) : ''}</a><small style="display:block;font-weight:400;letter-spacing:0;text-transform:none">${esc((m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0])}</small></th>`).join('')}<th>Période</th></tr></thead><tbody>${cles.map(k => {
     const ext = extremes(ms.map(m => rp(get(m, k))), def ? -1 : 1), sous = k === 'Jeu placé sans play';
-    return `<tr class="${sous ? 'sous' : ''}"><td class="nom">${sous ? '↳ ' : ''}${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td${cls(ext(r))}><span class="fr">${n2(r)}</span><small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
+    return `<tr class="${sous ? 'sous' : ''}"><td class="nom">${sous ? '↳ ' : ''}${esc(k === 'Jeu placé' && g === 'att' ? 'Jeu placé total' : k)}</td>${ms.map(m => { const f = get(m, k), r = rp(f); if (r == null) return '<td class="mut">–</td>'; return `<td>${xb(ext(r), n2(r), 'fr')}<small>${f.poss} poss.</small></td>`; }).join('')}<td class="big">${n2(rp(T(k)))}<small>${T(k).poss} poss.</small></td></tr>`;
   }).join('')}</tbody></table></div></section>`;
 }
 function formesSaison(ms) {
@@ -526,18 +527,22 @@ function formesHtml(m) {
 const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
 function camembert(titre, sous, data, types) {
   const tot = data.reduce((s, d) => s + d.v, 0);
-  if (!tot) return `<div class="card"><h3>${titre}</h3><p class="mut">Aucune donnée.</p></div>`;
-  const R = 116, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
+  if (!tot) return `<div class="card camb"><h3>${titre}</h3><p class="mut">Aucune donnée.</p></div>`;
+  const R = 118, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
   for (const d of data) {
     if (!d.v) continue; const f = d.v / tot, a1 = a0 + f * 2 * Math.PI, col = COUL[types.indexOf(d.lab) % COUL.length];
     if (f >= .999) parts += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${col}"/>`;
     else parts += `<path d="M${cx} ${cy} L${(cx + R * Math.cos(a0)).toFixed(2)} ${(cy + R * Math.sin(a0)).toFixed(2)} A${R} ${R} 0 ${f > .5 ? 1 : 0} 1 ${(cx + R * Math.cos(a1)).toFixed(2)} ${(cy + R * Math.sin(a1)).toFixed(2)} Z" fill="${col}" stroke="#fff" stroke-width="2"/>`;
-    if (f >= .07) { const am = (a0 + a1) / 2; labels += `<text x="${(cx + R * .66 * Math.cos(am)).toFixed(1)}" y="${(cy + R * .66 * Math.sin(am) + 7).toFixed(1)}" text-anchor="middle" font-family="Cond" font-size="22" fill="${col === '#e9bd6c' ? '#141414' : '#fff'}">${Math.round(f * 100)}%</text>`; }
+    if (f >= .07) { const am = (a0 + a1) / 2; labels += `<text x="${(cx + R * .67 * Math.cos(am)).toFixed(1)}" y="${(cy + R * .67 * Math.sin(am) + 7).toFixed(1)}" text-anchor="middle" font-family="Cond" font-size="21" fill="${col === '#e9bd6c' ? '#141414' : '#fff'}">${Math.round(f * 100)}%</text>`; }
     a0 = a1;
   }
-  const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:10px;margin:7px 0;font-size:16px"><span style="width:16px;height:16px;border-radius:4px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span class="grow">${esc(d.lab)}</span><b style="font:400 24px/1 Cond">${d.v}</b><span class="mut" style="width:46px;text-align:right">${Math.round(100 * d.v / tot)} %</span></div>`).join('');
-  return `<div class="card camb"><h3>${titre}</h3><p class="mut" style="margin:2px 0 6px">${sous}</p>
-  <div class="row" style="align-items:center;gap:18px;flex-wrap:wrap"><svg viewBox="0 0 240 240" style="width:min(100%,250px);height:auto;flex:none" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .36}" fill="#fff"/><text x="${cx}" y="${cy + 11}" text-anchor="middle" font-family="Cond" font-size="36" fill="#141414">${tot}</text>${labels}</svg><div class="grow" style="min-width:170px">${leg}</div></div></div>`;
+  const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:8px;margin:6px 0;font-size:15px"><span style="width:14px;height:14px;border-radius:4px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span>${esc(d.lab)}</span></div>`).join('');
+  return `<div class="card camb"><h3>${titre}</h3><p class="mut" style="margin:2px 0 4px">${sous}</p>
+  <div class="row" style="align-items:center;gap:16px;flex-wrap:nowrap"><svg viewBox="0 0 240 240" style="width:min(68%,320px);height:auto;flex:none" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .36}" fill="#fff"/><text x="${cx}" y="${cy + 12}" text-anchor="middle" font-family="Cond" font-size="38" fill="#141414">${tot}</text>${labels}</svg><div>${leg}</div></div></div>`;
+}
+function tablePertes(titre, o, types) {
+  const tot = Object.values(o).reduce((s, x) => s + x, 0);
+  return `<div class="deco compact"><table><thead><tr><th class="g">${titre}</th><th>Nombre</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td class="nom">${esc(k)}</td><td>${o[k] || 0}</td><td>${pct(o[k] || 0, tot)}</td></tr>`).join('')}<tr class="tot"><td class="nom">Total</td><td>${tot}</td><td></td></tr></tbody></table></div>`;
 }
 function pertesHtml(m) {
   const t = m.stats.to; const ordre = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
@@ -546,8 +551,8 @@ function pertesHtml(m) {
   const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
   const manq = (m.stats.equipe.pb || 0) - tot(t.pb), manqBG = (m.stats.equipe.bg || 0) - tot(t.bg);
   const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : non compté(s) dans les graphiques. Précisez le type dans « À traiter ».</div>` : '';
-  return note + `<div class="grid2" style="gap:12px">${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}</div>
-  <div class="deco scroll compact" style="margin-top:12px"><table><thead><tr><th class="g">Type</th><th>Balles perdues</th><th>%</th><th>Ballons gagnés</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td class="nom">${esc(k)}</td><td>${t.pb[k] || 0}</td><td>${pct(t.pb[k] || 0, tot(t.pb))}</td><td>${t.bg[k] || 0}</td><td>${pct(t.bg[k] || 0, tot(t.bg))}</td></tr>`).join('')}<tr class="tot"><td class="nom">Total</td><td>${tot(t.pb)}</td><td></td><td>${tot(t.bg)}</td><td></td></tr></tbody></table></div>`;
+  return note + `<div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${tablePertes('Balles perdues', t.pb, types)}</div>
+  <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}${tablePertes('Ballons gagnés', t.bg, types)}</div></div>`;
 }
 function traiterHtml(m, tr) {
   let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
@@ -580,13 +585,18 @@ function infosHtml(m) {
   ${m.source === 'excel' ? `<div class="row" style="margin-top:10px"><label>Points marqués<br><input id="mi-pts" type="number" value="${m.stats.equipe.pts}"></label><label>Points encaissés<br><input id="mi-adv-pts" type="number" value="${m.stats.equipe.ptsAdv}"></label></div>` : ''}
   <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>`;
 }
+let tourVisuel = 0;
 async function drawVisuelMatch(id) {
-  const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
+  const tour = ++tourVisuel;
   await polices(); const logos = await chargeLogos(); const fondMatch = await img('img/fond-match.jpg');
+  if (tour !== tourVisuel) return; // un affichage plus récent a pris le relais
+  const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
+  try {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
   const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
   drawMatch(cv.getContext('2d'), d);
   const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), d, S.ptsOf);
+  } catch (e) { console.error(e); toast('Visuel impossible à dessiner : ' + (e.message || e)); }
 }
 
 // ---------------- éditeur d'événements ----------------
@@ -762,14 +772,17 @@ const imgCache = {};
 function img(src) { if (!src) return Promise.resolve(null); if (!imgCache[src]) imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); return imgCache[src]; }
 async function polices() { try { await Promise.all(['40px Cond', 'bold 30px Sans', '24px Narrow', 'bold 24px Narrow'].map(f => document.fonts.load(f))); } catch (e) { } }
 async function chargeLogos() { const L = st.cfg.logos || {}; return { bbco: await img(L.bbco || 'img/bbco.png'), u18: await img(L.u18 || 'img/u18.png'), ligue: await img(L.ligue) }; }
+let tourBilans = 0;
 async function drawBilans() {
+  const tour = ++tourBilans;
+  await polices(); const logos = await chargeLogos(); const fond = await img('img/fond-carte.jpg');
+  if (tour !== tourBilans) return;
   const z = $('#cards'); if (!z) return;
   const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
-  await polices(); const logos = await chargeLogos(); const fond = await img('img/fond-carte.jpg');
   const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'COUPE' ? 'COUPE' : cur.k} ${st.cfg.saison}`;
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond }) }];
   for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: st.cfg, periode, fond }) }); }
-  if (!$('#cards')) return; z.innerHTML = '';
+  if (tour !== tourBilans || $('#cards') !== z) return; z.innerHTML = '';
   items.forEach((it, k) => {
     const fig = document.createElement('figure'); fig.style.margin = '0';
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.id = 'cv-b' + k; cv.dataset.nom = `${cur.lab} ${it.nom}`; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Fiche ' + it.nom);
