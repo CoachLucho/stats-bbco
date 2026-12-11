@@ -519,7 +519,7 @@ function formesSaison(ms) {
 }
 function formesHtml(m) {
   const Fm = m.stats.formes, e = m.stats.equipe;
-  return LEG_EXT.replace('</p>', ' En défense, le meilleur est ce qui fait le moins de dégâts (moins de points encaissés, plus de pertes adverses). Les lignes « Jeu placé sans play / Play » et « individuelle / zone » détaillent le jeu placé : elles ne sont pas ajoutées au Total.</p>') +
+  return LEG_EXT.replace('</p>', ' En défense, le meilleur est ce qui fait le moins de dégâts (moins de points encaissés, plus de pertes adverses). Les lignes « Jeu placé sans play / Play » (attaque) et « individuelle / zone » (défense) détaillent la ligne au-dessus : elles ne sont pas ajoutées au Total.</p>') +
     formeTable('Attaque · formes de jeu', S.lignesFormes(Fm, false), e.poss, false, true) + formeTable('Attaque · systèmes (plays)', S.lignesSys(Fm.attSys), e.poss, false, false) +
     formeTable("Défense · formes de jeu de l'adversaire", S.lignesFormes(Fm, true), e.possDef, true, true) + formeTable('Défense · systèmes (zones)', S.lignesSys(Fm.defSys), e.possDef, true, false);
 }

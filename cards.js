@@ -270,7 +270,7 @@ export function drawSystemes(c, d, S) {
       const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0;
       c.fillStyle = l.tot ? '#ece6e6' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
       const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 14)}px ${CO}`;
-      txt(c, l.k, xs[0] + 16, cy - 1, `bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
+      txt(c, l.k.replace(' · individuelle', ' · indiv.'), xs[0] + 16, cy - 1, `bold ${Math.min(22, rh - 22)}px ${SA}`, NOIR, 'left', 170);
       txt(c, String(f.poss), xs[1] + 46, cy, fnt, NOIR, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
       [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, l.ext[kk]));
       txtX(c, String(f.to), xs[5] + 30, cy, fnt, l.ext.pb); txtX(c, String(f.fautes), xs[6] + 31, cy, fnt, l.ext.fa); txtX(c, String(p), xs[7] + 33, cy, fnt, l.ext.pts);
