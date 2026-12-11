@@ -90,14 +90,18 @@ footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";
 .deco td.big{font:400 24px "Cond"}.deco td.top{color:var(--rouge);font-weight:700}.deco td.big.top{font-weight:400}
 .deco .fr{display:block;font:400 19px/1 "Cond"}.deco td small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}
 .deco.plat th{background:#f1ecec;color:var(--noir);border-bottom:2px solid var(--bord)}
+.deco .fr.up{color:var(--ok)}.deco .fr.down{color:var(--rouge)}.deco th small{opacity:.8;margin-top:2px}
 .deco tr.tot td{background:#f1ecec;font-weight:700;border-top:2px solid var(--noir)}
 .rp{display:flex;align-items:center;gap:8px}.rp span{font:400 20px "Cond";width:44px;text-align:right}.rp span.up{color:var(--ok)}.rp span.down{color:var(--rouge)}.rp .barre{flex:1;margin:0}
 .ev th,.ev td{text-align:left!important}.ev td{vertical-align:middle}
-.ev tr.r-att td:first-child{box-shadow:inset 4px 0 var(--rouge)}.ev tr.r-def td:first-child{box-shadow:inset 4px 0 var(--noir)}.ev tr.r-reb td:first-child{box-shadow:inset 4px 0 var(--or)}
-.cat{display:inline-block;border-radius:5px;padding:3px 8px;font:700 11px "Sans";letter-spacing:.08em;text-transform:uppercase;color:#fff;background:#777}.cat.c-att{background:var(--rouge)}.cat.c-def{background:var(--noir)}.cat.c-reb{background:var(--or);color:var(--noir)}
-.btn-ev{font:700 13.5px "Sans"}
-.tag.t-ok{background:#dcf1e3;color:#14592f}.tag.t-rate{background:#fbe0e2;color:#8b0d17}.tag.t-to{background:#ffe7c7;color:#8a4b00}.tag.t-faute{background:#efe2ff;color:#4b2a7a}
-.tag.t-j{background:var(--noir);color:#fff}.tag.t-sys{background:#fff;border:1.5px solid var(--noir);color:var(--noir)}.tag.t-adv{background:#e6e6e6;color:#333}
+.ev tr.r-att td:first-child{box-shadow:inset 4px 0 #cfcfcf}.ev tr.r-def td:first-child{box-shadow:inset 4px 0 #c00000}.ev tr.r-reb td:first-child{box-shadow:inset 4px 0 var(--noir)}
+.cat{font:700 12px "Sans";letter-spacing:.08em;text-transform:uppercase;color:var(--noir)}.cat::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--noir)}
+.cat.c-att::before{background:#fff;border:1.5px solid #555}.cat.c-def{color:#c00000}.cat.c-def::before{background:#c00000}
+.btn-ev{font:700 13.5px "Sans"}.btn-ev.b-def{color:#c00000}.btn-ev.b-adv{color:#9b00d9}
+.ev .tag{background:none;padding:0 3px;font-weight:700;font-size:14px}
+.tag.t-ok{color:#12a312}.tag.t-rate{color:#1a1aff}.tag.t-perte{color:#ff1a1a}.tag.t-to{color:#c2305a}.tag.t-faute{color:#b8920c}
+.tag.t-j{color:#c51fc5}.tag.t-sys{color:#1f93cf}.tag.t-sysj{color:#b59a00}.tag.t-sysd{color:#e3256b}.tag.t-adv{color:#9b00d9}.tag.t-ign{color:#d9542b}
+.legende .tag{background:none;font-weight:700;padding:0 4px}
 .legende{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
 .bloc{background:var(--noir);color:#fff;border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .bloc h2,.bloc h3{color:#fff}
@@ -129,7 +133,7 @@ td.up{color:var(--ok);font-weight:700}td.down{color:var(--rouge);font-weight:700
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><span id="etat"></span> · v7</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><span id="etat"></span> · v8</span></footer>
 <dialog id="dlg"></dialog>
 <script type="module" src="app.js"></script>
 <script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>

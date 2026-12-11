@@ -171,4 +171,16 @@ export function aggEquipe(matchs) {
     rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: n ? ev / n : 0
   };
 }
+// cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
+export function aggFormes(matchs) {
+  const ms = matchs.filter(m => m.stats?.formes && m.source !== 'excel');
+  const out = { att: {}, def: {}, attSys: {}, defSys: {}, n: ms.length, poss: 0, possDef: 0, ms };
+  for (const m of ms) {
+    out.poss += m.stats.equipe.poss || 0; out.possDef += m.stats.equipe.possDef || m.stats.equipe.poss || 0;
+    for (const g of ['att', 'def', 'attSys', 'defSys']) for (const [k, f] of Object.entries(m.stats.formes[g] || {})) {
+      const o = out[g][k] || (out[g][k] = {}); for (const x in f) o[x] = (o[x] || 0) + (f[x] || 0);
+    }
+  }
+  return out;
+}
 export const progression = (avant, apres) => (avant == null || apres == null || avant === 0) ? null : (apres - avant) / Math.abs(avant);
