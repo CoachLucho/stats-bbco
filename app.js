@@ -39,10 +39,12 @@ async function initFirebase() {
   try { [A, U, F] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]); }
   catch (e) { app.innerHTML = `<div class="card login"><h2>Connexion nécessaire</h2><p>Le premier lancement de l’appli doit se faire avec Internet. Ensuite, elle fonctionnera hors ligne.</p></div>`; return; }
   const fa = A.initializeApp(FIREBASE);
-  auth = U.getAuth(fa);
+  // session gardée sur l'appareil (IndexedDB) : on reste connecté tant qu'on ne se déconnecte pas
+  try { auth = U.initializeAuth(fa, { persistence: [U.indexedDBLocalPersistence, U.browserLocalPersistence], popupRedirectResolver: U.browserPopupRedirectResolver }); }
+  catch (e) { auth = U.getAuth(fa); }
   try { db = F.initializeFirestore(fa, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
   catch (e) { db = F.getFirestore(fa); }
-  U.getRedirectResult(auth).catch(() => { });
+  U.getRedirectResult(auth).catch(e => toast('Connexion Google : ' + msgAuth(e)));
   U.onAuthStateChanged(auth, u => { st.user = u; if (u) demarrer(u); else { st.role = null; render(); } });
 }
 let subs = [];
@@ -57,10 +59,56 @@ function demarrer(u) {
   if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
   render();
 }
+const MSG_AUTH = {
+  'auth/invalid-credential': 'e-mail ou mot de passe incorrect', 'auth/wrong-password': 'mot de passe incorrect', 'auth/user-not-found': 'aucun compte pour cet e-mail',
+  'auth/invalid-email': 'adresse e-mail invalide', 'auth/too-many-requests': 'trop d’essais, réessayez dans quelques minutes', 'auth/network-request-failed': 'pas de connexion Internet',
+  'auth/weak-password': 'mot de passe trop court (6 caractères minimum)', 'auth/operation-not-allowed': 'la connexion par e-mail n’est pas encore activée dans Firebase',
+  'auth/popup-closed-by-user': 'fenêtre Google fermée avant la fin', 'auth/popup-blocked': 'fenêtre Google bloquée par le navigateur',
+  'auth/requires-recent-login': 'reconnectez-vous avec Google puis recommencez', 'auth/credential-already-in-use': 'ce mot de passe est déjà lié à un autre compte',
+  'auth/email-already-in-use': 'un compte existe déjà avec cet e-mail : définissez le mot de passe depuis l’ordinateur (Mon compte)'
+};
+const msgAuth = e => MSG_AUTH[e?.code] || e?.code || e?.message || String(e);
 async function connexion() {
   const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
   try { await U.signInWithPopup(auth, p); }
-  catch (e) { if (/popup|operation-not-supported|cancelled/.test(e.code || '')) { try { await U.signInWithRedirect(auth, p); } catch (e2) { toast('Connexion impossible : ' + e2.code); } } else toast('Connexion impossible : ' + (e.code || e.message)); }
+  catch (e) {
+    // la redirection ne sert que si la fenêtre est impossible ; sur téléphone elle échoue souvent (stockage bloqué)
+    if (/popup-blocked|operation-not-supported/.test(e.code || '')) { try { await U.signInWithRedirect(auth, p); } catch (e2) { toast('Connexion impossible : ' + msgAuth(e2)); } }
+    else if (e.code !== 'auth/cancelled-popup-request') toast('Connexion Google impossible : ' + msgAuth(e) + '. Utilisez l’e-mail et le mot de passe.');
+  }
+}
+async function connexionMail() {
+  const mail = $('#lg-mail').value.trim(), pwd = $('#lg-pwd').value;
+  if (!mail || !pwd) { toast('Saisissez l’e-mail et le mot de passe'); return; }
+  try { localStorage.setItem('bbco-mail', mail); } catch (e) { }
+  try { await U.signInWithEmailAndPassword(auth, mail, pwd); } catch (e) { toast('Connexion impossible : ' + msgAuth(e)); }
+}
+async function oubli() {
+  const mail = $('#lg-mail').value.trim(); if (!mail) { toast('Saisissez d’abord votre e-mail'); return; }
+  try { await U.sendPasswordResetEmail(auth, mail); toast('E-mail envoyé à ' + mail + ' : suivez le lien pour choisir un mot de passe'); } catch (e) { toast('Envoi impossible : ' + msgAuth(e)); }
+}
+async function definirMdp() {
+  const a = $('#mdp1').value, b = $('#mdp2').value, u = auth.currentUser;
+  if (a.length < 6) { toast('6 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
+  const aMdp = u.providerData.some(x => x.providerId === 'password');
+  const faire = () => aMdp ? U.updatePassword(u, a) : U.linkWithCredential(u, U.EmailAuthProvider.credential(u.email, a));
+  try { await faire(); }
+  catch (e) {
+    if (e.code !== 'auth/requires-recent-login') { toast('Impossible : ' + msgAuth(e)); return; }
+    try { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ login_hint: u.email }); await U.reauthenticateWithPopup(u, p); await faire(); }
+    catch (e2) { toast('Impossible : ' + msgAuth(e2)); return; }
+  }
+  await u.reload(); toast('Mot de passe enregistré : utilisez-le sur votre téléphone'); render();
+}
+function vCompte() {
+  const u = auth.currentUser; const prov = (u?.providerData || []).map(x => x.providerId);
+  return `<h2 style="margin-bottom:12px">Mon compte</h2>
+  <div class="card"><p><b>${esc(u?.email)}</b> · ${st.role === 'proprio' ? 'accès complet' : 'lecture seule'}</p>
+   <p class="mut">Connexion possible avec : ${[prov.includes('google.com') ? 'Google' : '', prov.includes('password') ? 'e-mail et mot de passe' : ''].filter(Boolean).join(' et ') || '—'}. Vous restez connecté sur cet appareil tant que vous ne cliquez pas sur « Se déconnecter ».</p></div>
+  <div class="card"><h3>${prov.includes('password') ? 'Changer le mot de passe' : 'Créer un mot de passe pour le téléphone'}</h3>
+   <p class="mut">La connexion Google peut échouer sur téléphone, surtout dans l’appli installée. Avec ce mot de passe, vous vous connectez partout avec <b>${esc(u?.email)}</b>, une seule fois par appareil.</p>
+   <div class="row"><label>Mot de passe<br><input id="mdp1" type="password" autocomplete="new-password" minlength="6"></label><label>Confirmation<br><input id="mdp2" type="password" autocomplete="new-password" minlength="6"></label><button data-act="mdp">Enregistrer</button></div></div>
+  <div class="row"><span class="grow"></span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
 }
 // écritures : on n'attend pas le serveur (hors ligne, elles partent plus tard)
 function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/'); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
@@ -93,10 +141,16 @@ function render() {
   $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="pill noir">Saison ${esc(st.cfg.saison)}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
   $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
   if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
-  if (!st.user) { app.innerHTML = `<div class="card login"><h2>Connexion</h2><p>Connectez-vous avec votre compte Google pour accéder aux statistiques.</p><button data-act="login">Se connecter avec Google</button></div>`; return; }
+  if (!st.user) { let mail = ''; try { mail = localStorage.getItem('bbco-mail') || ''; } catch (e) { }
+    app.innerHTML = `<div class="card login"><h2>Connexion</h2><p>Vous ne vous connectez qu’une fois par appareil : la session est ensuite gardée.</p>
+    <form id="lg" class="col" style="gap:10px;display:flex;flex-direction:column;margin:12px 0"><label>E-mail<br><input id="lg-mail" type="email" autocomplete="username" value="${esc(mail)}" style="width:100%"></label><label>Mot de passe<br><input id="lg-pwd" type="password" autocomplete="current-password" style="width:100%"></label>
+    <button type="submit">Se connecter</button><button type="button" class="mini ghost" data-act="oubli" style="align-self:flex-start">Mot de passe oublié ?</button></form>
+    <p class="mut" style="text-align:center">ou</p><button class="ghost" data-act="login" style="width:100%">Se connecter avec Google</button>
+    <p class="mut" style="margin-top:12px">Pas encore de mot de passe ? Connectez-vous une fois avec Google sur l’ordinateur, puis ouvrez « Mon compte » (en bas de page) pour en créer un.</p></div>`;
+    $('#lg').onsubmit = ev => { ev.preventDefault(); connexionMail(); }; return; }
   if (st.role === 'refuse') { app.innerHTML = `<div class="card login"><h2>Accès non autorisé</h2><p>Le compte ${esc(st.user.email)} n’a pas accès à ces statistiques. Demandez à l’entraîneur de vous ajouter.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }
   if (!st.loaded.m) { app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
-  const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, reglages: vReglages, m: vMatch, j: vJoueur };
+  const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, reglages: vReglages, compte: vCompte, m: vMatch, j: vJoueur };
   const fn = views[v] || vMatchs;
   if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = vMatchs(); return; }
   app.innerHTML = fn(id);
@@ -844,7 +898,9 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   switch (d.act) {
     case 'login': connexion(); break;
-    case 'logout': U.signOut(auth); break;
+    case 'logout': U.signOut(auth); location.hash = ''; break;
+    case 'oubli': oubli(); break;
+    case 'mdp': definirMdp(); break;
     case 'analyse': analyser(); break;
     case 'evDraft': evEditor(st.draft, true); $('#evzone').scrollIntoView({ behavior: 'smooth' }); break;
     case 'evAdd': openEvent(d.draft ? st.draft : curMatch(), -1, !!d.draft); break;
