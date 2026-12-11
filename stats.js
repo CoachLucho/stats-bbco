@@ -190,26 +190,29 @@ export function aggFormes(matchs) {
   }
   return out;
 }
-// lignes du tableau « formes de jeu » : Jeu placé total, puis ses deux parts (hors total), puis les autres formes
-export function lignesFormes(F, def) {
+// regroupements des systèmes d'attaque (modifiables plus tard dans la configuration)
+export const GROUPES_SYS = { 'Touche': ['Fond', 'Côté'], 'Pick and roll': ['Early', 'Over', 'Away'], 'Cross screen big': ['Opposite', 'Chin'] };
+const somme = fs => { const t = {}; for (const f of fs) for (const x in f) t[x] = (t[x] || 0) + (f[x] || 0); return t; };
+// arbre des formes de jeu : lignes principales, avec leurs sous-lignes (enfants) dépliables
+export function arbreFormes(F, def) {
   const base = (def ? F.def : F.att) || {}; if (!Object.keys(base).length) return [];
   const keys = Object.keys(base).sort((a, b) => a === 'Jeu placé' ? -1 : b === 'Jeu placé' ? 1 : base[b].poss - base[a].poss);
-  const out = [];
-  for (const k of keys) {
-    if (def) {
-      // défense : sous chaque forme où une zone a été jouée, la part individuelle et la part en zone
-      const z = F.defZone?.[k], i = F.defInd?.[k], court = k === 'Jeu placé' ? 'Jeu placé' : k;
-      if (z?.poss) {
-        out.push({ k: court + ' total', f: base[k] });
-        if (i?.poss) out.push({ k: court + ' · individuelle', f: i, horsTotal: true });
-        out.push({ k: court + ' · zone', f: z, horsTotal: true });
-      } else out.push({ k: k === 'Jeu placé' ? 'Jeu placé total' : k, f: base[k] });
-    } else {
-      out.push({ k: k === 'Jeu placé' ? 'Jeu placé total' : k, f: base[k] });
-      if (k === 'Jeu placé') for (const [l, f] of [['Jeu placé sans play', F.jpSans], ['Play', F.play]]) if (f?.poss) out.push({ k: l, f, horsTotal: true });
-    }
-  }
-  return out;
+  return keys.map(k => {
+    let enfants = [];
+    if (def) { if (F.defZone?.[k]?.poss) enfants = [['Individuelle', F.defInd?.[k]], ['Zone', F.defZone[k]]]; }
+    else if (k === 'Jeu placé') enfants = [['Pas de play', F.jpSans], ['Play', F.play]];
+    enfants = enfants.filter(([, f]) => f?.poss).map(([l, f]) => ({ k: l, f }));
+    return { k, f: base[k], enfants };
+  });
 }
-export const lignesSys = obj => Object.keys(obj || {}).sort((a, b) => obj[b].poss - obj[a].poss).map(k => ({ k, f: obj[k] }));
+export function arbreSys(obj, groupes) {
+  obj = obj || {}; const pris = new Set(), out = [];
+  for (const [g, membres] of Object.entries(groupes || {})) {
+    const enfants = membres.filter(k => obj[k]?.poss).map(k => ({ k, f: obj[k] })).sort((a, b) => b.f.poss - a.f.poss);
+    if (!enfants.length) continue; enfants.forEach(e => pris.add(e.k));
+    out.push({ k: g, f: somme(enfants.map(e => e.f)), enfants });
+  }
+  for (const k of Object.keys(obj)) if (!pris.has(k)) out.push({ k, f: obj[k], enfants: [] });
+  return out.sort((a, b) => b.f.poss - a.f.poss);
+}
 export const progression = (avant, apres) => (avant == null || apres == null || avant === 0) ? null : (apres - avant) / Math.abs(avant);
