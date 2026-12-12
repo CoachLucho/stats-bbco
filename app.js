@@ -1560,6 +1560,7 @@ async function partager(cv, nom) {
 }
 
 // ---------------- vue : calendrier ----------------
+const salleDe = c => c.lieu || (c.domicile ? st.cfg.salleDom : st.cfg.salles?.[advNorm(c.adversaire || '')]) || '';
 function vCalendrier() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
@@ -1584,14 +1585,15 @@ function vCalendrier() {
   let grp = '', corps = '';
   for (const c of L) {
     const g = (c.competition || 'REG') === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + (c.phase || '?');
-    if (g !== grp) { grp = g; corps += `<tr class="sec"><td colspan="${ed ? 7 : 6}">${esc(g)}</td></tr>`; }
+    if (g !== grp) { grp = g; corps += `<tr class="sec"><td colspan="${ed ? 8 : 7}">${esc(g)}</td></tr>`; }
     const m = lie(c), e = m?.stats?.equipe, passe = c.date && c.date < auj;
     const res = m && e ? `<button class="res ${e.pts > e.ptsAdv ? 'v' : e.pts < e.ptsAdv ? 'd' : ''}" onclick="location.hash='m-${esc(m.id)}'">${e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N'} · ${e.pts} - ${e.ptsAdv}</button>`
       : passe ? (ed ? `<button class="mini" data-act="impCal" data-id="${esc(c.id)}">Importer</button>` : '<span class="mut">stats à venir</span>')
       : c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>';
-    corps += `<tr class="${m ? '' : passe ? 'manque' : 'avenir'}"><td class="nom">${esc(frDate(c.date))}<small>${esc(c.heure || '')}</small></td><td><span class="code-j">${esc(c.code || '')}</span></td><td class="nom">${esc(c.adversaire || '')}${c.equipeLigue && c.equipeLigue !== c.adversaire ? `<small>${esc(c.equipeLigue)}</small>` : ''}</td><td><span class="lieu ${c.domicile ? 'dom' : 'ext'}">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td class="mut">${esc(c.rencontre || '')}</td><td>${res}</td>${ed ? `<td><button class="x-del" data-act="calDel" data-id="${esc(c.id)}" title="Retirer du calendrier" aria-label="Retirer du calendrier">✕</button></td>` : ''}</tr>`;
+    const sal = salleDe(c), autoS = !c.lieu && sal;
+    corps += `<tr class="${m ? '' : passe ? 'manque' : 'avenir'}"><td class="nom">${esc(frDate(c.date))}<small>${esc(c.heure || '')}</small></td><td><span class="code-j">${esc(c.code || '')}</span></td><td><span class="vs ${c.domicile ? 'dom' : 'ext'}" title="${c.domicile ? 'À domicile' : 'À l’extérieur'}">${c.domicile ? 'VS' : '@'}</span></td><td class="nom">${esc(c.adversaire || '')}${c.equipeLigue && c.equipeLigue !== c.adversaire ? `<small>${esc(c.equipeLigue)}</small>` : ''}</td><td class="mut">${esc(c.rencontre || '')}</td><td class="lieu-c">${ed ? `<input class="in-t ${autoS ? 'auto' : ''}" data-callieu="${esc(c.id)}" value="${esc(sal)}" placeholder="Adresse de la salle…" title="${autoS ? 'Adresse reprise automatiquement ; modifiable' : 'Adresse de la salle'}">` : sal ? `<span>${esc(sal)}</span>` : '<span class="mut">–</span>'}</td><td>${res}</td>${ed ? `<td><button class="x-del" data-act="calDel" data-id="${esc(c.id)}" title="Retirer du calendrier" aria-label="Retirer du calendrier">✕</button></td>` : ''}</tr>`;
   }
-  h += `<div class="deco scroll cal-t"><table><colgroup><col style="width:140px"><col style="width:90px"><col><col style="width:130px"><col style="width:110px"><col style="width:190px">${ed ? '<col style="width:56px">' : ''}</colgroup><thead><tr><th class="g">Date</th><th>Journée</th><th class="g">Adversaire</th><th>Lieu</th><th>Rencontre</th><th>Résultat</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${corps}</tbody></table></div>`;
+  h += `<div class="deco scroll cal-t"><table><colgroup><col style="width:128px"><col style="width:78px"><col style="width:58px"><col style="width:22%"><col style="width:96px"><col><col style="width:170px">${ed ? '<col style="width:48px">' : ''}</colgroup><thead><tr><th class="g">Date</th><th>Journée</th><th></th><th class="g">Adversaire</th><th>Rencontre</th><th class="g">Lieu</th><th>Résultat</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${corps}</tbody></table></div>`;
   return h;
 }
 function lierCalendrier(c) {
@@ -1629,6 +1631,13 @@ $('#seg').addEventListener('click', e => { const b = e.target.closest('[data-com
 app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
+  if (d.callieu !== undefined) {
+    const c = st.cal.find(x => x.id === d.callieu); if (!c) return; const v = t.value.trim();
+    c.lieu = v; ecrire('calendrier/' + c.id, c);
+    // retenu pour les autres matchs : votre salle (domicile) ou celle de l'adversaire (extérieur)
+    if (v) { if (c.domicile) st.cfg.salleDom = v; else st.cfg.salles = { ...(st.cfg.salles || {}), [advNorm(c.adversaire || '')]: v }; saveCfg(); }
+    toast('Adresse enregistrée'); render(); return;
+  }
   if (d.calin !== undefined && t.files.length) { lireCalendrier(t.files[0]); return; }
   if (d.calok !== undefined) { const x = st.calImp?.matchs[+d.calok]; if (x) x.ok = t.checked; render(); return; }
   if (d.calnom !== undefined) { if (st.calImp) st.calImp.noms[d.calnom] = t.value; render(); return; }
