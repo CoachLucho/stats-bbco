@@ -1422,8 +1422,8 @@ function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
   const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || (p.k !== 'SAISON' && p.ms.some(m => m.absences?.[id])));
   const tout = S.aggJoueur(filtre(st.matchs), id);
-  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid #fff;margin-right:14px">` : `<span class="av av-n" style="width:72px;height:72px;font-size:34px;margin-right:14px">${esc(j.num ?? '?')}</span>`}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
-   ${tout.n ? `<div class="score" style="text-align:right">${n1(tout.pts)}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">pts par match · ${tout.n} MJ · éval ${n1(tout.ev)}</small></div>` : ''}</div>`;
+  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
+   ${tout.n ? `<div class="fj-k"><div class="fj-mj"><b>${tout.n}</b><span>match${tout.n > 1 ? 's' : ''} joué${tout.n > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${n1(tout.pts)}</b> pts / match</span><span><b>${n1(tout.ev)}</b> éval</span></div></div>` : ''}</div>`;
   if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
   h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${p.k}">${p.lab}</button>`).join('')}</div>`;
