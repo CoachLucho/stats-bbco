@@ -29,7 +29,12 @@ const jById = id => st.joueurs.find(j => j.id === id);
 const isoDate = s => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s || ''); if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : ''; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; };
 const frDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (s || ''); };
 const compOf = m => m.competition || 'REG';
-const libCode = m => compOf(m) === 'COUPE' ? `Coupe ${m.code}` : `${m.code} ${m.phase}`;
+// noms des phases et compétitions : modifiables dans Réglages › Phases (nom complet + acronyme)
+const PH_DEF = { P1: ['Phase 1 Régional', 'P1R'], P2: ['Phase 2 Régional 2', 'P2R2'], P3: ['Phase 3 Régional 3', 'P3R3'], PF: ['Phase finale', 'PF'], COUPE: ["Coupe de l'Oise", 'Coupe'], CHAMP: ['Championnat', 'Champ.'] };
+const phN = k => (st.cfg.phases?.[k]?.nom || '').trim() || PH_DEF[k]?.[0] || 'Phase ' + (k || '?');
+const phA = k => (st.cfg.phases?.[k]?.acr || '').trim() || PH_DEF[k]?.[1] || k || '?';
+const optsPh = v => S.PHASES.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${esc(phA(x))} · ${esc(phN(x))}</option>`).join('');
+const libCode = m => compOf(m) === 'COUPE' ? `${phA('COUPE')} ${m.code}` : `${m.code} ${phA(m.phase)}`;
 const libMatch = m => `${libCode(m)}${m.adversaire ? ' · ' + m.adversaire : ''}`;
 const filtre = ms => st.comp === 'ALL' ? ms : ms.filter(m => compOf(m) === st.comp);
 function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2800); }
@@ -211,7 +216,7 @@ function vMatchs() {
   const prochain = lignes.filter(l => !l.m && l.date >= auj).sort((x, y) => x.date.localeCompare(y.date))[0];
   let grp = '', nManq = 0;
   const rows = lignes.map((l, i) => {
-    const { c, m } = l, g = l.comp === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + (l.phase || '?');
+    const { c, m } = l, g = l.comp === 'COUPE' ? phN('COUPE') : phN(l.phase);
     const head = g !== grp ? (grp = g, `<tr><th colspan="5">${esc(g)}</th></tr>`) : '';
     const code = (m || c).code, adv = (m?.adversaire || c?.adversaire) || 'adversaire ?';
     const lieu = c ? `<span class="mut">${c.domicile ? 'Domicile' : c.domicile === false ? 'Extérieur' : ''}</span>` : '';
@@ -259,8 +264,8 @@ function vCalImport() {
   if (I?.matchs?.length) {
     const nOk = I.matchs.filter(x => x.ok).length;
     h += `<div class="row" style="margin:14px 0 8px;align-items:end"><span class="grow"><b>Poule ${esc(I.poule)}</b> · ${I.equipes.length} équipes · ${I.matchs.length} matchs de BBCO</span>
-      <label>Compétition<br><select data-calcomp><option value="REG" ${I.comp !== 'COUPE' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${I.comp === 'COUPE' ? 'selected' : ''}>Coupe de l'Oise</option></select></label>
-      <label>Phase<br><select data-calphase>${optsH(S.PHASES, I.phase)}</select></label></div>
+      <label>Compétition<br><select data-calcomp><option value="REG" ${I.comp !== 'COUPE' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${I.comp === 'COUPE' ? 'selected' : ''}>${esc(phN('COUPE'))}</option></select></label>
+      <label>Phase<br><select data-calphase>${optsPh(I.phase)}</select></label></div>
     <div class="deco scroll"><table style="font:500 15px 'Sans'"><thead><tr><th></th><th>Journée</th><th>Date</th><th>Heure</th><th>Lieu</th><th class="g">Adversaire (nom affiché)</th><th>Rencontre · salle</th><th class="g">Dans l’appli</th></tr></thead><tbody>
     ${I.matchs.map((x, i) => { const ex = calExistant(x, I); const diff = ex && (ex.date !== x.date || (ex.heure || '') !== (x.heure || '') || ex.domicile !== x.domicile || String(ex.rencontre || '') !== String(x.rencontre) || (x.salle && (ex.salle || '') !== x.salle));
       return `<tr><td><input type="checkbox" data-calok="${i}" ${x.ok ? 'checked' : ''}></td><td><b>${esc(x.code)}</b></td><td>${esc(frDate(x.date))}</td><td>${esc(x.heure || '')}</td><td>${x.domicile ? 'Domicile' : 'Extérieur'}</td>
@@ -565,7 +570,7 @@ async function analyserLot(nouveaux) {
   st.busy = null; render();
   if (nouveaux.length) toast(`${ajout} fichier(s) ajouté(s)${doublons ? ` · ${doublons} déjà présent(s)` : ''} · ${files.length} au total`);
 }
-const libCal = c => `${c.competition === 'COUPE' ? 'Coupe ' + c.code : c.code + ' ' + c.phase} · ${c.adversaire || ''}`;
+const libCal = c => `${c.competition === 'COUPE' ? phA('COUPE') + ' ' + c.code : c.code + ' ' + phA(c.phase)} · ${c.adversaire || ''}`;
 function vLot() {
   const L = st.lot; if (!L) return '';
   const lignes = L.items.map((it, i) => {
@@ -591,7 +596,7 @@ function vMatch(id) {
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
   const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
@@ -879,8 +884,8 @@ function absLine(mid, id, a) {
 function infosHtml(m) {
   const c = compOf(m);
   return `<div class="card"><div class="row">
-  <label>Compétition<br><select id="mi-comp"><option value="REG" ${c === 'REG' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${c === 'COUPE' ? 'selected' : ''}>Coupe de l'Oise</option></select></label>
-  <label>Phase<br><select id="mi-phase">${optsH(S.PHASES, m.phase)}</select></label><label>Journée / tour<br><input id="mi-code" list="codes2" value="${esc(m.code)}" size="6"><datalist id="codes2">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
+  <label>Compétition<br><select id="mi-comp"><option value="REG" ${c === 'REG' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${c === 'COUPE' ? 'selected' : ''}>${esc(phN('COUPE'))}</option></select></label>
+  <label>Phase<br><select id="mi-phase">${optsPh(m.phase)}</select></label><label>Journée / tour<br><input id="mi-code" list="codes2" value="${esc(m.code)}" size="6"><datalist id="codes2">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
   <label class="grow">Adversaire<br><input id="mi-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="mi-date" type="date" value="${esc(m.date || '')}"></label></div>
   ${m.source === 'excel' ? `<div class="row" style="margin-top:10px"><label>Points marqués<br><input id="mi-pts" type="number" value="${m.stats.equipe.pts}"></label><label>Points encaissés<br><input id="mi-adv-pts" type="number" value="${m.stats.equipe.ptsAdv}"></label></div>` : ''}
   <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>`;
@@ -893,7 +898,7 @@ async function drawVisuelMatch(id) {
   const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
   try {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
-  const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
+  const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase)} · ${libCode(m)} · ${frDate(m.date)}` };
   d.objectifs = objectifsMatch(m); d.qtOff = qtObj('off'); d.qtDef = qtObj('def'); d.cibles = Object.fromEntries(OBJ_DEF.map(o => [o[1], [o[3], cibleObj(o[1])]]));
   drawMatch(cv.getContext('2d'), d);
   const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S);
@@ -962,14 +967,14 @@ function commit(m, draft) { if (!draft) { saveMatch(m); toast('Match mis à jour
 // ---------------- périodes (phases, coupe, saison) ----------------
 function periodes() {
   const ms = filtre(st.matchs); const out = [];
-  for (const p of S.PHASES) if (ms.some(m => compOf(m) === 'REG' && m.phase === p)) out.push({ k: p, lab: 'Phase ' + p, ms: ms.filter(m => compOf(m) === 'REG' && m.phase === p) });
-  if (ms.some(m => compOf(m) === 'COUPE')) out.push({ k: 'COUPE', lab: "Coupe de l'Oise", ms: ms.filter(m => compOf(m) === 'COUPE') });
+  for (const p of S.PHASES) if (ms.some(m => compOf(m) === 'REG' && m.phase === p)) out.push({ k: p, lab: phN(p), ms: ms.filter(m => compOf(m) === 'REG' && m.phase === p) });
+  if (ms.some(m => compOf(m) === 'COUPE')) out.push({ k: 'COUPE', lab: phN('COUPE'), ms: ms.filter(m => compOf(m) === 'COUPE') });
   // championnat sur toutes les phases, sans la coupe : seulement s'il y a les deux
-  if (ms.some(m => compOf(m) === 'COUPE') && ms.some(m => compOf(m) === 'REG')) out.push({ k: 'CHAMP', lab: 'Championnat', ms: ms.filter(m => compOf(m) === 'REG') });
+  if (ms.some(m => compOf(m) === 'COUPE') && ms.some(m => compOf(m) === 'REG')) out.push({ k: 'CHAMP', lab: phN('CHAMP'), ms: ms.filter(m => compOf(m) === 'REG') });
   if (ms.length) out.push({ k: 'SAISON', lab: 'Toute la saison', ms });
   return out;
 }
-const libComp = p => p?.k === 'COUPE' ? "Coupe de l'Oise" : p?.k === 'SAISON' && p.ms.some(m => compOf(m) === 'COUPE') ? 'Championnat régional + Coupe' : 'Championnat régional';
+const libComp = p => p?.k === 'COUPE' ? phN('COUPE') : p?.k === 'SAISON' && p.ms.some(m => compOf(m) === 'COUPE') ? 'Championnat régional + ' + phA('COUPE') : 'Championnat régional';
 
 // ---------------- vue : saison ----------------
 // mêmes sous-onglets et mêmes visuels que la page d'un match, en moyennes par match sur la période choisie
@@ -1476,7 +1481,7 @@ async function drawBilans() {
   if (tour !== tourBilans) return;
   const z = $('#cards'); if (!z) return;
   const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
-  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'CHAMP' ? 'CHAMPIONNAT' : cur.k} ${st.cfg.saison}`;
+  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'CHAMP' ? phN('CHAMP').toUpperCase() : phA(cur.k).toUpperCase()} ${st.cfg.saison}`;
   // matchs réellement joués d'après le calendrier (date passée), et ceux dont on a les données
   const nJ = matchsJoues(cur), manque = Math.max(0, nJ - cur.ms.length), info = { nJ: Math.max(nJ, cur.ms.length), nImp: cur.ms.length, manque };
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond, ...info }) }];
@@ -1589,7 +1594,7 @@ function infoOrga(c) {
 function vOrga(rows) {
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
   const grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
-  const libG = g => g === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + g;
+  const libG = g => phN(g);
   const groupes = [...new Set(rows.map(grp))].sort((a, b) => (a === 'COUPE' ? 90 : S.PHASES.indexOf(a)) - (b === 'COUPE' ? 90 : S.PHASES.indexOf(b)));
   if (!groupes.length) return '<div class="card"><p class="mut">Aucun match au calendrier.</p></div>';
   if (!Array.isArray(st.tab.orgaP) || !st.tab.orgaP.some(g => groupes.includes(g))) { const pro = rows.filter(c => c.date >= auj).sort((a, b) => a.date.localeCompare(b.date))[0]; st.tab.orgaP = [pro ? grp(pro) : groupes[groupes.length - 1]]; }
@@ -1619,7 +1624,7 @@ async function dessinerOrga() {
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
   const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${fhm(o.min)} de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
-  const libs = st.tab.orgaP.map(g => g === 'COUPE' ? "COUPE DE L'OISE" : 'PHASE ' + g.replace('P', '')).join(' + ');
+  const libs = st.tab.orgaP.map(g => phN(g).toUpperCase()).join(' + ');
   drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${st.cfg.saison || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
 // temps de trajet : salle trouvée sur la carte (Nominatim / OpenStreetMap), puis itinéraire en voiture (OSRM)
@@ -1663,8 +1668,8 @@ function vCalendrier() {
   if (ed && st.tab.calForm) h += `<section class="grp" style="margin-bottom:16px"><h4><span>Ajouter un match</span><span>Coupe de l’Oise : un tour à la fois (T1, T2… 1/4, 1/2, F)</span></h4><div class="row" style="padding:14px;gap:12px;align-items:flex-end;flex-wrap:wrap">
    <label>Date<br><input id="c-date" type="date"></label>
    <label>Heure<br><input id="c-heure" type="time"></label>
-   <label>Compétition<br><select id="c-comp"><option value="REG">Championnat régional</option><option value="COUPE">Coupe de l'Oise</option></select></label>
-   <label>Phase<br><select id="c-phase">${optsH(S.PHASES, 'P2')}</select></label>
+   <label>Compétition<br><select id="c-comp"><option value="REG">Championnat régional</option><option value="COUPE">${esc(phN('COUPE'))}</option></select></label>
+   <label>Phase<br><select id="c-phase">${optsPh('P2')}</select></label>
    <label>Journée / tour<br><input id="c-code" list="codes3" size="6" placeholder="A1"><datalist id="codes3">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
    <label class="grow">Adversaire<br><input id="c-adv" style="width:100%"></label>
    <label>Lieu<br><select id="c-dom"><option value="1">Domicile</option><option value="0">Extérieur</option></select></label>
@@ -1675,7 +1680,7 @@ function vCalendrier() {
   const prochain = L.filter(c => c.date >= auj && !lie(c)).sort((x, y) => x.date.localeCompare(y.date))[0];
   let grp = '', corps = '';
   for (const c of L) {
-    const g = (c.competition || 'REG') === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + (c.phase || '?');
+    const g = (c.competition || 'REG') === 'COUPE' ? phN('COUPE') : phN(c.phase);
     if (g !== grp) { grp = g; corps += `<tr class="sec"><td colspan="${ed ? 6 : 5}">${esc(g)}</td></tr>`; }
     const m = lie(c), e = m?.stats?.equipe, passe = c.date && c.date < auj;
     const res = m && e ? `<button class="res ${e.pts > e.ptsAdv ? 'v' : e.pts < e.ptsAdv ? 'd' : ''}" onclick="location.hash='m-${esc(m.id)}'">${e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N'} · ${e.pts} - ${e.ptsAdv}</button>`
@@ -1711,7 +1716,7 @@ function vReglages() {
   const logo = (k, l, def) => `<div class="rg-logo"><span class="rg-ll">${l}</span><div class="rg-lim">${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="${esc(l)}">` : '<span class="mut">Aucun logo</span>'}</div>${ed ? `<div class="row" style="gap:6px;justify-content:center"><label class="btn-up">${L[k] || def ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${L[k] ? `<button class="mini ghost" data-act="logoX" data-k="${k}">Retirer</button>` : ''}</div>` : ''}</div>`;
   const groupes = [...new Set(OBJ_DEF.map(o => o[0]))];
   const ign = Object.keys(c.ignTypes || {}).length;
-  const onglets = [['equipe', 'Équipe et saison'], ['logos', 'Logos des fiches'], ['obj', 'Objectifs du match'], ['partage', 'Partage en lecture seule'], ['sauve', 'Sauvegarde'], ['tags', 'Tags Donkidunk'], ...(ign ? [['ign', 'Tâches ignorées']] : [])];
+  const onglets = [['equipe', 'Équipe et saison'], ['logos', 'Logos des fiches'], ['obj', 'Objectifs du match'], ['phases', 'Phases'], ['partage', 'Partage'], ['sauve', 'Sauvegarde'], ['tags', 'Tags Donkidunk'], ...(ign ? [['ign', 'Tâches ignorées']] : [])];
   const vue = onglets.some(o => o[0] === st.tab.rgV) ? st.tab.rgV : 'equipe';
   let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(c.equipe || '')} · saison ${esc(c.saison || '')}</span><h2>Réglages</h2></div><div style="text-align:right"><span class="lab" style="color:#ccc">Connecté</span><div style="font:600 15px 'Sans';margin-top:4px">${esc(st.user?.email || '')}</div></div></div>
   <div class="tabs rg-tabs">${onglets.map(([k, l]) => `<button class="${k === vue ? 'on' : ''}" data-act="ptab" data-v="rgV" data-k="${k}">${l}</button>`).join('')}<button class="rg-out" data-act="logout" title="Se déconnecter de ${esc(st.user?.email || '')}">⏻ Se déconnecter</button></div>
@@ -1719,6 +1724,7 @@ function vReglages() {
   if (vue === 'equipe') h += sec('Équipe et saison', 'textes des fiches', `<div class="rg-g">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}${champ('tolMin', 'Tolérance temps de jeu (± min)', 'number', 'min="0"')}</div>`);
   if (vue === 'logos') h += sec('Logos des fiches', 'bilans, visuels, organisation', `<div class="rg-logos">${logo('bbco', 'Club (BBCO)', 'img/bbco.png')}${logo('u18', 'Championnat (U18 FFBB)', 'img/u18.png')}${logo('ligue', 'Ligue Hauts-de-France')}</div><p class="mut" style="margin:10px 0 0">Image PNG à fond transparent de préférence. Elle est réduite automatiquement avant d’être enregistrée.</p>`);
   if (vue === 'obj') h += sec('Objectifs du match', '≥ : au moins · ≤ : au plus', `<div class="rg-obj">${groupes.map(g => `<div class="rg-og"><span class="rg-ot">${esc(g)}</span>${OBJ_DEF.filter(o => o[0] === g).map(([, k, lab, sens, , pc]) => `<label class="rg-o"><span>${esc(lab)}</span><b>${sens === 'min' ? '≥' : '≤'}</b><input data-obj="${k}" type="number" min="0" step="1" value="${esc(cibleObj(k))}" ${ed ? '' : 'disabled'}>${pc ? '<i>%</i>' : '<i></i>'}</label>`).join('')}</div>`).join('')}<div class="rg-og"><span class="rg-ot">Par quart-temps</span><label class="rg-o"><span>Points marqués</span><b>≥</b><input data-obj="qtOff" type="number" min="0" value="${esc(c.objectifs?.qtOff ?? OBJ_QT.off)}" ${ed ? '' : 'disabled'}><i></i></label><label class="rg-o"><span>Points encaissés</span><b>≤</b><input data-obj="qtDef" type="number" min="0" value="${esc(c.objectifs?.qtDef ?? OBJ_QT.def)}" ${ed ? '' : 'disabled'}><i></i></label></div></div>`);
+  if (vue === 'phases') h += sec('Phases et compétitions', 'nom complet · acronyme', `<p class="mut" style="margin:0 0 12px">Le nom complet s’affiche sur les boutons de période, les titres et les en-têtes du calendrier. L’acronyme sert dans les listes de matchs (« A1 ${esc(phA('P1'))} ») et sur la bande verticale des fiches. Effacer un champ remet le nom par défaut.</p><div class="deco"><table class="rg-ph"><thead><tr><th class="g">Phase</th><th class="g">Nom complet</th><th class="g">Acronyme</th></tr></thead><tbody>${[...S.PHASES, 'COUPE', 'CHAMP'].map(k => `<tr><td class="g"><b>${{ COUPE: 'Coupe', CHAMP: 'Championnat (toutes phases)', PF: 'Phase finale' }[k] || 'Phase ' + k.slice(1)}</b></td><td><input data-ph="${k}" data-f="nom" value="${esc(phN(k))}" placeholder="${esc(PH_DEF[k][0])}" ${ed ? '' : 'disabled'}></td><td><input data-ph="${k}" data-f="acr" value="${esc(phA(k))}" placeholder="${esc(PH_DEF[k][1])}" maxlength="10" ${ed ? '' : 'disabled'}></td></tr>`).join('')}</tbody></table></div>`);
   if (vue === 'partage') h += sec('Partage en lecture seule', `${st.lecteurs.length} personne(s)`, `<p class="mut" style="margin:0 0 10px">Ajoutez l’adresse d’un autre entraîneur : il pourra tout consulter, sans rien modifier.</p>${st.lecteurs.map(e => `<div class="rg-li"><span class="grow">${esc(e)}</span>${ed ? `<button class="x-del" data-act="lectDel" data-e="${esc(e)}" title="Retirer l’accès">✕</button>` : ''}</div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}${ed ? `<div class="row" style="margin-top:10px;gap:8px"><input id="lect" type="email" placeholder="adresse@gmail.com" class="grow"><button data-act="lectAdd">Donner l’accès</button></div>` : ''}`);
   if (vue === 'sauve') h += sec('Sauvegarde', 'joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données, à garder de côté ou à restaurer sur un autre compte.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
   if (vue === 'ign') h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
@@ -1787,6 +1793,7 @@ app.addEventListener('change', async ev => {
       saveCfg(); t.value = ''; t.blur(); st.pending = false; render(); toast('Logo enregistré');
     } catch (e) { console.error(e); toast('Image illisible'); }
   }
+  else if (d.ph) { const P = { ...(st.cfg.phases || {}) }; P[d.ph] = { ...(P[d.ph] || {}), [d.f]: t.value.trim() }; st.cfg.phases = P; saveCfg(); if (!t.value.trim()) t.value = d.f === 'nom' ? phN(d.ph) : phA(d.ph); }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
   else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
   else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
