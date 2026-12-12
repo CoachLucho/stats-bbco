@@ -1128,6 +1128,75 @@ const fmtV = (v, isPct, isMin) => v == null ? '–' : isPct ? Math.round(v * 100
 function evolTd(a, b, inv) { const p = S.progression(a, b); if (p == null) return '<td>–</td>'; const good = inv ? p < 0 : p > 0; return `<td class="${Math.abs(p) < .005 ? '' : good ? 'up' : 'down'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</td>`; }
 const advNorm = s => S.norm(s).replace(/BASKETBALL|BASKET|UNIONSPORTIVE|US|BC|CLUB/g, '');
 function adversaires(ms) { const m = new Map(); for (const x of ms) if (x.adversaire) { const k = advNorm(x.adversaire); if (!m.has(k)) m.set(k, x.adversaire); } return [...m.entries()]; }
+// ===== tableaux comparatifs : statistiques en colonnes, une ligne par sélection / joueur / match
+const modeC = () => ['moy', 'tot', 'evo'].includes(st.cmp.m) ? st.cmp.m : 'moy';
+const barreC = () => `<span class="seg2">${[['moy', 'Moyennes'], ['tot', 'Totaux'], ['evo', 'Évolution seule']].map(([k, l]) => `<button class="${modeC() === k ? 'on' : ''}" data-act="cm" data-k="${k}">${l}</button>`).join('')}</span>${modeC() !== 'evo' ? `<button class="mini ${st.cmp.evo ? '' : 'ghost'}" data-act="cevo">${st.cmp.evo ? '✓ ' : ''}Avec l’évolution</button>` : ''}`;
+// valeurs d'un agrégat (S.aggJoueur ou S.aggEquipe) : moyenne par match ou total
+function valsC(a, tot) {
+  const n = a.n || 0, t = a.tot, V = { n };
+  for (const k of S.SUMK) V[k] = tot ? t[k] : a.avg[k];
+  V.pts = tot ? a.pts * n : a.pts; V.ev = tot ? a.ev * n : a.ev; if (a.ptsAdv != null) V.ptsAdv = tot ? a.ptsAdv * n : a.ptsAdv;
+  V.sec = a.sec == null ? null : tot ? a.sec * (a.nMin || 0) : a.sec;
+  V.p2 = t.a2 ? t.m2 / t.a2 : null; V.p3 = t.a3 ? t.m3 / t.a3 : null; V.plf = t.lfa ? t.lfm / t.lfa : null; V.rend = a.rendOff ?? null;
+  return V;
+}
+// colonnes : [clé, libellé, type, sens] ; type : int, min, num, frac (réussis/tentés), pct
+const COLS_J = [['n', 'MJ', 'int'], ['sec', 'Min', 'min'], ['pts', 'Pts', 'num'], ['m2|a2', '2 pts', 'frac'], ['p2', '% 2 pts', 'pct'], ['m3|a3', '3 pts', 'frac'], ['p3', '% 3 pts', 'pct'], ['lfm|lfa', 'LF', 'frac'], ['plf', '% LF', 'pct'], ['ro', 'RO', 'num'], ['rd', 'RD', 'num'], ['bg', 'BG', 'num'], ['pb', 'PB', 'num', -1], ['fp', 'FP', 'num'], ['ev', 'Éval', 'num']];
+const COLS_E = [['n', 'Matchs', 'int'], ['pts', 'Pts', 'num'], ['ptsAdv', 'Encaissés', 'num', -1], ['m2|a2', '2 pts', 'frac'], ['p2', '% 2 pts', 'pct'], ['m3|a3', '3 pts', 'frac'], ['p3', '% 3 pts', 'pct'], ['lfm|lfa', 'LF', 'frac'], ['plf', '% LF', 'pct'], ['ro', 'RO', 'num'], ['rd', 'RD', 'num'], ['bg', 'BG', 'num'], ['pb', 'PB', 'num', -1], ['fp', 'FP', 'num'], ['ev', 'Éval', 'num']];
+function cellC(V, c, tot, cl = '') {
+  const [k, , ty] = c, f = x => x == null || isNaN(x) ? '–' : tot ? Math.round(x) : n1(x);
+  if (ty === 'frac') { const [m, a] = k.split('|'); return `<td>${xb(cl, `${f(V[m])}/${f(V[a])}`, 'fr')}</td>`; }
+  if (ty === 'pct') return `<td class="pc2">${xb(cl, V[k] == null ? '–' : Math.round(100 * V[k]) + ' %', 'fr')}</td>`;
+  if (ty === 'min') return `<td>${xb(cl, V.sec == null ? '–' : tot ? Math.round(V.sec / 60) + ' min' : mmss(V.sec), 'fr')}</td>`;
+  if (ty === 'int') return `<td>${xb(cl, V[k] ?? '–', 'fr')}</td>`;
+  return `<td${k === 'pts' || k === 'ev' ? ' class="big"' : ''}>${xb(cl, f(V[k]), 'fr')}</td>`;
+}
+// évolution de A vers B (moyennes) : % pour les nombres, différence en points pour les pourcentages, simple différence si la base est ≤ 0
+function evoC(A, B, c) {
+  const [k, , ty, sg] = c, key = ty === 'frac' ? k.split('|')[0] : k, a = A[key], b = B[key];
+  if (a == null || b == null || isNaN(a) || isNaN(b)) return '<td class="mut">–</td>';
+  const cl = d => Math.abs(d) < 1e-9 ? '' : ((sg || 1) * d > 0 ? 'ok' : 'bad');
+  if (ty === 'pct') { const d = Math.round(100 * (b - a)); return `<td><b class="evo ${cl(d)}">${d > 0 ? '+' : ''}${d} pts</b></td>`; }
+  if (ty === 'int' || a <= 0) { const d = b - a; return `<td><b class="evo ${ty === 'int' ? '' : cl(d)}">${d > 0 ? '+' : ''}${ty === 'min' ? Math.round(d / 60) + ' min' : n1(d)}</b></td>`; }
+  const p = (b - a) / a; return `<td><b class="evo ${cl(p)}">${p > 0 ? '+' : ''}${Math.round(100 * p)} %</b></td>`;
+}
+// classes jaune / rouge d'une liste de lignes pour chaque colonne
+function extC(Vs, cols) {
+  return cols.map(c => { const [k, , ty, sg] = c, f = V => ty === 'frac' ? V[k.split('|')[0]] : ty === 'pct' ? (V[k] == null ? null : [V[k], V[{ p2: 'a2', p3: 'a3', plf: 'lfa' }[k]] || 0]) : V[k]; const g = extremes(Vs.map(f), sg || 1); return V => { if (ty === 'int') return ''; const r = g(f(V)); return Vs.length === 2 && r === 'worst' ? '' : r; }; }); // à deux lignes : seulement le jaune
+}
+// groupes : [{ id, lab, sous, parent (agrégat ou null), enfants: [{ lab, sous, agg }], evo: [aggDébut, aggFin], evoLab }]
+function tableC(cle, cols, groupes, titre1, colW) {
+  const m = modeC(), tot = m === 'tot', evo = m !== 'evo' && st.cmp.evo;
+  const head = `<colgroup><col style="width:${colW || 190}px">${cols.map(c => `<col style="width:${c[2] === 'frac' ? 84 : c[2] === 'pct' ? 66 : c[2] === 'min' ? 76 : c[0] === 'pts' || c[0] === 'ev' ? 66 : c[2] === 'int' ? 52 : 56}px">`).join('')}</colgroup><thead><tr><th class="g">${titre1}</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead>`;
+  const lab = (t, sous, chev = '') => `<td class="nom">${chev}${t}${sous ? `<small>${sous}</small>` : ''}</td>`;
+  const evoRow = (g, cl = 'evo-r') => { const [a1, a2] = g.evo; const A = valsC(a1, false), B = valsC(a2, false); return `<tr class="${cl}">${lab(g.evoLab || 'Évolution', '')}${cols.map(c => evoC(A, B, c)).join('')}</tr>`; };
+  let corps = '';
+  if (m === 'evo') {
+    const L = groupes.every(g => !g.parent) ? groupes.slice(0, 1).map(g => ({ ...g, lab: 'Évolution A → B', sous: '', evoSous: '' })) : groupes.filter(g => g.evo && g.evo[0].n && g.evo[1].n);
+    corps = L.map(g => `<tr>${lab(g.lab, g.evoSous || g.sous)}${(() => { const A = valsC(g.evo[0], false), B = valsC(g.evo[1], false); return cols.map(c => evoC(A, B, c)).join(''); })()}</tr>`).join('') || `<tr><td colspan="${cols.length + 1}" class="mut">Pas assez de données pour une évolution.</td></tr>`;
+  } else {
+    const plats = groupes.every(g => !g.parent);
+    if (plats) { // une ligne par élément (ex. Sélection A, Sélection B) puis l'évolution
+      const Vs = groupes.map(g => valsC(g.agg, tot)), E = extC(Vs, cols);
+      corps = groupes.map((g, i) => `<tr>${lab(g.lab, g.sous)}${cols.map((c, j) => cellC(Vs[i], c, tot, E[j](Vs[i]))).join('')}</tr>`).join('');
+      if (evo && groupes.length === 2) corps += evoRow({ evo: [groupes[0].agg, groupes[1].agg], evoLab: 'Évolution A → B' });
+    } else {
+      const Vp = groupes.map(g => valsC(g.parent, tot)), Ep = extC(Vp, cols);
+      groupes.forEach((g, i) => {
+        const k = cle + '|' + g.id, o = ouvert.has(k);
+        corps += `<tr class="parent${o ? ' ouvert' : ''}" data-act="deplie" data-g="${esc(k)}" title="Cliquer pour ${o ? 'replier' : 'déplier'}">${lab(g.lab, g.sous, `<span class="chev">${o ? '▾' : '▸'}</span>`)}${cols.map((c, j) => cellC(Vp[i], c, tot, Ep[j](Vp[i]))).join('')}</tr>`;
+        if (o) {
+          const Vk = g.enfants.map(e => valsC(e.agg, tot)), Ek = extC(Vk, cols);
+          g.enfants.forEach((e, n) => { corps += `<tr class="enf${!evo && n === g.enfants.length - 1 ? ' dernier' : ''}">${lab(e.lab, e.sous)}${e.agg.n ? cols.map((c, j) => cellC(Vk[n], c, tot, Ek[j](Vk[n]))).join('') : `<td colspan="${cols.length}" class="mut">absent</td>`}</tr>`; });
+          if (evo) corps += g.evo && g.evo[0].n && g.evo[1].n ? evoRow(g, 'enf dernier evo-r') : `<tr class="enf dernier evo-r">${lab(g.evoLab || 'Évolution', '')}<td colspan="${cols.length}" class="mut">–</td></tr>`;
+        }
+      });
+    }
+  }
+  return `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px">${head}<tbody>${corps}</tbody></table></div>`;
+}
+const toutDeplier = (cle, ids) => `<button class="mini ghost" data-act="cdepl" data-cle="${esc(cle)}" data-ids="${esc(ids.join(','))}">${ids.every(id => ouvert.has(cle + '|' + id)) ? 'Tout replier' : 'Tout déplier'}</button>`;
+const legC = () => `<p class="mut leg-ext">${modeC() === 'tot' ? 'Totaux' : 'Moyennes par match'}${modeC() === 'evo' ? '' : ' ; <span class="xb best">jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon entre les lignes comparées'}. Évolution (calculée sur les moyennes) : % pour les nombres, différence en points pour les pourcentages, simple différence quand la base est négative ou nulle ; <b class="evo ok">vert</b> progrès, <b class="evo bad">rouge</b> recul (baisse des balles perdues et des points encaissés = progrès).</p>`;
 function vComparer() {
   const ms = filtre(st.matchs), C = st.cmp;
   let h = `<div class="tabs">${[['sel', 'Deux sélections'], ['adv', 'Face à un même adversaire']].map(([k, l]) => `<button class="${C.mode === k ? 'on' : ''}" data-act="cmode" data-k="${k}">${l}</button>`).join('')}</div>`;
@@ -1151,7 +1220,14 @@ function vComparer() {
   const evo = (a, b, inv) => { if (a != null && b != null && a <= 0) { const d = b - a; return `<td><b class="evo ${Math.abs(d) < .05 ? '' : (inv ? d < 0 : d > 0) ? 'ok' : 'bad'}">${d > 0 ? '+' : ''}${n1(d)}</b></td>`; } const p = S.progression(a, b); if (p == null) return '<td class="mut">–</td>'; const bon = Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'; return `<td><b class="evo ${bon}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; };
   // meilleure des deux valeurs en jaune
   const duo = (a, b, inv, f) => { const ok = a != null && b != null && !isNaN(a) && !isNaN(b) && a !== b; const best = ok ? ((inv ? a < b : a > b) ? 'A' : 'B') : ''; return `<td>${xb(best === 'A' ? 'best' : '', f(a), 'fr')}</td><td>${xb(best === 'B' ? 'best' : '', f(b), 'fr')}</td>`; };
+  const sousV = (k, opts) => `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${opts.map(([v, l]) => `<button class="${(st.cmp[k] || opts[0][0]) === v ? 'on' : ''}" data-act="csub" data-s="${k}" data-k="${v}">${l}</button>`).join('')}</span><span class="grow"></span>${(st.cmp[k] || opts[0][0]) === opts[1][0] ? barreC() : ''}</div>`;
+  if (vue === 'e' && st.cmp.eqv === 'tab') {
+    h += sousV('eqv', [['theme', 'Par thème'], ['tab', 'Tableau']]);
+    h += tableC('cmpE', COLS_E, [{ lab: 'Sélection A', sous: esc(nomSel('A')), agg: S.aggEquipe(mA) }, { lab: 'Sélection B', sous: esc(nomSel('B')), agg: S.aggEquipe(mB) }].map(g => ({ ...g, evo: [S.aggEquipe(mA), S.aggEquipe(mB)] })), 'Équipe', 170) + legC();
+    return h;
+  }
   if (vue === 'e') {
+    h += sousV('eqv', [['theme', 'Par thème'], ['tab', 'Tableau']]);
     const eA = S.aggEquipe(mA), eB = S.aggEquipe(mB);
     const P = (v, f = n1) => v == null ? '–' : f(v), pc = v => v == null ? '–' : Math.round(v * 100) + ' %';
     const G = [
@@ -1175,6 +1251,14 @@ function vComparer() {
   } else {
     const J = st.joueurs.filter(j => mA.concat(mB).some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999));
     const js = (C.js || []).filter(id => J.some(j => j.id === id));
+    h += sousV('jv', [['cartes', 'Joueur par joueur'], ['tab', 'Tableau']]);
+    if (st.cmp.jv === 'tab') {
+      h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${J.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? js.length + ' joueur(s) choisi(s)' : 'Tous les joueurs'}</span></div>`;
+      const Lj = J.filter(j => !js.length || js.includes(j.id)), tous = [...new Set([...mA, ...mB])];
+      const G = Lj.map(j => { const aA = S.aggJoueur(mA, j.id), aB = S.aggJoueur(mB, j.id); return { id: j.id, lab: `${esc(j.num ?? '')} ${esc(nomJ(j))}`, sous: 'A et B réunis', parent: S.aggJoueur(tous, j.id), enfants: [{ lab: 'Sélection A', sous: esc(nomSel('A')), agg: aA }, { lab: 'Sélection B', sous: esc(nomSel('B')), agg: aB }], evo: [aA, aB], evoLab: 'Évolution A → B', evoSous: 'A → B' }; });
+      h += `<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">${modeC() === 'evo' ? '' : toutDeplier('cmpJ', G.map(g => g.id))}</div>` + tableC('cmpJ', COLS_J, G, 'Joueur') + legC().replace('</p>', ' Touchez un joueur pour voir ses lignes Sélection A et Sélection B.</p>');
+      return h;
+    }
     h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${J.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? 'Détail des joueurs choisis' : 'Résumé de tous les joueurs ; touchez des noms pour le détail'}</span></div>`;
     if (!js.length) {
       const rows = J.map(j => ({ j, a: S.aggJoueur(mA, j.id), b: S.aggJoueur(mB, j.id) }));
@@ -1199,8 +1283,17 @@ function vCmpAdv(ms) {
   const E = m => m.stats.equipe, rp = m => E(m).poss ? E(m).pts / E(m).poss : null, p2 = m => E(m).a2 ? [E(m).m2 / E(m).a2, E(m).a2] : null, p3 = m => E(m).a3 ? [E(m).m3 / E(m).a3, E(m).a3] : null, plf = m => E(m).lfa ? [E(m).lfm / E(m).lfa, E(m).lfa] : null;
   const X = { rp: ex(rp), p2: ex(p2), p3: ex(p3), lf: ex(plf), rd: ex(m => E(m).rd), ro: ex(m => E(m).ro), bg: ex(m => E(m).bg), pb: ex(m => E(m).pb, 1), ev: ex(m => E(m).ev) };
   h += `<section class="grp" style="margin-bottom:16px"><h4><span>Équipe · match par match</span><span>vs ${esc(advs.find(([k]) => k === C.adv)[1])}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">Match</th><th>Score</th><th>Pts / poss.</th><th>% 2 pts</th><th>% 3 pts</th><th>% LF</th><th>RD</th><th>RO</th><th>BG</th><th>PB</th><th>Éval</th></tr></thead><tbody>${sel.map(m => { const e = E(m); return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))}<small>${esc(frDate(m.date))}</small></td><td class="big"><b class="${e.pts > e.ptsAdv ? 'ok' : 'bad'}">${e.pts > e.ptsAdv ? 'V' : 'D'}</b> ${e.pts} - ${e.ptsAdv}</td><td>${xb(X.rp(m), n2(rp(m)), 'fr')}</td><td>${xb(X.p2(m), pct(e.m2, e.a2), 'fr')}</td><td>${xb(X.p3(m), pct(e.m3, e.a3), 'fr')}</td><td>${xb(X.lf(m), pct(e.lfm, e.lfa), 'fr')}</td><td>${xb(X.rd(m), e.rd)}</td><td>${xb(X.ro(m), e.ro)}</td><td>${xb(X.bg(m), e.bg)}</td><td>${xb(X.pb(m), e.pb)}</td><td class="big">${xb(X.ev(m), e.ev)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  const Jadv = st.joueurs.filter(j => sel.some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999));
+  const js = (C.js || []).filter(id => Jadv.some(j => j.id === id));
+  const av = st.cmp.advv === 'tab' ? 'tab' : 'stat';
+  h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${[['stat', 'Stat par stat'], ['tab', 'Toutes les stats']].map(([v, l]) => `<button class="${av === v ? 'on' : ''}" data-act="csub" data-s="advv" data-k="${v}">${l}</button>`).join('')}</span><span class="grow"></span>${av === 'tab' ? barreC() : ''}</div>`;
+  h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${Jadv.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? js.length + ' joueur(s) choisi(s)' : 'Tous les joueurs'}</span></div>`;
+  if (av === 'tab') {
+    const G = Jadv.filter(j => !js.length || js.includes(j.id)).map(j => { const joues = sel.filter(m => m.stats?.joueurs?.[j.id]); return { id: j.id, lab: `${esc(j.num ?? '')} ${esc(nomJ(j))}`, sous: 'tous les matchs', parent: S.aggJoueur(sel, j.id), enfants: sel.map(m => ({ lab: esc(libCode(m)), sous: esc(frDate(m.date)), agg: S.aggJoueur([m], j.id) })), evo: joues.length > 1 ? [S.aggJoueur([joues[0]], j.id), S.aggJoueur([joues[joues.length - 1]], j.id)] : null, evoLab: 'Évolution 1er → dernier', evoSous: joues.length > 1 ? `${esc(libCode(joues[0]))} → ${esc(libCode(joues[joues.length - 1]))}` : '' }; });
+    return h + `<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">${modeC() === 'evo' ? '' : toutDeplier('cmpA', G.map(g => g.id))}</div>` + tableC('cmpA', COLS_J, G, 'Joueur') + legC().replace('(calculée sur les moyennes)', '(du premier au dernier match joué contre cet adversaire)').replace('</p>', ' Touchez un joueur pour voir chaque match.</p>');
+  }
   const [k, lab, fn, inv, isP, isM] = met;
-  const rows = st.joueurs.map(j => ({ j, v: sel.map(m => { const a = S.aggJoueur([m], j.id); return a.n ? fn(a) : null; }) })).filter(r => r.v.some(x => x != null)).sort((x, y) => (x.j.num ?? 999) - (y.j.num ?? 999));
+  const rows = Jadv.filter(j => !js.length || js.includes(j.id)).map(j => ({ j, v: sel.map(m => { const a = S.aggJoueur([m], j.id); return a.n ? fn(a) : null; }) })).filter(r => r.v.some(x => x != null));
   const exC = sel.map((m, i) => extremes(rows.map(r => r.v[i]), inv ? -1 : 1));
   h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap"><span class="lab-f">Statistique des joueurs</span><span class="seg2">${MET_J.map(([kk, l]) => `<button class="${kk === k ? 'on' : ''}" data-act="cmet" data-k="${kk}">${l}</button>`).join('')}</span></div>
   <section class="grp"><h4><span>Joueurs · ${esc(lab)}</span><span>match par match</span></h4><div class="deco plat scroll serre"><table><thead><tr><th>#</th><th class="g">Joueur</th>${sel.map(m => `<th>${esc(libCode(m))}<small class="th2">${esc(frDate(m.date))}</small></th>`).join('')}<th>1er → dernier</th></tr></thead><tbody>${rows.map(({ j, v }) => { const pres = v.filter(x => x != null); return `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td>${v.map((x, i) => `<td>${x == null ? '<span class="mut">abs.</span>' : xb(exC[i](x), fmtV(x, isP, isM), 'fr')}</td>`).join('')}${pres.length > 1 ? (() => { const p = S.progression(pres[0], pres[pres.length - 1]); return p == null ? '<td class="mut">–</td>' : `<td><b class="evo ${Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; })() : '<td class="mut">–</td>'}</tr>`; }).join('')}</tbody></table></div></section>`;
@@ -1470,6 +1563,10 @@ document.addEventListener('click', async ev => {
     case 'cclr': st.cmp[d.s] = []; render(); break;
     case 'cdd': ev.preventDefault(); st.cmp.ouvert = st.cmp.ouvert === d.s ? '' : d.s; render(); break;
     case 'cvue': st.cmp.vue = d.k; render(); break;
+    case 'csub': st.cmp[d.s] = d.k; render(); break;
+    case 'cm': st.cmp.m = d.k; render(); break;
+    case 'cevo': st.cmp.evo = !st.cmp.evo; render(); break;
+    case 'cdepl': { const ks = d.ids.split(',').filter(Boolean).map(id => d.cle + '|' + id), tous = ks.every(k => ouvert.has(k)); ks.forEach(k => tous ? ouvert.delete(k) : ouvert.add(k)); render(); break; }
     case 'cmet': st.cmp.met = d.k; render(); break;
     case 'cjs': { const L = st.cmp.js || []; st.cmp.js = !d.id ? [] : L.includes(d.id) ? L.filter(x => x !== d.id) : [...L, d.id]; render(); break; }
     case 'keepShot': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !['r2m', 'r2r', 'r3m', 'r3r'].includes(r[x]) || x === d.t); afterEdit(m); break; }
