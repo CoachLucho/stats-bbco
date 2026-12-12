@@ -407,7 +407,7 @@ function vMatch(id) {
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
-  if (tab === 'synthese') h += objectifsHtml(m) + synthEquipe(m);
+  if (tab === 'synthese') h += synthEquipe(m);
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
@@ -423,25 +423,27 @@ const barre = (f, coul) => f == null || isNaN(f) ? '' : `<div class="barre"><i s
 const li = (lab, val, sous, bar) => `<div class="li"><div class="grow"><span class="lb">${lab}</span>${sous ? `<small>${sous}</small>` : ''}${bar || ''}</div><b class="vl">${val}</b></div>`;
 const grp = (titre, corps, extra, cls) => `<section class="grp ${cls || ''}"><h4><span>${titre}</span>${extra ? `<span>${extra}</span>` : ''}</h4>${corps}</section>`;
 // d : valeurs (match = totaux, saison = moyennes) ; f : format des nombres ; nt : remarques (écarts, évolutions)
-function synthBlocs(d, f, nt = {}) {
+function synthBlocs(d, f, nt = {}, ob = {}) {
+  const O = k => ob[k] || '';
   const ecart = d.pts - d.ptsAdv, part = x => d.ptsAdv && x != null ? x / d.ptsAdv : null;
-  const dont = (lab, x, k) => `<div class="dont"><div class="row"><span class="grow">dont ${lab}</span><b>${f(x)}</b><span class="mut">${x != null && d.ptsAdv ? Math.round(100 * x / d.ptsAdv) + ' %' : ''}</span></div>${barre(part(x), '#141414')}${nt[k] ? `<small>${nt[k]}</small>` : ''}</div>`;
+  const dont = (lab, x, k, ok) => `<div class="dont"><div class="row"><span class="grow">dont ${lab}</span><b>${f(x)}</b><span class="mut">${x != null && d.ptsAdv ? Math.round(100 * x / d.ptsAdv) + ' %' : ''}</span></div>${barre(part(x), '#141414')}${nt[k] ? `<small>${nt[k]}</small>` : ''}${O(ok)}</div>`;
+  const dontM = d.ptsJRo == null ? '' : `<div class="dont"><div class="row"><span class="grow">marqués en jeu rapide</span><b>${f(d.ptsJRo)}</b><span class="mut">${d.pts ? Math.round(100 * d.ptsJRo / d.pts) + ' %' : ''}</span></div>${barre(d.pts ? d.ptsJRo / d.pts : null)}${O('jro')}</div>`;
   const score = grp('Points', `<div class="duo">
-    <div><span class="lab">Marqués</span><b class="gros">${f(d.pts)}</b>${nt.pts ? `<small>${nt.pts}</small>` : ''}</div>
-    <div><span class="lab">Encaissés</span><b class="gros tnoir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}</div>
+    <div><span class="lab">Marqués</span><b class="gros">${f(d.pts)}</b>${nt.pts ? `<small>${nt.pts}</small>` : ''}${O('off')}</div>
+    <div><span class="lab">Encaissés</span><b class="gros tnoir">${f(d.ptsAdv)}</b>${nt.ptsAdv ? `<small>${nt.ptsAdv}</small>` : ''}${O('def')}</div>
     <div class="ec ${ecart > 0 ? 'ok' : ecart < 0 ? 'bad' : ''}">${ecart > 0 ? '+' : ''}${f(ecart)}<small>écart</small></div></div>
-    <div class="donts">${dont('sur jeu rapide', d.ptsJR, 'ptsJR')}${dont('en 2e chance', d.pts2c, 'pts2c')}</div>`);
-  const tir = ([lab, m, a, p]) => `<div class="li"><div class="grow"><div class="row" style="align-items:baseline"><span class="lb grow">${lab}</span><span class="frac">${f(m)}<em>/${f(a)}</em></span></div>${barre(p)}</div><b class="vl">${p == null ? '–' : Math.round(100 * p) + ' %'}</b></div>`;
+    <div class="donts">${dontM}${dont('encaissés sur jeu rapide', d.ptsJR, 'ptsJR', 'jrd')}${dont('encaissés en 2e chance', d.pts2c, 'pts2c')}</div>`, ob.total || '');
+  const tir = ([lab, m, a, p, oa, op]) => `<div class="li"><div class="grow"><div class="row" style="align-items:baseline"><span class="lb grow">${lab}</span><span class="frac">${f(m)}<em>/${f(a)}</em></span></div>${barre(p)}${oa || op ? `<div class="oms">${O(oa)}${O(op)}</div>` : ''}</div><b class="vl">${p == null ? '–' : Math.round(100 * p) + ' %'}</b></div>`;
   const tirs = grp('Tirs', d.tirs.map(tir).join(''), 'réussis / tentés');
-  const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct)) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct)), `Total ${f(d.rd + d.ro)}`);
+  const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct) + O('rd')) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct) + O('ro')), `Total ${f(d.rd + d.ro)}`);
   const rend = grp('Possessions et rendements', li('Possessions', f(d.poss), nt.poss || '') +
     li('Rendement offensif', n2(d.rendOff), 'points marqués par possession' + (nt.rendOff ? ' · ' + nt.rendOff : '')) +
     li('Rendement défensif', n2(d.rendDef), 'points encaissés par possession adverse' + (nt.rendDef ? ' · ' + nt.rendDef : '')));
   const tot = (d.bg || 0) + (d.pb || 0);
-  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div></div>` +
+  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div>${ob.bg || ob.pb ? `<div class="row oms" style="justify-content:space-between">${O('bg')}${O('pb')}</div>` : ''}</div>` +
     li('Rendement BG / PB', n2(d.bgPb), 'ballons gagnés pour 1 balle perdue' + (nt.bgPb ? ' · ' + nt.bgPb : '')) +
     li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
-  const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '') + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
+  const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '', O('fp')) + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
   return `<div class="synth">${score}${tirs}${reb}${rend}${pertes}${plus}</div>`;
 }
 // ===== Objectifs du match (seuils modifiables dans Réglages) =====
@@ -473,11 +475,15 @@ function objectifsMatch(m) {
   });
 }
 const fmtObj = (v, pc) => v == null ? '–' : pc ? Math.round(v) + ' %' : String(Math.round(v * 10) / 10).replace('.', ',');
+function marqueObj(o) {
+  if (!o) return ''; const etat = o.ok == null ? 'na' : o.ok ? 'ok' : 'ko';
+  return `<span class="om ${etat}"><i></i>${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}${o.ecart ? ` · <b>${o.ecart}</b>` : ''}</span>`;
+}
 function carteObj(o) {
   const etat = o.ok == null ? 'na' : o.ok ? 'ok' : 'ko';
   return `<div class="obj ${etat}"><div class="obj-h"><span class="obj-i"></span><span class="obj-l">${esc(o.lab)}</span></div>
   <div class="obj-v">${fmtObj(o.v, o.pc)}</div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}${o.ecart ? ` · <b>${o.ecart}</b>` : ''}</div>
-  <div class="obj-j"><i style="width:${Math.round(o.ratio * 100)}%"></i></div></div>`;
+</div>`;
 }
 function objectifsHtml(m) {
   const L = objectifsMatch(m), mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
@@ -496,18 +502,20 @@ function objSaison(ms) {
   });
   return `<section class="grp large" style="margin:18px 0"><h4><span>Objectifs · réussite sur la période</span><span>${ok.length} match(s)</span></h4><div class="objs">${[...new Set(parObj.map(o => o.g))].map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${parObj.filter(o => o.g === g).map(o => {
     const f = o.t ? o.n / o.t : 0, etat = !o.t ? 'na' : f >= .5 ? 'ok' : 'ko';
-    return `<div class="obj ${etat}"><div class="obj-h"><span class="obj-i"></span><span class="obj-l">${esc(o.lab)}</span></div><div class="obj-v">${o.n}<small> / ${o.t} matchs</small></div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''} · moyenne <b>${fmtObj(o.moy, o.pc)}</b></div><div class="obj-j"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
+    return `<div class="obj ${etat}"><div class="obj-h"><span class="obj-i"></span><span class="obj-l">${esc(o.lab)}</span></div><div class="obj-v">${o.n}<small> / ${o.t} matchs</small></div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''} · moyenne <b>${fmtObj(o.moy, o.pc)}</b></div></div>`;
   }).join('')}</div></div>`).join('')}</div><p class="mut" style="padding:0 14px 12px;margin:0">Bleu : objectif atteint dans au moins la moitié des matchs. Orange : moins de la moitié.</p></section>`;
 }
 function synthEquipe(m) {
   const e = m.stats.equipe, fr = x => x == null ? '–' : String(x);
   const ecTags = (o, t) => t != null && t !== o ? `${t} dans les tags` : '';
+  const L = objectifsMatch(m), ob = Object.fromEntries(L.map(o => [o.k, marqueObj(o)])), nOk = L.filter(o => o.ok).length, nMes = L.filter(o => o.ok != null).length;
+  ob.total = `objectifs ${nOk} / ${nMes}`;
   return synthBlocs({
-    pts: e.pts, ptsAdv: e.ptsAdv, ptsJR: e.ptsJR, pts2c: e.pts2c, poss: e.poss,
+    pts: e.pts, ptsAdv: e.ptsAdv, ptsJR: e.ptsJR, ptsJRo: valeursObj(m).jro, pts2c: e.pts2c, poss: e.poss,
     rendOff: e.poss ? e.pts / e.poss : null, rendDef: (e.possDef || e.poss) ? e.ptsAdv / (e.possDef || e.poss) : null,
-    tirs: [['2 points', e.m2, e.a2, e.a2 ? e.m2 / e.a2 : null], ['3 points', e.m3, e.a3, e.a3 ? e.m3 / e.a3 : null], ['Lancers francs', e.lfm, e.lfa, e.lfa ? e.lfm / e.lfa : null]],
+    tirs: [['2 points', e.m2, e.a2, e.a2 ? e.m2 / e.a2 : null], ['3 points', e.m3, e.a3, e.a3 ? e.m3 / e.a3 : null], ['Lancers francs', e.lfm, e.lfa, e.lfa ? e.lfm / e.lfa : null, 'lfa', 'lfp']],
     rd: e.rd, ro: e.ro, rdPct: e.rdPct, roPct: e.roPct, bg: e.bg, pb: e.pb, pbPoss: e.poss ? e.pb / e.poss : null, bgPb: e.pb ? e.bg / e.pb : null, fp: e.fp, ev: e.ev
-  }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' });
+  }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' }, ob);
 }
 const xb = (e, html, extra = '') => `<span class="xb ${e || ''} ${extra}">${html}</span>`;
 const tFrac = (m, a, e) => `${xb(e, `${m}/${a}`, 'fr')}<small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
@@ -534,13 +542,13 @@ function ligneEquipe(ss) {
   return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${xb(objCls('off', t.pts), t.pts)}</td>${tirTd(t.m2, t.a2)}${tirTd(t.m3, t.a3)}<td>${xb(objCls('lfa', t.lfa), `${t.lfm}/${t.lfa}`, 'fr')}</td><td class="pc2">${xb(objCls('lfp', t.lfa ? 100 * t.lfm / t.lfa : null), pctT(t.lfm, t.lfa), 'fr')}</td><td>${t.ro}</td><td>${t.rd}</td><td>${xb(objCls('bg', t.bg), t.bg)}</td><td>${xb(objCls('pb', t.pb), t.pb)}</td><td>${xb(objCls('fp', t.fp), t.fp)}</td><td class="big">${t.ev}</td></tr>`;
 }
 function tableJoueursMatch(m) {
-  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
+  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
   const col = (f, sens) => { const g = extremes(rows.map(r => f(r.s)), sens); return s => g(f(s)); };
   const C = {
     min: col(s => s.sec, 1), pts: col(s => s.pts, 1), p2: col(s => pctMin(s.m2, s.a2, MIN_TIRS[2]), 1), p3: col(s => pctMin(s.m3, s.a3, MIN_TIRS[3]), 1), lf: col(s => pctMin(s.lfm, s.lfa, MIN_TIRS.lf), 1),
     ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
   };
-  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td>${tirTd(s.m2, s.a2, C.p2(s))}${tirTd(s.m3, s.a3, C.p3(s))}${tirTd(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
+  return `<div class="deco scroll serre"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td>${tirTd(s.m2, s.a2, C.p2(s))}${tirTd(s.m3, s.a3, C.p3(s))}${tirTd(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
   ${LEG_EXT.replace('</p>', ' Ligne Équipe : <span class="xb obok">bleu</span> objectif du match atteint, <span class="xb obko">orange</span> raté. Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
 // tableaux dépliables : une ligne avec sous-lignes s'ouvre d'un clic ; le jaune / rouge compare les lignes principales,
@@ -602,7 +610,7 @@ function formesHtml(m) {
     formeTable('df', "Défense · formes de jeu de l'adversaire", S.arbreFormes(Fm, true), e.possDef, true, true) + formeTable('ds', 'Défense · systèmes (zones)', S.arbreSys(Fm.defSys, {}), e.possDef, true, false);
 }
 const COUL = ['#b5121b', '#141414', '#e9bd6c', '#8a8a8a', '#7d0a14', '#d9a98f', '#4a4a4a'];
-function camembert(titre, sous, data, types) {
+function camembert(titre, sous, data, types, obj) {
   const tot = data.reduce((s, d) => s + d.v, 0);
   if (!tot) return `<div class="card camb"><h3>${titre}</h3><p class="mut">Aucune donnée.</p></div>`;
   const R = 118, cx = 120, cy = 120; let a0 = -Math.PI / 2, parts = '', labels = '';
@@ -615,7 +623,7 @@ function camembert(titre, sous, data, types) {
   }
   const leg = data.filter(d => d.v).map(d => `<div class="row" style="gap:8px;margin:6px 0;font-size:15px"><span style="width:14px;height:14px;border-radius:4px;background:${COUL[types.indexOf(d.lab) % COUL.length]};flex:none"></span><span>${esc(d.lab)}</span></div>`).join('');
   return `<div class="card camb"><h3>${titre}</h3><p class="mut" style="margin:2px 0 4px">${sous}</p>
-  <div class="row" style="align-items:center;gap:16px;flex-wrap:nowrap"><svg viewBox="0 0 240 240" style="width:min(68%,320px);height:auto;flex:none" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .36}" fill="#fff"/><text x="${cx}" y="${cy + 12}" text-anchor="middle" font-family="Cond" font-size="38" fill="#141414">${tot}</text>${labels}</svg><div>${leg}</div></div></div>`;
+  <div class="row" style="align-items:center;gap:16px;flex-wrap:nowrap"><svg viewBox="0 0 240 240" style="width:min(68%,320px);height:auto;flex:none" role="img" aria-label="${titre}">${parts}<circle cx="${cx}" cy="${cy}" r="${R * .4}" fill="#fff"/><text x="${cx}" y="${cy + (obj ? 4 : 12)}" text-anchor="middle" font-family="Cond" font-size="38" fill="#141414">${tot}</text>${obj && obj.ok != null ? (() => { const okk = obj.ok, w = 14 + 7 * (obj.ecart || '').length, x0 = cx - w / 2; return `<circle cx="${x0 + 6}" cy="${cy + 21}" r="6" fill="${okk ? '#185FA5' : '#fff'}" stroke="${okk ? '#185FA5' : '#EF9F27'}" stroke-width="2.5"/>${okk ? `<path d="M${x0 + 3} ${cy + 21} l2.2 2.4 l4 -4.6" stroke="#fff" stroke-width="2" fill="none"/>` : ''}<text x="${x0 + 15}" y="${cy + 26}" font-family="Sans" font-weight="700" font-size="13" fill="${okk ? '#185FA5' : '#BA7517'}">${esc(obj.ecart)}</text>`; })() : ''}${labels}</svg><div>${leg}</div></div></div>`;
 }
 function tablePertes(titre, o, types) {
   const tot = Object.values(o).reduce((s, x) => s + x, 0);
@@ -628,9 +636,9 @@ function pertesHtml(m) {
   const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
   const manq = (m.stats.equipe.pb || 0) - tot(t.pb), manqBG = (m.stats.equipe.bg || 0) - tot(t.bg);
   const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : non compté(s) dans les graphiques. Précisez le type dans « À traiter ».</div>` : '';
-  const ob = objectifsMatch(m).filter(o => o.k === 'bg' || o.k === 'pb');
-  return note + `<div class="obj-row pertes-obj">${ob.map(carteObj).join('')}</div><div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${tablePertes('Balles perdues', t.pb, types)}</div>
-  <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}${tablePertes('Ballons gagnés', t.bg, types)}</div></div>`;
+  const ob = Object.fromEntries(objectifsMatch(m).filter(o => o.k === 'bg' || o.k === 'pb').map(o => [o.k, o]));
+  return note + `<div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types, ob.pb)}${tablePertes('Balles perdues', t.pb, types)}</div>
+  <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types, ob.bg)}${tablePertes('Ballons gagnés', t.bg, types)}</div></div>`;
 }
 function traiterHtml(m, tr) {
   let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;

@@ -151,7 +151,8 @@ function titreBloc(c, x, y, w, t, extra) {
 function barreC(c, x, y, w, f, coul) { c.fillStyle = '#ece6e6'; rr(c, x, y, w, 9, 4.5); c.fill(); if (f > 0) { c.fillStyle = coul || RED; rr(c, x, y, Math.max(9, w * Math.min(1, f)), 9, 4.5); c.fill(); } }
 // bloc : titre noir + lignes { lab, val, sous, frac, bar, coul }
 function blocC(c, x, y, w, titre, lignes, extra) {
-  const hs = lignes.map(l => l.frac != null ? 74 : l.duo ? 66 : 56), h = 44 + hs.reduce((a, b) => a + b, 0) + 6;
+  const obs = l => (Array.isArray(l.ob) ? l.ob : [l.ob]).filter(o => o && o.ok != null);
+  const hs = lignes.map(l => (l.frac != null ? 74 : l.duo ? 66 : 56) + (obs(l).length ? 24 : 0)), h = 44 + hs.reduce((a, b) => a + b, 0) + 6;
   c.fillStyle = '#fff'; rr(c, x, y, w, h, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke(); titreBloc(c, x, y, w, titre, extra);
   let yy = y + 44;
   lignes.forEach((l, i) => {
@@ -174,6 +175,15 @@ function blocC(c, x, y, w, titre, lignes, extra) {
       if (l.sous) txt(c, l.sous, x + 16, yy + 46, `16px ${NA}`, '#8a8a8a', 'left', w - 44 - vw);
       txt(c, l.val, x + w - 16, yy + 42, `42px ${CO}`, l.coul || RED, 'right');
     }
+    // objectifs : pastille (bleue cochée = atteint, cercle orange = raté), cible et écart
+    let ox = x + 16; const oy = yy + hs[i] - 14;
+    for (const o of obs(l)) {
+      c.beginPath(); c.arc(ox + 7, oy - 5, 7, 0, 7);
+      if (o.ok) { c.fillStyle = OB_BLEU; c.fill(); txt(c, '✓', ox + 7, oy - 1, `bold 10px ${SA}`, '#fff'); } else { c.lineWidth = 2.5; c.strokeStyle = OB_OR_J; c.stroke(); }
+      const cible = `${o.pre ? o.pre + ' ' : ''}${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? '%' : ''} · `;
+      txt(c, cible, ox + 20, oy, `15px ${NA}`, '#888', 'left'); c.font = `15px ${NA}`; const wc = c.measureText(cible).width;
+      txt(c, o.ecart || '', ox + 20 + wc, oy, `bold 15px ${NA}`, o.ok ? OB_BLEU : OB_OR, 'left'); c.font = `bold 15px ${NA}`; ox += 20 + wc + c.measureText(o.ecart || '').width + 16;
+    }
     yy += hs[i];
   });
   return y + h;
@@ -183,31 +193,34 @@ export function drawMatch(c, d) {
   c.canvas.height = MH;
   const L = d.objectifs || [], nOk = L.filter(o => o.ok).length, nMes = L.filter(o => o.ok != null).length;
   enteteCompact(c, d, L.length ? `OBJECTIFS DU MATCH : ${nOk} / ${nMes} ATTEINTS` : '');
-  bandeauObjectifs(c, L, 24, 194, MW - 48, 108);
+  const ob = k => L.find(o => o.k === k), obP = (k, pre) => { const o = ob(k); return o ? { ...o, pre } : null; };
   const pc0 = (a, b) => b ? Math.round(100 * a / b) + ' %' : '-', fr = (a, b) => b ? a / b : 0;
-  const GW = 302, X1 = 40, X2 = 356, G = 10;
-  let y = 316;
+  const GW = 302, X1 = 40, X2 = 356, G = 10, YB = 186;
+  let y = YB;
   y = blocC(c, X1, y, GW, 'TIRS', [
     { lab: '2 points', frac: `${e.m2}/${e.a2}`, val: pc0(e.m2, e.a2), bar: fr(e.m2, e.a2) }, { lab: '3 points', frac: `${e.m3}/${e.a3}`, val: pc0(e.m3, e.a3), bar: fr(e.m3, e.a3) },
-    { lab: 'Lancers francs', frac: `${e.lfm}/${e.lfa}`, val: pc0(e.lfm, e.lfa), bar: fr(e.lfm, e.lfa) }]) + G;
+    { lab: 'Lancers francs', frac: `${e.lfm}/${e.lfa}`, val: pc0(e.lfm, e.lfa), bar: fr(e.lfm, e.lfa), ob: [obP('lfa', 'tentés'), obP('lfp')] }]) + G;
   y = blocC(c, X1, y, GW, 'REBONDS', [
-    { lab: 'Défensifs', sous: e.rdPct != null ? Math.round(e.rdPct * 100) + ' % des rebonds déf.' : '', val: String(e.rd) },
-    { lab: 'Offensifs', sous: e.roPct != null ? Math.round(e.roPct * 100) + ' % des tirs ratés' : '', val: String(e.ro) }], 'TOTAL ' + (e.rd + e.ro)) + G;
-  blocC(c, X1, y, GW, 'ACTIONS SUPPL.', [{ lab: 'Fautes provoquées', val: String(e.fp) }, { lab: 'Éval équipe', val: String(e.ev) }]);
-  y = 316;
-  y = blocC(c, X2, y, GW, 'POINTS ENCAISSÉS', [
-    { lab: 'Sur jeu rapide', frac: String(e.ptsJR ?? '-'), val: e.ptsAdv && e.ptsJR != null ? pc0(e.ptsJR, e.ptsAdv) : '-', bar: fr(e.ptsJR || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR },
-    { lab: 'En 2e chance', frac: String(e.pts2c ?? '-'), val: e.ptsAdv && e.pts2c != null ? pc0(e.pts2c, e.ptsAdv) : '-', bar: fr(e.pts2c || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR }]) + G;
+    { lab: 'Défensifs', sous: e.rdPct != null ? Math.round(e.rdPct * 100) + ' % des rebonds déf.' : '', val: String(e.rd), ob: ob('rd') },
+    { lab: 'Offensifs', sous: e.roPct != null ? Math.round(e.roPct * 100) + ' % des tirs ratés' : '', val: String(e.ro), ob: ob('ro') }], 'TOTAL ' + (e.rd + e.ro)) + G;
+  blocC(c, X1, y, GW, 'ACTIONS SUPPL.', [{ lab: 'Fautes provoquées', val: String(e.fp), ob: ob('fp') }, { lab: 'Éval équipe', val: String(e.ev) }]);
+  y = YB;
+  const jro = ob('jro');
+  y = blocC(c, X2, y, GW, 'POINTS', [
+    { lab: 'Marqués', val: String(e.pts), ob: ob('off') }, { lab: 'Encaissés', val: String(e.ptsAdv), coul: NOIR, ob: ob('def') },
+    ...(jro && jro.v != null ? [{ lab: 'Marqués jeu rapide', sous: e.pts ? pc0(jro.v, e.pts) + ' des points' : '', val: String(jro.v), ob: jro }] : []),
+    { lab: 'Encaissés jeu rapide', sous: e.ptsAdv && e.ptsJR != null ? pc0(e.ptsJR, e.ptsAdv) + ' des encaissés' : '', val: String(e.ptsJR ?? '-'), coul: NOIR, ob: ob('jrd') },
+    { lab: 'Encaissés 2e chance', sous: e.ptsAdv && e.pts2c != null ? pc0(e.pts2c, e.ptsAdv) + ' des encaissés' : '', val: String(e.pts2c ?? '-'), coul: NOIR }]) + G;
   const pd = e.possDef || e.poss;
-  y = blocC(c, X2, y, GW, 'POSSESSIONS', [
-    { lab: 'Possessions', val: String(e.poss ?? '-') }, { lab: 'Rendement off.', sous: 'points / possession', val: f2(e.poss ? e.pts / e.poss : null) },
+  y = blocC(c, X2, y, GW, 'POSSESSIONS · ' + (e.poss ?? '-'), [
+    { lab: 'Rendement off.', sous: 'points / possession', val: f2(e.poss ? e.pts / e.poss : null) },
     { lab: 'Rendement déf.', sous: 'encaissés / possession', val: f2(pd ? e.ptsAdv / pd : null), coul: NOIR }]) + G;
-  blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }, { lab: 'PB par possession', val: f2(e.poss ? e.pb / e.poss : null), coul: NOIR }]);
+  blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb], ob: [obP('bg', 'BG'), obP('pb', 'PB')] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }]);
   // tableau joueurs
   const cols = [['#', 56, 'num'], ['JOUEUR', 246, 'nom'], ['MIN', 86, 'min'], ['PTS', 78, 'pts'], ['2 PTS', 100, 'p2'], ['3 PTS', 100, 'p3'], ['LF', 100, 'lf'], ['RO', 62, 'ro'], ['RD', 62, 'rd'], ['BG', 62, 'bg'], ['PB', 62, 'pb'], ['FP', 62, 'fp'], ['ÉVAL', 86, 'ev']];
-  const X0 = 688, Y0 = 316, TW = 1192; let x = X0;
-  const rows = joueurs.slice().sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
-  const rh = Math.min(56, Math.floor(610 / Math.max(rows.length + 1, 1)));
+  const X0 = 688, Y0 = 186, TW = 1192; let x = X0;
+  const rows = joueurs.slice().sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
+  const rh = Math.min(62, Math.floor(730 / Math.max(rows.length + 1, 1)));
   c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + (rows.length + 1) * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
   titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
   cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 29, `bold 18px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
@@ -236,7 +249,7 @@ export function drawMatch(c, d) {
   c.fillStyle = JAUNE; rr(c, X0, yL - 17, 20, 20, 5); c.fill(); txt(c, 'meilleur', X0 + 26, yL, `17px ${NA}`, '#555', 'left');
   c.fillStyle = ROUGE_X; rr(c, X0 + 100, yL - 17, 20, 20, 5); c.fill(); txt(c, 'moins bon', X0 + 126, yL, `17px ${NA}`, '#555', 'left');
   c.fillStyle = OB_BLEU; rr(c, X0 + 220, yL - 17, 20, 20, 5); c.fill(); txt(c, 'objectif atteint', X0 + 246, yL, `17px ${NA}`, '#555', 'left');
-  c.fillStyle = OB_OR_J; rr(c, X0 + 380, yL - 17, 20, 20, 5); c.fill(); txt(c, 'objectif raté (ligne Équipe, bandeau, cartons QT)', X0 + 406, yL, `17px ${NA}`, '#555', 'left');
+  c.fillStyle = OB_OR_J; rr(c, X0 + 380, yL - 17, 20, 20, 5); c.fill(); txt(c, 'objectif raté (cases, ligne Équipe, cartons QT)', X0 + 406, yL, `17px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
 // meilleur (jaune) / moins bon (rouge) d'une colonne
@@ -338,22 +351,3 @@ export function drawSystemes(c, d, S) {
   piedMatch(c, d);
 }
 
-// bandeau des objectifs : une petite carte par objectif (coche, valeur, écart, jauge)
-function bandeauObjectifs(c, L, x0, y0, W, H) {
-  if (!L.length) return;
-  const n = L.length, gap = 8, cw = (W - gap * (n - 1)) / n;
-  L.forEach((o, i) => {
-    const x = x0 + i * (cw + gap), ok = o.ok;
-    c.fillStyle = '#fff'; rr(c, x, y0, cw, H, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
-    if (i === 0 || L[i - 1].g !== o.g) txt(c, o.g.toUpperCase(), x + 4, y0 - 4, `bold 11px ${SA}`, RED, 'left', 0, 2);
-    c.beginPath(); c.arc(x + 19, y0 + 21, 9, 0, 7);
-    if (ok) { c.fillStyle = OB_BLEU; c.fill(); txt(c, '✓', x + 19, y0 + 26, `bold 13px ${SA}`, '#fff'); } else { c.lineWidth = 3; c.strokeStyle = ok == null ? '#bbb' : OB_OR_J; c.stroke(); }
-    txt(c, o.lab, x + 34, y0 + 27, `bold 15px ${SA}`, NOIR, 'left', cw - 42);
-    const val = o.v == null ? '–' : o.pc ? Math.round(o.v) + '%' : String(Math.round(o.v * 10) / 10).replace('.', ',');
-    txt(c, val, x + 12, y0 + 74, `40px ${CO}`, NOIR, 'left'); c.font = `40px ${CO}`; const wv = c.measureText(val).width;
-    txt(c, `${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? '%' : ''}`, x + 20 + wv, y0 + 56, `15px ${NA}`, '#888', 'left', cw - wv - 26);
-    if (o.ecart) txt(c, o.ecart, x + 20 + wv, y0 + 75, `bold 17px ${NA}`, ok ? OB_BLEU : OB_OR, 'left', cw - wv - 26);
-    c.fillStyle = '#eee'; rr(c, x + 12, y0 + H - 22, cw - 24, 9, 4.5); c.fill();
-    if (o.ratio > 0) { c.fillStyle = ok == null ? '#bbb' : ok ? OB_BLEU_J : OB_OR_J; rr(c, x + 12, y0 + H - 22, Math.max(9, (cw - 24) * o.ratio), 9, 4.5); c.fill(); }
-  });
-}
