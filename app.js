@@ -169,22 +169,27 @@ function minutesOK(m) {
 }
 
 // ---------------- à traiter ----------------
-function aTraiter(m) {
+// tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
+const TYPES_TACHE = { score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
+const ORDRE_TACHE = Object.keys(TYPES_TACHE);
+const ignoree = (m, x) => !!(st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] || m.ignores?.[x.key]);
+function aTraiter(m, tout = false) {
   const out = [];
   if (m.source !== 'excel' && m.events) {
-    for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType') out.push({ k: c.type, i: c.i, msg: c.msg });
+    for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
     const e = m.stats?.equipe, o = m.officiel || {};
     if (e && o.ptsNous != null && !m.ecartOk) {
-      if (e.ptsTags !== o.ptsNous) out.push({ k: 'score', msg: `Score BBCO : ${e.ptsTags} pts dans les tags, ${o.ptsNous} sur la feuille` });
-      if (e.ptsAdvTags !== o.ptsEux) out.push({ k: 'score', msg: `Score adverse : ${e.ptsAdvTags} pts dans les tags, ${o.ptsEux} sur la feuille` });
+      if (e.ptsTags !== o.ptsNous) out.push({ k: 'score', key: 'score:nous', msg: `Score BBCO : ${e.ptsTags} pts dans les tags, ${o.ptsNous} sur la feuille` });
+      if (e.ptsAdvTags !== o.ptsEux) out.push({ k: 'score', key: 'score:eux', msg: `Score adverse : ${e.ptsAdvTags} pts dans les tags, ${o.ptsEux} sur la feuille` });
     }
     if (!m.minutesChoix) {
-      if (!m.minutes || !Object.keys(m.minutes).length) out.push({ k: 'minutes', msg: 'Temps de jeu non renseigné' });
-      else if (!minutesOK(m)) out.push({ k: 'minutes', msg: `Temps de jeu hors bornes : total ${mmss(m.minutesTotal)} (attendu entre ${mmss(bornes(m)[0])} et ${mmss(bornes(m)[1])})` });
+      if (!m.minutes || !Object.keys(m.minutes).length) out.push({ k: 'minutes', key: 'minutes', msg: 'Temps de jeu non renseigné' });
+      else if (!minutesOK(m)) out.push({ k: 'minutes', key: 'minutes', msg: `Temps de jeu hors bornes : total ${mmss(m.minutesTotal)} (attendu entre ${mmss(bornes(m)[0])} et ${mmss(bornes(m)[1])})` });
     }
   }
-  for (const [id, a] of Object.entries(m.absences || {})) if (!a.raison) out.push({ k: 'absence', id, msg: `Absence de ${nomJ(jById(id))} : raison à préciser` });
-  return out;
+  for (const [id, a] of Object.entries(m.absences || {})) if (!a.raison) out.push({ k: 'absence', key: 'absence:' + id, id, msg: `Absence de ${nomJ(jById(id))} : raison à préciser` });
+  if (tout) { for (const x of out) x.ign = ignoree(m, x); return out; }
+  return out.filter(x => !ignoree(m, x));
 }
 
 // ---------------- vue : matchs ----------------
@@ -286,17 +291,21 @@ function vDraft(m) {
   h += `<div class="row" style="margin:16px 0"><button data-act="saveDraft" ${unk.length ? 'disabled' : ''}>Enregistrer le match</button><button class="ghost" data-act="evDraft">Voir / corriger les événements</button></div><div id="evzone"></div>`;
   return h;
 }
-function issuesHtml(m) {
-  const items = aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType');
+function issuesHtml(m, items, ign = false) {
+  items = items || aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType');
   const roles = m.roles || {}; const typeCols = Object.keys(roles).filter(k => roles[k] === 'to');
+  const enreg = st.matchs.includes(m);
   return items.map(x => {
-    const ev = m.events[x.i];
+    const ev = m.events[x.i]; if (!ev) return '';
     let act = '';
-    if (x.k === 'tir') act = ev.t.filter(t => ['r2m', 'r2r', 'r3m', 'r3r'].includes(roles[t])).map(t => `<button class="mini" data-act="keepShot" data-i="${x.i}" data-t="${esc(t)}">Garder « ${esc(t)} »</button>`).join(' ');
-    if (x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
-    return `<div class="issue bad"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}</div></div>`;
+    if (!ign && x.k === 'tir') act = ev.t.filter(t => ['r2m', 'r2r', 'r3m', 'r3r'].includes(roles[t])).map(t => `<button class="mini" data-act="keepShot" data-i="${x.i}" data-t="${esc(t)}">Garder « ${esc(t)} »</button>`).join(' ');
+    if (!ign && x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
+    const b = enreg ? btnIgn(m, x, ign) : '';
+    return `<div class="issue ${ign ? 'ignoree' : 'bad'}"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
   }).join('');
 }
+const btnIgn = (m, x, ign) => ign ? (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] ? '' : `<button class="mini ghost" data-act="ignX" data-key="${esc(x.key)}" data-on="0" data-id="${esc(m.id)}">Rétablir</button>`)
+  : `<button class="mini ghost" data-act="ignX" data-key="${esc(x.key)}" data-on="1" data-id="${esc(m.id)}">Ignorer</button>`;
 
 // ---- lecture des fichiers ----
 let pdfjs = null, glyphLib = null;
@@ -415,6 +424,7 @@ async function construireMatch(csvFile, R, Fe, def = {}) {
   if (c) { if (!m.date) m.date = c.date; m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; if (!m.adversaire) m.adversaire = c.adversaire; else m.adversaire = c.adversaire || m.adversaire; if (m.domicile == null && c.domicile != null) m.domicile = c.domicile; }
   m.id = matchId(m.competition, m.phase, m.code);
   const ex = st.matchs.find(x => x.id === m.id);
+  if (ex?.ignTypes) m.ignTypes = { ...ex.ignTypes };
   if (ex && !R) { const qt = m.officiel.qt; reprendre(m, ex); if (qt) m.officiel.qt = qt; }
   else {
     for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: ex?.absences?.[j.id]?.raison || '' };
@@ -539,7 +549,7 @@ function vMatch(id) {
   if (tab === 'pertes') h += pertesHtml(m);
   if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
   if (tab === 'events') h += `<div id="evzone"></div>`;
-  if (tab === 'traiter') h += traiterHtml(m, tr);
+  if (tab === 'traiter') h += traiterHtml(m);
   if (tab === 'infos') h += infosHtml(m);
   return h;
 }
@@ -766,11 +776,22 @@ function pertesHtml(m) {
   return note + `<div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types, ob.pb)}${tablePertes('Balles perdues', t.pb, types)}</div>
   <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types, ob.bg)}${tablePertes('Ballons gagnés', t.bg, types)}</div></div>`;
 }
-function traiterHtml(m, tr) {
-  let h = tr.length ? '' : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
-  h += issuesHtml(m);
-  const sc = tr.filter(x => x.k === 'score');
-  if (sc.length) h += `<div class="issue bad">${sc.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
+function traiterHtml(m) {
+  const tout = aTraiter(m, true), actifs = tout.filter(x => !x.ign), ign = tout.filter(x => x.ign);
+  let h = actifs.length ? `<p class="mut" style="margin-top:0">Chaque tâche peut être ignorée une par une, par type sur ce match, ou par type sur tous les matchs (ex. pertes sans type jamais renseignées dans Donkidunk). Les tâches ignorées ne sont plus comptées ; elles restent visibles en bas de page et peuvent être rétablies.</p>`
+    : `<div class="issue ok">Rien à traiter sur ce match.</div>`;
+  for (const k of ORDRE_TACHE) {
+    const L = actifs.filter(x => x.k === k); if (!L.length) continue;
+    h += `<div class="card tache"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">${esc(TYPES_TACHE[k])} <span class="pill">${L.length}</span></h3>
+      <button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
+      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button></div>`;
+    if (k === 'tir' || k === 'perteSansType') {
+      const corps = issuesHtml(m, L);
+      h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
+    } else if (k === 'score') h += `<div class="issue bad" style="margin-top:10px">${L.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
+    else h += `<div style="margin-top:10px">${L.map(x => `<div class="issue bad"><div class="row"><span class="grow">${esc(x.msg)}</span>${btnIgn(m, x, false)}</div></div>`).join('')}${k === 'minutes' ? '<p class="mut" style="margin:6px 0 0">À corriger dans « Temps de jeu » ci-dessous.</p>' : k === 'absence' ? '<p class="mut" style="margin:6px 0 0">À préciser dans « Absences » ci-dessous.</p>' : ''}</div>`;
+    h += `</div>`;
+  }
   if (m.source !== 'excel') {
     const ids = m.presents?.length ? m.presents : Object.keys(m.stats.joueurs);
     const tot = ids.reduce((s, id) => s + (m.minutes?.[id] || 0), 0);
@@ -782,6 +803,18 @@ function traiterHtml(m, tr) {
   }
   const abs = Object.entries(m.absences || {});
   if (abs.length) h += `<div class="card"><h3>Absences</h3>${abs.map(([id, a]) => absLine(m.id, id, a)).join('')}</div>`;
+  if (ign.length) {
+    h += `<details class="card ignorees"><summary style="cursor:pointer"><b>Tâches ignorées (${ign.length})</b></summary>`;
+    for (const k of ORDRE_TACHE) {
+      const L = ign.filter(x => x.k === k); if (!L.length) continue;
+      const glob = st.cfg.ignTypes?.[k], loc = m.ignTypes?.[k];
+      h += `<div class="row" style="align-items:center;margin:14px 0 6px"><b class="grow">${esc(TYPES_TACHE[k])} (${L.length})${glob ? ' <span class="mut">· ignoré sur tous les matchs</span>' : loc ? ' <span class="mut">· ignoré sur ce match</span>' : ''}</b>
+        ${glob ? `<button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="0">Rétablir sur tous les matchs</button>` : `<button class="mini ghost" data-act="ignType" data-k="${k}" data-on="0" data-id="${esc(m.id)}">Tout rétablir sur ce match</button>`}</div>`;
+      h += k === 'tir' || k === 'perteSansType' ? `<details><summary class="mut" style="cursor:pointer">Voir les lignes</summary>${issuesHtml(m, L, true)}</details>`
+        : L.map(x => `<div class="issue ignoree"><div class="row"><span class="grow">${esc(x.msg)}</span>${btnIgn(m, x, true)}</div></div>`).join('');
+    }
+    h += `</details>`;
+  }
   return h;
 }
 function absLine(mid, id, a) {
@@ -1095,6 +1128,7 @@ function vReglages() {
   const roles = { ...S.DEFAULT_ROLES, ...(c.roles || {}) };
   const logo = (k, l, def) => `<div class="kpi"><span>${l}</span>${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="" style="display:block;max-width:100%;height:90px;object-fit:contain;margin:8px 0">` : '<small>Aucun logo</small>'}<label class="chip" style="display:inline-block">Choisir une image<input type="file" accept="image/*" data-logo="${k}" hidden></label></div>`;
   return `<h2 style="margin-bottom:12px">Réglages</h2>
+  ${Object.keys(c.ignTypes || {}).length ? `<div class="card"><h3 style="margin-top:0">Tâches « À traiter » ignorées sur tous les matchs</h3>${Object.keys(c.ignTypes).map(t => `<div class="row" style="align-items:center;margin:6px 0"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join('')}</div>` : ''}
   <div class="card"><div class="row">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}<label>Tolérance temps de jeu (± min)<br><input data-cfg="tolMin" type="number" min="0" value="${esc(c.tolMin)}"></label></div></div>
   <h3 style="margin:16px 0 8px">Objectifs du match</h3>
   <div class="card"><p class="mut" style="margin-top:0">Seuils utilisés dans la Synthèse, le visuel et l’onglet Saison (« ≥ » : au moins, « ≤ » : au plus).</p><div class="row" style="flex-wrap:wrap">${OBJ_DEF.map(([, k, lab, sens, def, pc]) => `<label>${esc(lab)} ${sens === 'min' ? '≥' : '≤'}${pc ? ' (%)' : ''}<br><input data-obj="${k}" type="number" min="0" step="1" value="${esc(cibleObj(k))}" style="width:110px"></label>`).join('')}<label>Marqués par QT ≥<br><input data-obj="qtOff" type="number" min="0" value="${esc(st.cfg.objectifs?.qtOff ?? OBJ_QT.off)}" style="width:110px"></label><label>Encaissés par QT ≤<br><input data-obj="qtDef" type="number" min="0" value="${esc(st.cfg.objectifs?.qtDef ?? OBJ_QT.def)}" style="width:110px"></label></div></div>
@@ -1205,6 +1239,15 @@ document.addEventListener('click', async ev => {
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
     case 'keepShot': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !['r2m', 'r2r', 'r3m', 'r3r'].includes(r[x]) || x === d.t); afterEdit(m); break; }
+    case 'ignX': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignores = { ...(m.ignores || {}) }; if (d.on === '1') m.ignores[d.key] = 1; else delete m.ignores[d.key]; saveMatch(m); render(); break; }
+    case 'ignType': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignTypes = { ...(m.ignTypes || {}) };
+      if (d.on === '1') m.ignTypes[d.k] = 1; else { delete m.ignTypes[d.k]; if (m.ignores) for (const key of Object.keys(m.ignores)) if (key === d.k || key.startsWith(d.k + ':')) delete m.ignores[key]; }
+      saveMatch(m); render(); toast(d.on === '1' ? `${TYPES_TACHE[d.k]} : ignorées sur ce match` : `${TYPES_TACHE[d.k]} : rétablies sur ce match`); break; }
+    case 'ignTypeTous': {
+      const lib = TYPES_TACHE[d.k];
+      if (d.on === '1' && !confirm(`Ignorer « ${lib} » sur tous les matchs, y compris les prochains ?\nVous pourrez les rétablir ici ou dans Réglages.`)) break;
+      st.cfg.ignTypes = { ...(st.cfg.ignTypes || {}) }; if (d.on === '1') st.cfg.ignTypes[d.k] = 1; else delete st.cfg.ignTypes[d.k];
+      saveCfg(); render(); toast(d.on === '1' ? `${lib} : ignorées sur tous les matchs` : `${lib} : rétablies sur tous les matchs`); break; }
     case 'ecartOk': { const m = curMatch(); m.ecartOk = true; saveMatch(m); render(); break; }
     case 'saveMin': {
       const m = curMatch(); const mins = {}; let tot = 0;
