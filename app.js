@@ -1564,6 +1564,8 @@ async function partager(cv, nom) {
 // ===== Organisation des matchs (pour les parents) =====
 // règles : sur place 1h15 avant le match ; départ = sur place − (trajet + 10 min, arrondi aux 5 min au-dessus) ; rendez-vous 15 min avant le départ
 const hmn = s => { const m = /^(\d{1,2})[:hH](\d{2})?/.exec(s || ''); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
+// durée saisie en heures et minutes : « 1h05 », « 1:05 », « 0h45 », « 45 min » ; un nombre seul compte en minutes
+const dureeMin = s => { const t = (s || '').trim().toLowerCase().replace(/\s+/g, ''); if (!t) return null; let m = /^(\d{1,2})[h:](\d{0,2})(min)?$/.exec(t); if (m) return +m[1] * 60 + +(m[2] || 0); m = /^(\d{1,3})(min|mn|m)?$/.exec(t); return m ? +m[1] : null; };
 const fhm = n => n == null ? '—' : `${Math.floor(n / 60)}h${String(n % 60).padStart(2, '0')}`;
 const titre_ = s => (s || '').toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (a, b, c) => b + c.toUpperCase());
 const MOTS_VIDES = new Set(['UNION', 'SPORTIVE', 'SPORTING', 'DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'BASKET', 'BALL', 'BASKETBALL', 'CLUB', 'BC', 'BCO', 'US', 'AS', 'ASC', 'ASCC', 'SC', 'S', 'M', 'U', 'ABC', 'ESC', 'ES', 'IE', 'CTC', 'JF', 'BB', 'BCM', 'USM', 'USO', 'OLYMPIQUE', 'SUR', 'ET', 'ENTENTE', 'ASSOCIATION', 'SPORTS', 'SPORT', 'B', 'C', 'J', 'F', '2', '3']);
@@ -1601,10 +1603,10 @@ function vOrga(rows) {
     <td>${inp(`type="time" data-orgaH="${esc(c.id)}"`, c.heure || '', '18:00', '88px')}</td>
     <td>${c.domicile ? `<span class="mut">${esc(o.salle || '—')}</span>` : inp(`data-orgaS="${esc(c.id)}"`, o.salle, 'Nom de la salle')}</td>
     <td>${c.domicile ? `<span class="mut">${esc(o.ville)}</span>` : inp(`data-orgaV="${esc(k)}"`, o.ville, 'Ville')}</td>
-    <td>${c.domicile ? '<span class="mut">—</span>' : `${inp(`type="number" min="0" data-orgaM="${esc(k)}"`, o.min ?? '', 'min', '64px')}${o.auto ? '<small class="mut">calculé</small>' : ''}`}</td>
+    <td>${c.domicile ? '<span class="mut">—</span>' : `${inp(`inputmode="numeric" data-orgaM="${esc(k)}"`, o.min == null ? '' : fhm(o.min), '0h45', '76px')}${o.auto ? '<small class="mut">calculé</small>' : ''}`}</td>
     <td>${c.domicile ? '<span class="mut">—</span>' : inp(`data-orgaT="${esc(k)}"`, o.peage, 'Péage ?')}</td>
     <td class="big"><b>${fhm(o.rdv)}</b></td><td class="big">${fhm(o.depart)}</td><td class="big">${c.domicile ? '—' : fhm(o.surPlace)}</td></tr>`; };
-  h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle</th><th class="g">Ville</th><th>Trajet (min)</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
+  h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle</th><th class="g">Ville</th><th>Trajet</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
   <p class="mut leg-ext">Salle et ville sont reprises du calendrier de la ligue quand il les donne ; tout reste modifiable, et l’appli retient chaque salle (ville, trajet, péage) pour les matchs suivants. « Calculer les trajets » cherche la salle sur la carte (OpenStreetMap) et le temps de route depuis notre salle ; si la salle n’est pas trouvée, c’est le centre de la ville qui sert.</p>`;
   if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF</button></div></div></div>`;
   return h;
@@ -1615,7 +1617,7 @@ async function dessinerOrga() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
-  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${o.min} min de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
+  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${fhm(o.min)} de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
   const libs = st.tab.orgaP.map(g => g === 'COUPE' ? "COUPE DE L'OISE" : 'PHASE ' + g.replace('P', '')).join(' + ');
   drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${st.cfg.saison || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
@@ -1723,7 +1725,7 @@ app.addEventListener('change', async ev => {
   if (d.orgas !== undefined) { const c = st.cal.find(x => x.id === d.orgas); if (c) { c.salle = t.value.trim(); ecrire('calendrier/' + c.id, c); render(); } return; }
   if (d.orgav !== undefined || d.orgam !== undefined || d.orgat !== undefined) {
     const k = d.orgav ?? d.orgam ?? d.orgat, I = { ...((st.cfg.sallesInfo || {})[k] || {}) };
-    if (d.orgav !== undefined) I.ville = t.value.trim(); if (d.orgat !== undefined) I.peage = t.value.trim(); if (d.orgam !== undefined) { I.min = t.value === '' ? null : +t.value; I.auto = false; }
+    if (d.orgav !== undefined) I.ville = t.value.trim(); if (d.orgat !== undefined) I.peage = t.value.trim(); if (d.orgam !== undefined) { const v = dureeMin(t.value); if (t.value.trim() && v == null) { toast('Durée non comprise : écrivez par exemple 0h45 ou 1h10'); return; } I.min = v; I.auto = false; }
     st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [k]: I }; saveCfg(); render(); return;
   }
   if (d.callieu !== undefined) {
