@@ -1693,23 +1693,23 @@ function lierCalendrier(c) {
 
 // ---------------- vue : réglages ----------------
 function vReglages() {
-  const c = st.cfg, L = c.logos || {};
-  const champ = (k, l) => `<label>${l}<br><input data-cfg="${k}" value="${esc(c[k] ?? '')}"></label>`;
+  const c = st.cfg, L = c.logos || {}, ed = canEdit();
+  const champ = (k, l, type = 'text', extra = '') => `<label class="rg-f"><span>${l}</span><input data-cfg="${k}" type="${type}" value="${esc(c[k] ?? '')}" ${extra} ${ed ? '' : 'disabled'}></label>`;
   const roles = { ...S.DEFAULT_ROLES, ...(c.roles || {}) };
-  const logo = (k, l, def) => `<div class="kpi"><span>${l}</span>${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="" style="display:block;max-width:100%;height:90px;object-fit:contain;margin:8px 0">` : '<small>Aucun logo</small>'}<label class="chip" style="display:inline-block">Choisir une image<input type="file" accept="image/*" data-logo="${k}" hidden></label></div>`;
-  return `<h2 style="margin-bottom:12px">Réglages</h2>
-  ${Object.keys(c.ignTypes || {}).length ? `<div class="card"><h3 style="margin-top:0">Tâches « À traiter » ignorées sur tous les matchs</h3>${Object.keys(c.ignTypes).map(t => `<div class="row" style="align-items:center;margin:6px 0"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join('')}</div>` : ''}
-  <div class="card"><div class="row">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}<label>Tolérance temps de jeu (± min)<br><input data-cfg="tolMin" type="number" min="0" value="${esc(c.tolMin)}"></label></div></div>
-  <h3 style="margin:16px 0 8px">Objectifs du match</h3>
-  <div class="card"><p class="mut" style="margin-top:0">Seuils utilisés dans la Synthèse, le visuel et l’onglet Saison (« ≥ » : au moins, « ≤ » : au plus).</p><div class="row" style="flex-wrap:wrap">${OBJ_DEF.map(([, k, lab, sens, def, pc]) => `<label>${esc(lab)} ${sens === 'min' ? '≥' : '≤'}${pc ? ' (%)' : ''}<br><input data-obj="${k}" type="number" min="0" step="1" value="${esc(cibleObj(k))}" style="width:110px"></label>`).join('')}<label>Marqués par QT ≥<br><input data-obj="qtOff" type="number" min="0" value="${esc(st.cfg.objectifs?.qtOff ?? OBJ_QT.off)}" style="width:110px"></label><label>Encaissés par QT ≤<br><input data-obj="qtDef" type="number" min="0" value="${esc(st.cfg.objectifs?.qtDef ?? OBJ_QT.def)}" style="width:110px"></label></div></div>
-  <h3 style="margin:16px 0 8px">Partage en lecture seule</h3>
-  <div class="card"><p class="mut">Ajoutez l’adresse Gmail d’un autre entraîneur : il pourra installer l’appli, se connecter avec ce compte et tout consulter, sans rien modifier.</p>
-  ${st.lecteurs.map(e => `<div class="row" style="margin:6px 0"><span class="grow">${esc(e)}</span><button class="mini ghost" data-act="lectDel" data-e="${esc(e)}">Retirer</button></div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}
-  <div class="row" style="margin-top:8px"><input id="lect" type="email" placeholder="adresse@gmail.com" class="grow"><button data-act="lectAdd">Donner l’accès</button></div></div>
-  <h3 style="margin:16px 0 8px">Logos des fiches</h3><div class="kpis">${logo('bbco', 'Logo BBCO', 'img/bbco.png')}${logo('u18', 'Logo U18 FFBB', 'img/u18.png')}${logo('ligue', 'Logo Ligue HDF')}</div>
-  <h3 style="margin:16px 0 8px">Sauvegarde</h3><div class="card row"><button data-act="backup">Télécharger une sauvegarde</button><label class="chip" style="display:inline-block;min-height:44px;padding:11px 14px">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label><span class="mut grow">Fichier .json contenant joueurs, matchs, calendrier et réglages.</span></div>
-  <h3 style="margin:16px 0 8px">Tags Donkidunk</h3><div class="card scroll" style="padding:0"><table><thead><tr><th>Tag (colonne du CSV)</th><th>Signification</th></tr></thead><tbody>${Object.keys(roles).map(k => `<tr><td>${esc(k)}</td><td><select data-rolecfg="${esc(k)}">${Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}" ${roles[k] === r ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
-  <div class="row" style="margin-top:16px"><span class="mut grow">Connecté : ${esc(st.user?.email)}</span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
+  const sec = (titre, sous, corps) => `<section class="grp rg-s"><h4><span>${titre}</span>${sous ? `<span>${sous}</span>` : ''}</h4><div class="rg-c">${corps}</div></section>`;
+  const logo = (k, l, def) => `<div class="rg-logo"><span class="rg-ll">${l}</span><div class="rg-lim">${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="${esc(l)}">` : '<span class="mut">Aucun logo</span>'}</div>${ed ? `<div class="row" style="gap:6px;justify-content:center"><label class="btn-up">${L[k] || def ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${L[k] ? `<button class="mini ghost" data-act="logoX" data-k="${k}">Retirer</button>` : ''}</div>` : ''}</div>`;
+  const groupes = [...new Set(OBJ_DEF.map(o => o[0]))];
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(c.equipe || '')} · saison ${esc(c.saison || '')}</span><h2>Réglages</h2></div><div style="text-align:right"><span class="lab" style="color:#ccc">Connecté</span><div style="font:600 15px 'Sans';margin-top:4px">${esc(st.user?.email || '')}</div></div></div>
+  <div class="rg">`;
+  h += sec('Équipe et saison', 'textes des fiches', `<div class="rg-g">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}${champ('tolMin', 'Tolérance temps de jeu (± min)', 'number', 'min="0"')}</div>`);
+  h += sec('Logos des fiches', 'bilans, visuels, organisation', `<div class="rg-logos">${logo('bbco', 'Club (BBCO)', 'img/bbco.png')}${logo('u18', 'Championnat (U18 FFBB)', 'img/u18.png')}${logo('ligue', 'Ligue Hauts-de-France')}</div><p class="mut" style="margin:10px 0 0">Image PNG à fond transparent de préférence. Elle est réduite automatiquement avant d’être enregistrée.</p>`);
+  h += `<div class="rg-full">` + sec('Objectifs du match', '≥ : au moins · ≤ : au plus', `<div class="rg-obj">${groupes.map(g => `<div class="rg-og"><span class="rg-ot">${esc(g)}</span>${OBJ_DEF.filter(o => o[0] === g).map(([, k, lab, sens, , pc]) => `<label class="rg-o"><span>${esc(lab)}</span><b>${sens === 'min' ? '≥' : '≤'}</b><input data-obj="${k}" type="number" min="0" step="1" value="${esc(cibleObj(k))}" ${ed ? '' : 'disabled'}>${pc ? '<i>%</i>' : '<i></i>'}</label>`).join('')}</div>`).join('')}<div class="rg-og"><span class="rg-ot">Par quart-temps</span><label class="rg-o"><span>Points marqués</span><b>≥</b><input data-obj="qtOff" type="number" min="0" value="${esc(c.objectifs?.qtOff ?? OBJ_QT.off)}" ${ed ? '' : 'disabled'}><i></i></label><label class="rg-o"><span>Points encaissés</span><b>≤</b><input data-obj="qtDef" type="number" min="0" value="${esc(c.objectifs?.qtDef ?? OBJ_QT.def)}" ${ed ? '' : 'disabled'}><i></i></label></div></div>`) + `</div>`;
+  h += sec('Partage en lecture seule', `${st.lecteurs.length} personne(s)`, `<p class="mut" style="margin:0 0 10px">Ajoutez l’adresse d’un autre entraîneur : il pourra tout consulter, sans rien modifier.</p>${st.lecteurs.map(e => `<div class="rg-li"><span class="grow">${esc(e)}</span>${ed ? `<button class="x-del" data-act="lectDel" data-e="${esc(e)}" title="Retirer l’accès">✕</button>` : ''}</div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}${ed ? `<div class="row" style="margin-top:10px;gap:8px"><input id="lect" type="email" placeholder="adresse@gmail.com" class="grow"><button data-act="lectAdd">Donner l’accès</button></div>` : ''}`);
+  h += sec('Sauvegarde', 'joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données, à garder de côté ou à restaurer sur un autre compte.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>`);
+  if (Object.keys(c.ignTypes || {}).length) h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
+  h += `<div class="rg-full">` + sec('Tags Donkidunk', `${Object.keys(roles).length} tags · signification de chaque colonne du CSV`, `<div class="rg-tags">${Object.keys(roles).sort((a, b) => a.localeCompare(b)).map(k => `<label class="rg-tag"><span>${esc(k)}</span><select data-rolecfg="${esc(k)}" ${ed ? '' : 'disabled'}>${Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}" ${roles[k] === r ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>`) + `</div>`;
+  h += `</div><div class="row" style="margin-top:16px;justify-content:flex-end"><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
+  return h;
 }
 function compresse(file, max, type = 'image/jpeg', q = .82) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => { const r = Math.min(1, max / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round(i.width * r); c.height = Math.round(i.height * r); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL(type, q)); URL.revokeObjectURL(i.src); }; i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -1762,7 +1762,16 @@ app.addEventListener('change', async ev => {
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
     saveJoueur(j);
   } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; const i = st.joueurs.findIndex(x => x.id === j.id); if (i >= 0) st.joueurs[i] = j; saveJoueur(j); t.value = ''; t.blur(); st.pending = false; render(); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
-  else if (d.logo && t.files[0]) { try { st.cfg.logos = { ...(st.cfg.logos || {}), [d.logo]: await compresse(t.files[0], 600, 'image/png') }; saveCfg(); toast('Logo enregistré'); render(); } catch (e) { toast('Image illisible'); } }
+  else if (d.logo && t.files[0]) {
+    try {
+      // WebP garde la transparence et pèse bien moins lourd que le PNG ; à défaut, PNG plus petit
+      let u = await compresse(t.files[0], 520, 'image/webp', .9); if (!u.startsWith('data:image/webp')) u = await compresse(t.files[0], 420, 'image/png');
+      if (u.length > 350000) u = await compresse(t.files[0], 320, u.startsWith('data:image/webp') ? 'image/webp' : 'image/png', .8);
+      st.cfg.logos = { ...(st.cfg.logos || {}), [d.logo]: u };
+      if (JSON.stringify(st.cfg).length > 950000) { toast('Réglages trop lourds : retirez un logo ou choisissez une image plus légère'); return; }
+      saveCfg(); t.value = ''; t.blur(); st.pending = false; render(); toast('Logo enregistré');
+    } catch (e) { console.error(e); toast('Image illisible'); }
+  }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
   else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
   else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
@@ -1885,6 +1894,7 @@ document.addEventListener('click', async ev => {
     case 'orgaP': { const L = st.tab.orgaP || []; st.tab.orgaP = L.includes(d.k) ? (L.length > 1 ? L.filter(x => x !== d.k) : L) : [...L, d.k]; render(); break; }
     case 'orgaImg': st.tab.orgaImg = true; render(); setTimeout(() => $('#cv-orga')?.scrollIntoView({ behavior: 'smooth' }), 300); break;
     case 'orgaCalc': calculerTrajets(); break;
+    case 'logoX': { const L = { ...(st.cfg.logos || {}) }; delete L[d.k]; st.cfg.logos = L; saveCfg(); render(); break; }
     case 'calForm': st.tab.calForm = !st.tab.calForm; render(); break;
     case 'calAdd': {
       const date = $('#c-date').value, adv = $('#c-adv').value.trim(), code = $('#c-code').value.trim(); if (!date || !adv || !code) { toast('Date, journée et adversaire sont nécessaires'); break; }
