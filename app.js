@@ -1562,18 +1562,36 @@ async function partager(cv, nom) {
 // ---------------- vue : calendrier ----------------
 function vCalendrier() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
-  const ed = canEdit();
-  let h = `<div class="row" style="margin-bottom:12px"><h2 class="grow">Calendrier</h2></div>
-  <p class="mut">Le calendrier permet de reconnaître chaque match à l’import et de connaître les adversaires et les dates à l’avance.${ed ? ' Pour ajouter une nouvelle phase d’un coup : <a href="#import">Importer → Importer un calendrier</a> (PDF de la ligue).' : ''}</p>
-  <div class="card scroll" style="padding:0"><table><thead><tr><th>Date</th><th>Compétition</th><th>Phase</th><th>Journée</th><th>Adversaire</th><th>Lieu</th><th>Match</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(c => { const m = st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code))); return `<tr><td>${esc(frDate(c.date))}${c.heure ? ' <span class="mut">' + esc(c.heure) + '</span>' : ''}</td><td>${(c.competition || 'REG') === 'COUPE' ? 'Coupe' : 'Régional'}</td><td>${esc(c.phase || '')}</td><td>${esc(c.code)}</td><td>${esc(c.adversaire)}</td><td>${c.domicile ? 'Domicile' : 'Extérieur'}</td><td>${m ? `<a href="#m-${esc(m.id)}">${m.stats.equipe.pts}-${m.stats.equipe.ptsAdv}</a>` : '<span class="mut">à venir</span>'}</td>${ed ? `<td><button class="mini ghost" data-act="calDel" data-id="${esc(c.id)}">Retirer</button></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="8" class="mut">Aucun match au calendrier.</td></tr>`}</tbody></table></div>`;
-  if (ed) h += `<div class="card"><h3>Ajouter un match au calendrier</h3><div class="row" style="margin-top:10px">
+  const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
+  const lie = c => st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code)));
+  const joues = rows.filter(c => c.date && c.date < auj).length;
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>Calendrier</h2></div>
+   <div class="fj-k"><div class="fj-mj"><b>${rows.length}</b><span>match${rows.length > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${joues}</b> joué${joues > 1 ? 's' : ''}</span><span><b>${rows.length - joues}</b> à venir</span></div></div></div>`;
+  if (ed) h += `<div class="row barre-c"><span class="mut grow">Le calendrier sert à reconnaître chaque match à l’import et à connaître dates, adversaires et lieux à l’avance.</span><button onclick="location.hash='import'">Importer un calendrier (PDF)</button><button class="ghost" data-act="calForm">${st.tab.calForm ? 'Fermer' : 'Ajouter un match'}</button></div>`;
+  if (ed && st.tab.calForm) h += `<section class="grp" style="margin-bottom:16px"><h4><span>Ajouter un match</span><span>Coupe de l’Oise : un tour à la fois (T1, T2… 1/4, 1/2, F)</span></h4><div class="row" style="padding:14px;gap:12px;align-items:flex-end;flex-wrap:wrap">
    <label>Date<br><input id="c-date" type="date"></label>
+   <label>Heure<br><input id="c-heure" type="time"></label>
    <label>Compétition<br><select id="c-comp"><option value="REG">Championnat régional</option><option value="COUPE">Coupe de l'Oise</option></select></label>
    <label>Phase<br><select id="c-phase">${optsH(S.PHASES, 'P2')}</select></label>
    <label>Journée / tour<br><input id="c-code" list="codes3" size="6" placeholder="A1"><datalist id="codes3">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
    <label class="grow">Adversaire<br><input id="c-adv" style="width:100%"></label>
    <label>Lieu<br><select id="c-dom"><option value="1">Domicile</option><option value="0">Extérieur</option></select></label>
-   <button data-act="calAdd">Ajouter</button></div><p class="mut">Pour la Coupe de l’Oise, ajoutez chaque tour au fur et à mesure (T1, T2… ou 1/4, 1/2, F).</p></div>`;
+   <button data-act="calAdd">Ajouter</button></div></section>`;
+  if (!rows.length) return h + `<div class="card"><p class="mut">Aucun match au calendrier.${ed ? ' Importez le PDF de la ligue ou ajoutez les matchs un par un.' : ''}</p></div>`;
+  const ordreG = c => (c.competition || 'REG') === 'COUPE' ? 90 : Math.max(0, S.PHASES.indexOf(c.phase));
+  const L = rows.slice().sort((x, y) => ordreG(x) - ordreG(y) || (x.date || '').localeCompare(y.date || ''));
+  const prochain = L.filter(c => c.date >= auj && !lie(c)).sort((x, y) => x.date.localeCompare(y.date))[0];
+  let grp = '', corps = '';
+  for (const c of L) {
+    const g = (c.competition || 'REG') === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + (c.phase || '?');
+    if (g !== grp) { grp = g; corps += `<tr class="sec"><td colspan="${ed ? 7 : 6}">${esc(g)}</td></tr>`; }
+    const m = lie(c), e = m?.stats?.equipe, passe = c.date && c.date < auj;
+    const res = m && e ? `<button class="res ${e.pts > e.ptsAdv ? 'v' : e.pts < e.ptsAdv ? 'd' : ''}" onclick="location.hash='m-${esc(m.id)}'">${e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N'} · ${e.pts} - ${e.ptsAdv}</button>`
+      : passe ? (ed ? `<button class="mini" data-act="impCal" data-id="${esc(c.id)}">Importer</button>` : '<span class="mut">stats à venir</span>')
+      : c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>';
+    corps += `<tr class="${m ? '' : passe ? 'manque' : 'avenir'}"><td class="nom">${esc(frDate(c.date))}<small>${esc(c.heure || '')}</small></td><td><span class="code-j">${esc(c.code || '')}</span></td><td class="nom">${esc(c.adversaire || '')}${c.equipeLigue && c.equipeLigue !== c.adversaire ? `<small>${esc(c.equipeLigue)}</small>` : ''}</td><td><span class="lieu ${c.domicile ? 'dom' : 'ext'}">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td class="mut">${esc(c.rencontre || '')}</td><td>${res}</td>${ed ? `<td><button class="x-del" data-act="calDel" data-id="${esc(c.id)}" title="Retirer du calendrier" aria-label="Retirer du calendrier">✕</button></td>` : ''}</tr>`;
+  }
+  h += `<div class="deco scroll cal-t"><table><colgroup><col style="width:140px"><col style="width:90px"><col><col style="width:130px"><col style="width:110px"><col style="width:190px">${ed ? '<col style="width:56px">' : ''}</colgroup><thead><tr><th class="g">Date</th><th>Journée</th><th class="g">Adversaire</th><th>Lieu</th><th>Rencontre</th><th>Résultat</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${corps}</tbody></table></div>`;
   return h;
 }
 function lierCalendrier(c) {
@@ -1758,9 +1776,10 @@ document.addEventListener('click', async ev => {
     case 'pack': toutEnUne(d.k, d.sel, d.nom); break;
     case 'deplie': { if (ouvert.has(d.g)) ouvert.delete(d.g); else ouvert.add(d.g); const y = scrollY; render(); scrollTo(0, y); break; }
     case 'dlAll': { const cvs = [...document.querySelectorAll('#cards canvas')]; for (const cv of cvs) { await telecharger(cv, cv.dataset.nom); await new Promise(r => setTimeout(r, 400)); } break; }
+    case 'calForm': st.tab.calForm = !st.tab.calForm; render(); break;
     case 'calAdd': {
       const date = $('#c-date').value, adv = $('#c-adv').value.trim(), code = $('#c-code').value.trim(); if (!date || !adv || !code) { toast('Date, journée et adversaire sont nécessaires'); break; }
-      const comp = $('#c-comp').value; const c = { id: date + '-' + S.norm(adv).toLowerCase().slice(0, 20), date, competition: comp, phase: comp === 'COUPE' ? 'COUPE' : $('#c-phase').value, code, adversaire: adv, domicile: $('#c-dom').value === '1' };
+      const comp = $('#c-comp').value; const c = { id: date + '-' + S.norm(adv).toLowerCase().slice(0, 20), date, heure: $('#c-heure')?.value || '', competition: comp, phase: comp === 'COUPE' ? 'COUPE' : $('#c-phase').value, code, adversaire: adv, domicile: $('#c-dom').value === '1' };
       ecrire('calendrier/' + c.id, c); st.cal.push(c); lierCalendrier(c); toast('Ajouté au calendrier'); render(); break;
     }
     case 'calDel': effacer('calendrier/' + d.id); break;
