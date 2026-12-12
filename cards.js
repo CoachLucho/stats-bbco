@@ -195,7 +195,7 @@ export function drawMatch(c, d) {
   enteteCompact(c, d, L.length ? `OBJECTIFS DU MATCH : ${nOk} / ${nMes} ATTEINTS` : '');
   const ob = k => L.find(o => o.k === k), obP = (k, pre) => { const o = ob(k); return o ? { ...o, pre } : null; };
   const pc0 = (a, b) => b ? Math.round(100 * a / b) + ' %' : '-', fr = (a, b) => b ? a / b : 0;
-  const GW = 302, X1 = 40, X2 = 356, G = 10, YB = 186;
+  const GW = 290, X1 = 40, X2 = 346, G = 10, YB = 186;
   let y = YB;
   y = blocC(c, X1, y, GW, 'TIRS', [
     { lab: '2 points', frac: `${e.m2}/${e.a2}`, val: pc0(e.m2, e.a2), bar: fr(e.m2, e.a2) }, { lab: '3 points', frac: `${e.m3}/${e.a3}`, val: pc0(e.m3, e.a3), bar: fr(e.m3, e.a3) },
@@ -217,23 +217,24 @@ export function drawMatch(c, d) {
     { lab: 'Rendement déf.', sous: 'encaissés / possession', val: f2(pd ? e.ptsAdv / pd : null), coul: NOIR }]) + G;
   blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb], ob: [obP('bg', 'BG'), obP('pb', 'PB')] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }]);
   // tableau joueurs
-  const cols = [['#', 56, 'num'], ['JOUEUR', 246, 'nom'], ['MIN', 86, 'min'], ['PTS', 78, 'pts'], ['2 PTS', 100, 'p2'], ['3 PTS', 100, 'p3'], ['LF', 100, 'lf'], ['RO', 62, 'ro'], ['RD', 62, 'rd'], ['BG', 62, 'bg'], ['PB', 62, 'pb'], ['FP', 62, 'fp'], ['ÉVAL', 86, 'ev']];
-  const X0 = 688, Y0 = 186, TW = 1192; let x = X0;
+  const cols = [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 82, 'min'], ['PTS', 70, 'pts'], ['2 PTS', 84, 'p2'], ['%', 64, 'q2'], ['3 PTS', 74, 'p3'], ['%', 64, 'q3'], ['LF', 78, 'lf'], ['%', 64, 'ql'], ['RO', 56, 'ro'], ['RD', 56, 'rd'], ['BG', 56, 'bg'], ['PB', 56, 'pb'], ['FP', 56, 'fp'], ['ÉVAL', 74, 'ev']];
+  const X0 = 652, Y0 = 186, TW = 1244; let x = X0;
   const rows = joueurs.slice().sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
   const rh = Math.min(62, Math.floor(730 / Math.max(rows.length + 1, 1)));
   c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + (rows.length + 1) * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
   titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
-  cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 29, `bold 18px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
-  const MET = { min: [s => s.sec, 1], pts: [s => s.pts, 1], p2: [s => pctMin(s.m2, s.a2, 3), 1], p3: [s => pctMin(s.m3, s.a3, 2), 1], lf: [s => pctMin(s.lfm, s.lfa, 2), 1], ro: [s => s.ro, 1], rd: [s => s.rd, 1], bg: [s => s.bg, 1], pb: [s => s.pb, -1], fp: [s => s.fp, 1], ev: [s => s.ev, 1] };
+  cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 8 : w / 2), Y0 + 29, `bold 17px ${SA}`, l === '%' ? '#e9bd6c' : '#fff', i === 1 ? 'left' : 'center', w, 1));
+  const MET = { min: [s => s.sec, 1], pts: [s => s.pts, 1], q2: [s => pctMin(s.m2, s.a2, 3), 1], q3: [s => pctMin(s.m3, s.a3, 2), 1], ql: [s => pctMin(s.lfm, s.lfa, 2), 1], ro: [s => s.ro, 1], rd: [s => s.rd, 1], bg: [s => s.bg, 1], pb: [s => s.pb, -1], fp: [s => s.fp, 1], ev: [s => s.ev, 1] };
   const EX = {}; for (const k in MET) { const g = extremes(rows.map(r => MET[k][0](r.s)), MET[k][1]); EX[k] = s => g(MET[k][0](s)); }
   rows.forEach((r, k) => {
     const y = Y0 + 48 + k * rh; c.fillStyle = k % 2 ? '#fff' : '#faf6f6'; c.fillRect(X0 + 2, y, TW - 4, rh);
-    const s = r.s; const vals = { num: String(r.j?.num ?? ''), nom: r.nom, min: mmss(s.sec), pts: String(s.pts), p2: `${s.m2}/${s.a2}`, p3: `${s.m3}/${s.a3}`, lf: `${s.lfm}/${s.lfa}`, ro: s.ro, rd: s.rd, bg: s.bg, pb: s.pb, fp: s.fp, ev: String(s.ev) };
+    const pq = (m, a) => a ? Math.round(100 * m / a) + '%' : '–';
+    const s = r.s; const vals = { num: String(r.j?.num ?? ''), nom: r.nom, min: mmss(s.sec), pts: String(s.pts), p2: `${s.m2}/${s.a2}`, q2: pq(s.m2, s.a2), p3: `${s.m3}/${s.a3}`, q3: pq(s.m3, s.a3), lf: `${s.lfm}/${s.lfa}`, ql: pq(s.lfm, s.lfa), ro: s.ro, rd: s.rd, bg: s.bg, pb: s.pb, fp: s.fp, ev: String(s.ev) };
     cols.forEach(([l, w, k2], i) => {
-      const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = y + rh / 2;
+      const cx = xs[i] + (i === 1 ? 8 : w / 2), cy = y + rh / 2;
       if (k2 === 'num') { c.fillStyle = NOIR; c.beginPath(); c.arc(cx, cy, 17, 0, 7); c.fill(); txt(c, vals.num, cx, cy + 8, `22px ${CO}`, '#fff'); return; }
-      const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `32px ${CO}`;
-      txtX(c, String(vals[k2]), cx, cy + 11, font, EX[k2] ? EX[k2](s) : '', i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 16);
+      const font = k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : k2[0] === 'q' ? `28px ${CO}` : `32px ${CO}`;
+      txtX(c, String(vals[k2]), cx, cy + 11, font, EX[k2] ? EX[k2](s) : '', i === 1 ? 'left' : 'center', i === 1 ? w - 14 : w - 12);
     });
   });
   // ligne Équipe : total des joueurs, pastille bleue / orange selon les objectifs du match
@@ -241,10 +242,11 @@ export function drawMatch(c, d) {
     const sec = rows.reduce((a, r) => a + (r.s.sec || 0), 0), yE = Y0 + 48 + rows.length * rh, Cb = d.cibles || {};
     const ob = (k, v) => { const o = Cb[k]; if (!o || v == null) return ''; return (o[0] === 'min' ? v >= o[1] : v <= o[1]) ? 'obok' : 'obko'; };
     c.fillStyle = '#ece6e6'; c.fillRect(X0 + 2, yE, TW - 4, rh); c.fillStyle = NOIR; c.fillRect(X0 + 2, yE, TW - 4, 2);
-    const vals = { nom: 'Équipe', min: sec ? Math.round(sec / 60) + ' min' : '–', pts: String(t.pts), p2: `${t.m2}/${t.a2}`, p3: `${t.m3}/${t.a3}`, lf: `${t.lfm}/${t.lfa}`, ro: t.ro, rd: t.rd, bg: t.bg, pb: t.pb, fp: t.fp, ev: String(t.ev) };
-    const exo = { pts: ob('off', t.pts), lf: ob('lfa', t.lfa), bg: ob('bg', t.bg), pb: ob('pb', t.pb), fp: ob('fp', t.fp) };
-    cols.forEach(([l, w, k2], i) => { if (k2 === 'num') return; const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = yE + rh / 2;
-      txtX(c, String(vals[k2]), cx, cy + 11, k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `32px ${CO}`, exo[k2] || '', i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 16); }); }
+    const pq = (m, a) => a ? Math.round(100 * m / a) + '%' : '–';
+    const vals = { nom: 'Équipe', min: sec ? Math.round(sec / 60) + ' min' : '–', pts: String(t.pts), p2: `${t.m2}/${t.a2}`, q2: pq(t.m2, t.a2), p3: `${t.m3}/${t.a3}`, q3: pq(t.m3, t.a3), lf: `${t.lfm}/${t.lfa}`, ql: pq(t.lfm, t.lfa), ro: t.ro, rd: t.rd, bg: t.bg, pb: t.pb, fp: t.fp, ev: String(t.ev) };
+    const exo = { pts: ob('off', t.pts), lf: ob('lfa', t.lfa), ql: ob('lfp', t.lfa ? 100 * t.lfm / t.lfa : null), bg: ob('bg', t.bg), pb: ob('pb', t.pb), fp: ob('fp', t.fp) };
+    cols.forEach(([l, w, k2], i) => { if (k2 === 'num') return; const cx = xs[i] + (i === 1 ? 8 : w / 2), cy = yE + rh / 2;
+      txtX(c, String(vals[k2]), cx, cy + 11, k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `28px ${CO}`, exo[k2] || '', i === 1 ? 'left' : 'center', i === 1 ? w - 14 : w - 12); }); }
   const yL = Y0 + 64 + (rows.length + 1) * rh + 16;
   c.fillStyle = JAUNE; rr(c, X0, yL - 17, 20, 20, 5); c.fill(); txt(c, 'meilleur', X0 + 26, yL, `17px ${NA}`, '#555', 'left');
   c.fillStyle = ROUGE_X; rr(c, X0 + 100, yL - 17, 20, 20, 5); c.fill(); txt(c, 'moins bon', X0 + 126, yL, `17px ${NA}`, '#555', 'left');
