@@ -189,19 +189,42 @@ function aTraiter(m) {
 
 // ---------------- vue : matchs ----------------
 function vMatchs() {
-  const ms = filtre(st.matchs);
-  if (!ms.length) return `<div class="card"><h2>Aucun match</h2><p>${canEdit() ? 'Importez un match, ou restaurez une sauvegarde dans Réglages.' : 'Aucun match enregistré pour l’instant.'}</p>${canEdit() ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>`;
-  let grp = '';
-  const rows = ms.map(m => {
-    const e = m.stats?.equipe || {}; const res = e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N';
-    const t = canEdit() ? aTraiter(m).length : 0;
-    const g = compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + m.phase;
-    const head = g !== grp ? (grp = g, `<tr><th colspan="4">${esc(g)}</th></tr>`) : '';
-    return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td><b>${esc(m.code)}</b> · ${esc(m.adversaire || 'adversaire ?')} <span class="mut">${esc(frDate(m.date))}</span></td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : 'CSV + feuille'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
+  // tout le calendrier connu (joués et à jouer) + les matchs enregistrés hors calendrier
+  const auj = new Date().toLocaleDateString('fr-CA'), ed = canEdit();
+  const cal = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
+  const lies = new Set(), lignes = [];
+  for (const c of cal) {
+    const m = st.matchs.find(x => x.calId === c.id) || st.matchs.find(x => !x.calId && x.id === matchId(c.competition || 'REG', c.phase, c.code));
+    if (m) lies.add(m.id);
+    lignes.push({ c, m, comp: c.competition || 'REG', phase: c.phase, date: c.date || m?.date || '' });
+  }
+  for (const m of filtre(st.matchs)) if (!lies.has(m.id)) lignes.push({ m, comp: compOf(m), phase: m.phase, date: m.date || '' });
+  if (!lignes.length) return `<div class="card"><h2>Aucun match</h2><p>${ed ? 'Ajoutez le calendrier, importez un match, ou restaurez une sauvegarde dans Réglages.' : 'Aucun match enregistré pour l’instant.'}</p>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>`;
+  const ordreG = l => l.comp === 'COUPE' ? 90 : Math.max(0, S.PHASES.indexOf(l.phase));
+  lignes.sort((x, y) => ordreG(x) - ordreG(y) || (x.date || '9').localeCompare(y.date || '9') || S.tri(x.m || x.c, y.m || y.c));
+  const prochain = lignes.filter(l => !l.m && l.date >= auj).sort((x, y) => x.date.localeCompare(y.date))[0];
+  let grp = '', nManq = 0;
+  const rows = lignes.map((l, i) => {
+    const { c, m } = l, g = l.comp === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + (l.phase || '?');
+    const head = g !== grp ? (grp = g, `<tr><th colspan="5">${esc(g)}</th></tr>`) : '';
+    const code = (m || c).code, adv = (m?.adversaire || c?.adversaire) || 'adversaire ?';
+    const lieu = c ? `<span class="mut">${c.domicile ? 'Domicile' : c.domicile === false ? 'Extérieur' : ''}</span>` : '';
+    const titre = `<td><b>${esc(code)}</b> · ${esc(adv)} <span class="mut">${esc(frDate(l.date))}${c?.heure && !m ? ' · ' + esc(c.heure) : ''}</span></td>`;
+    if (m) {
+      const e = m.stats?.equipe || {}; const res = e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N';
+      const t = ed ? aTraiter(m).length : 0;
+      return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'">${titre}<td>${lieu}</td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : 'CSV + feuille'}${c ? '' : ' · hors calendrier'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
+    }
+    if (l.date && l.date < auj) {
+      nManq++;
+      return head + `<tr class="manque">${titre}<td>${lieu}</td><td class="mut">–</td><td><b style="color:var(--rouge)">Joué · statistiques manquantes</b></td><td>${ed ? `<button class="mini" data-act="impCal" data-id="${esc(c.id)}">Importer</button>` : ''}</td></tr>`;
+    }
+    const pro = prochain && l === prochain;
+    return head + `<tr class="avenir">${titre}<td>${lieu}</td><td class="mut">–</td><td>${pro ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
-  const prochains = st.cal.filter(c => (st.comp === 'ALL' || (c.competition || 'REG') === st.comp) && c.date >= new Date().toLocaleDateString('fr-CA') && !st.matchs.some(m => m.calId === c.id)).slice(0, 3);
-  return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs</h2>${canEdit() ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
-  ${prochains.length ? `<div class="bloc"><span class="lab" style="color:#fff">À venir</span>${prochains.map(c => `<span class="pill">${esc(frDate(c.date))} · ${esc(c.adversaire)}</span>`).join('')}</div>` : ''}
+  return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
+  ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span><span class="pill">${esc(frDate(prochain.date))}${prochain.c?.heure ? ' · ' + esc(prochain.c.heure) : ''} · ${esc(prochain.c?.adversaire || '')} · ${prochain.c?.domicile ? 'domicile' : 'extérieur'}</span></div>` : ''}
+  ${ed && nManq ? `<p class="mut" style="margin:-4px 0 12px">${nManq} match(s) joué(s) sans statistiques : bouton « Importer » sur la ligne, ou import groupé pour en faire plusieurs d’un coup.</p>` : ''}
   <div class="card scroll" style="padding:0"><table><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -209,7 +232,8 @@ function vMatchs() {
 const optsH = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
 function vImport() {
   const f = st.files || {};
-  let h = `<h2 style="margin-bottom:12px">Importer un match</h2>
+  const cib = f.cible && st.cal.find(x => x.id === f.cible);
+  let h = `<h2 style="margin-bottom:12px">Importer un match</h2>${cib ? `<div class="bloc"><span class="lab" style="color:#fff">Match à importer</span><span class="pill">${esc(libCal(cib))} · ${esc(frDate(cib.date))}</span><span class="grow"></span><button class="mini ghost" data-act="cibleX" style="background:transparent;color:#fff;border-color:#fff">Autre match</button></div>` : ''}
   <div class="card"><div class="grid2">
    <label class="drop ${f.csv ? 'has' : ''}"><span class="lab">1. Export CSV Donkidunk ou Excel du match</span><br><b>${f.csv ? esc(f.csv.name) : 'Choisir le fichier (.csv ou .xlsx)'}</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm" data-in="csv"></label>
    <label class="drop ${f.pdfs?.length ? 'has' : ''}"><span class="lab">2. Résumé + feuille de match (PDF)</span><br><b>${f.pdfs?.length ? f.pdfs.map(p => esc(p.name)).join('<br>') : 'Choisir les deux PDF'}</b><br><input type="file" accept=".pdf,application/pdf" multiple data-in="pdfs"></label>
@@ -387,8 +411,8 @@ async function construireMatch(csvFile, R, Fe, def = {}) {
     if (!R) { const c0 = chercheCal(m.date, m.adversaire, m.rencontre); if (c0 && c0.domicile === false) side = 'B'; }
     m.officiel.qt = Fe.qt.map(q => q && q.a != null ? (side === 'B' ? { n: q.b, e: q.a } : { n: q.a, e: q.b }) : null);
   }
-  const c = chercheCal(m.date, m.adversaire, m.rencontre);
-  if (c) { m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; if (!m.adversaire) m.adversaire = c.adversaire; else m.adversaire = c.adversaire || m.adversaire; if (m.domicile == null && c.domicile != null) m.domicile = c.domicile; }
+  const c = chercheCal(m.date, m.adversaire, m.rencontre) || (def.cible ? st.cal.find(x => x.id === def.cible) : null);
+  if (c) { if (!m.date) m.date = c.date; m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; if (!m.adversaire) m.adversaire = c.adversaire; else m.adversaire = c.adversaire || m.adversaire; if (m.domicile == null && c.domicile != null) m.domicile = c.domicile; }
   m.id = matchId(m.competition, m.phase, m.code);
   const ex = st.matchs.find(x => x.id === m.id);
   if (ex && !R) { const qt = m.officiel.qt; reprendre(m, ex); if (qt) m.officiel.qt = qt; }
@@ -407,6 +431,7 @@ async function lirePdfs(files) {
 }
 async function analyser() {
   const f = st.files; f.comp = $('#i-comp').value; f.phase = $('#i-phase').value; f.code = $('#i-code').value.trim() || 'A1';
+  const cb = f.cible && st.cal.find(x => x.id === f.cible); if (cb && (cb.code !== f.code || (cb.competition || 'REG') !== f.comp)) delete f.cible;
   st.busy = 'Lecture des fichiers…'; st.draft = null; render();
   try { const { R, Fe } = await lirePdfs(f.pdfs); st.draft = await construireMatch(f.csv, R, Fe, f); }
   catch (e) { console.error(e); toast('Lecture impossible : ' + (e.message || e)); }
@@ -1159,6 +1184,13 @@ document.addEventListener('click', async ev => {
       location.hash = 'm-' + m.id; break;
     }
     case 'lotVoir': { const it = st.lot.items[+d.i]; st.draft = it.m; st.files = { csv: it.csv, pdfs: it.pdfs }; render(); scrollTo(0, 0); break; }
+    case 'impCal': {
+      const c = st.cal.find(x => x.id === d.id); if (!c) break;
+      const comp = c.competition || 'REG';
+      st.files = { comp, phase: comp === 'COUPE' ? (st.files?.phase || 'P2') : c.phase, code: c.code, cible: c.id }; st.draft = null;
+      location.hash = 'import'; render(); scrollTo(0, 0); break;
+    }
+    case 'cibleX': if (st.files) { delete st.files.cible; } render(); break;
     case 'lotRetour': st.draft = null; render(); break;
     case 'lotVider': if (confirm('Vider la liste de l’import groupé ? (les matchs déjà enregistrés restent enregistrés)')) { st.lot = null; st.draft = null; render(); } break;
     case 'lotSave': {

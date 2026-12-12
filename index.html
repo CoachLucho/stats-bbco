@@ -36,6 +36,7 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 .pill.noir{background:var(--noir)}.pill.blanc{background:#fff;color:var(--rouge)}.pill.or{background:transparent;border:1.5px solid var(--or);color:var(--or)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
+tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
 </style>
 </head>
 <body>
@@ -185,6 +186,7 @@ html.vue-fiches #app table tbody tr.enf{background:#f4ece1;margin-left:14px;bord
 html.vue-fiches #app table tbody tr.enf.dernier{border-bottom:2px solid var(--rouge)}
 html.vue-fiches #app .ev tbody tr>*{color:inherit}
 @media(max-width:360px){html.vue-fiches #app table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
+html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;background:var(--noir);border-color:var(--noir);padding:8px 12px;margin:16px 0 8px}html.vue-fiches #app table tbody tr>th[colspan]:only-child{color:#fff!important;font:700 12px "Sans"!important;letter-spacing:.14em;text-transform:uppercase;border-bottom:0!important}html.vue-fiches #app table tbody tr>th[colspan]:only-child::before{content:none}html.vue-fiches #app table tbody tr.manque{border-left:5px solid var(--rouge);background:#fff6f5}
 </style>
 <header><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button><div class="in">
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
@@ -194,7 +196,7 @@ html.vue-fiches #app .ev tbody tr>*{color:inherit}
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.1.1</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.1.2</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
