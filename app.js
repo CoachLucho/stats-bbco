@@ -1,7 +1,7 @@
 import * as S from './stats.js';
 import * as E from './emarque.js';
 import * as CAL from './calffbb.js';
-import { drawTeam, drawPlayer, drawMatch, drawSystemes, mmss, W, H, MW, MH } from './cards.js';
+import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawOrga, orgaH, OW, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
 const FIREBASE = {
@@ -156,6 +156,7 @@ function render() {
   if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = vMatchs(); return; }
   app.innerHTML = fn(id);
   if (v === 'bilans') drawBilans();
+  if (v === 'calendrier' && st.tab.calV === 'orga' && st.tab.orgaImg) dessinerOrga();
   if (v === 'm' && (st.tab[id] || 'synthese') === 'visuel') drawVisuelMatch(id);
   if (v === 'm' && st.tab[id] === 'events') setTimeout(() => evEditor(st.matchs.find(x => x.id === id), false), 0);
 }
@@ -261,11 +262,11 @@ function vCalImport() {
     h += `<div class="row" style="margin:14px 0 8px;align-items:end"><span class="grow"><b>Poule ${esc(I.poule)}</b> · ${I.equipes.length} équipes · ${I.matchs.length} matchs de BBCO</span>
       <label>Compétition<br><select data-calcomp><option value="REG" ${I.comp !== 'COUPE' ? 'selected' : ''}>Championnat régional</option><option value="COUPE" ${I.comp === 'COUPE' ? 'selected' : ''}>Coupe de l'Oise</option></select></label>
       <label>Phase<br><select data-calphase>${optsH(S.PHASES, I.phase)}</select></label></div>
-    <div class="deco scroll"><table style="font:500 15px 'Sans'"><thead><tr><th></th><th>Journée</th><th>Date</th><th>Heure</th><th>Lieu</th><th class="g">Adversaire (nom affiché)</th><th>Rencontre</th><th class="g">Dans l’appli</th></tr></thead><tbody>
-    ${I.matchs.map((x, i) => { const ex = calExistant(x, I); const diff = ex && (ex.date !== x.date || (ex.heure || '') !== (x.heure || '') || ex.domicile !== x.domicile || String(ex.rencontre || '') !== String(x.rencontre));
+    <div class="deco scroll"><table style="font:500 15px 'Sans'"><thead><tr><th></th><th>Journée</th><th>Date</th><th>Heure</th><th>Lieu</th><th class="g">Adversaire (nom affiché)</th><th>Rencontre · salle</th><th class="g">Dans l’appli</th></tr></thead><tbody>
+    ${I.matchs.map((x, i) => { const ex = calExistant(x, I); const diff = ex && (ex.date !== x.date || (ex.heure || '') !== (x.heure || '') || ex.domicile !== x.domicile || String(ex.rencontre || '') !== String(x.rencontre) || (x.salle && (ex.salle || '') !== x.salle));
       return `<tr><td><input type="checkbox" data-calok="${i}" ${x.ok ? 'checked' : ''}></td><td><b>${esc(x.code)}</b></td><td>${esc(frDate(x.date))}</td><td>${esc(x.heure || '')}</td><td>${x.domicile ? 'Domicile' : 'Extérieur'}</td>
-      <td class="nom"><input data-calnom="${esc(x.complet)}" value="${esc(I.noms[x.complet] || '')}" style="width:100%;min-width:160px"><small>${esc(x.complet)}</small></td><td>${esc(x.rencontre || '')}</td>
-      <td class="g">${!ex ? 'nouveau' : diff ? `<b style="color:var(--rouge)">mis à jour</b> <small class="mut">(avant : ${esc(frDate(ex.date))}${ex.heure ? ' ' + esc(ex.heure) : ''})</small>` : '<span class="mut">déjà au calendrier</span>'}</td></tr>`; }).join('')}
+      <td class="nom"><input data-calnom="${esc(x.complet)}" value="${esc(I.noms[x.complet] || '')}" style="width:100%;min-width:160px"><small>${esc(x.complet)}</small></td><td>${esc(x.rencontre || '')}${x.salle ? `<small style="display:block" class="mut">${esc(x.salle)}</small>` : ''}</td>
+      <td class="g">${!ex ? 'nouveau' : diff ? (ex.date === x.date && (ex.heure || '') === (x.heure || '') ? `<b style="color:var(--rouge)">${x.salle && !ex.salle ? 'salle ajoutée' : 'mis à jour'}</b>` : `<b style="color:var(--rouge)">mis à jour</b> <small class="mut">(avant : ${esc(frDate(ex.date))}${ex.heure ? ' ' + esc(ex.heure) : ''})</small>`) : '<span class="mut">déjà au calendrier</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>
     <p class="mut" style="margin:8px 0">Vérifiez la phase et les noms affichés (modifiables, gardés pour les prochains calendriers). Un match déjà au calendrier est mis à jour sans perdre ses statistiques.</p>
     <div class="row"><button data-act="calImpSave" ${nOk ? '' : 'disabled'}>Ajouter au calendrier (${nOk} match${nOk > 1 ? 's' : ''})</button><button class="ghost" data-act="calImpX">Annuler</button></div>`;
@@ -290,7 +291,7 @@ async function lireCalendrier(file) {
       const anciens = [...new Set([...st.cal, ...st.matchs].map(c => c.adversaire).filter(Boolean))].sort((a, b) => a.length - b.length), noms = {};
       for (const x of R.matchs) { x.complet = x.adversaire; x.ok = true; noms[x.complet] = noms[x.complet] || CAL.nomCourt(x.complet, st.cfg.nomsEquipes || {}, anciens); }
       Object.assign(st.calImp, { poule: R.poule, equipes: R.equipes, matchs: R.matchs, noms, phase, comp: 'REG' });
-      for (const x of R.matchs) { const ex = calExistant(x, st.calImp); x.ok = !(ex && ex.date === x.date && (ex.heure || '') === (x.heure || '') && ex.domicile === x.domicile && String(ex.rencontre || '') === String(x.rencontre)); }
+      for (const x of R.matchs) { const ex = calExistant(x, st.calImp); x.ok = !(ex && ex.date === x.date && (ex.heure || '') === (x.heure || '') && ex.domicile === x.domicile && String(ex.rencontre || '') === String(x.rencontre) && (!x.salle || (ex.salle || '') === x.salle)); }
     }
   } catch (e) { console.error(e); st.calImp.erreur = 'Lecture impossible : ' + (e.message || e); }
   st.busy = null; render();
@@ -299,7 +300,7 @@ function enregistrerCalendrier() {
   const I = st.calImp; if (!I) return; let n = 0, maj = 0;
   for (const x of I.matchs.filter(x => x.ok)) {
     const ex = calExistant(x, I), adv = (I.noms[x.complet] || x.complet).trim();
-    const c = { ...(ex || {}), id: ex?.id || `${x.date}-${I.comp === 'COUPE' ? 'coupe' : I.phase}-${x.code}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-'), date: x.date, heure: x.heure || '', competition: I.comp, phase: I.comp === 'COUPE' ? 'COUPE' : I.phase, code: x.code, adversaire: adv, domicile: x.domicile, rencontre: x.rencontre || '', equipeLigue: x.complet };
+    const c = { ...(ex || {}), id: ex?.id || `${x.date}-${I.comp === 'COUPE' ? 'coupe' : I.phase}-${x.code}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-'), date: x.date, heure: x.heure || '', competition: I.comp, phase: I.comp === 'COUPE' ? 'COUPE' : I.phase, code: x.code, adversaire: adv, domicile: x.domicile, rencontre: x.rencontre || '', equipeLigue: x.complet, ...(x.salle ? { salle: x.salle } : {}) };
     ecrire('calendrier/' + c.id, c);
     const k = st.cal.findIndex(y => y.id === c.id); if (k >= 0) st.cal[k] = c; else st.cal.push(c);
     lierCalendrier(c); ex ? maj++ : n++;
@@ -1560,6 +1561,91 @@ async function partager(cv, nom) {
 }
 
 // ---------------- vue : calendrier ----------------
+// ===== Organisation des matchs (pour les parents) =====
+// règles : sur place 1h15 avant le match ; départ = sur place − (trajet + 10 min, arrondi aux 5 min au-dessus) ; rendez-vous 15 min avant le départ
+const hmn = s => { const m = /^(\d{1,2})[:hH](\d{2})?/.exec(s || ''); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
+const fhm = n => n == null ? '—' : `${Math.floor(n / 60)}h${String(n % 60).padStart(2, '0')}`;
+const titre_ = s => (s || '').toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (a, b, c) => b + c.toUpperCase());
+const MOTS_VIDES = new Set(['UNION', 'SPORTIVE', 'SPORTING', 'DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'BASKET', 'BALL', 'BASKETBALL', 'CLUB', 'BC', 'BCO', 'US', 'AS', 'ASC', 'ASCC', 'SC', 'S', 'M', 'U', 'ABC', 'ESC', 'ES', 'IE', 'CTC', 'JF', 'BB', 'BCM', 'USM', 'USO', 'OLYMPIQUE', 'SUR', 'ET', 'ENTENTE', 'ASSOCIATION', 'SPORTS', 'SPORT', 'B', 'C', 'J', 'F', '2', '3']);
+const motsDe = x => (x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().split(' ');
+const villeDevinee = c => { const mots = motsDe(c.equipeLigue || c.adversaire || '').filter(m => m && !MOTS_VIDES.has(m) && !/^\d+$/.test(m)); return titre_(mots.sort((a, b) => b.length - a.length)[0] || ''); };
+const cleSalle = n => S.norm(n || '');
+function maSalle() {
+  const m = st.cfg.maSalle || {}, dom = st.cal.find(c => c.domicile && c.salle);
+  return { nom: m.nom || (dom ? titre_(dom.salle) : ''), ville: m.ville || 'Beauvais' };
+}
+function infoOrga(c) {
+  const ms = maSalle(), salle = c.domicile ? (c.salle ? titre_(c.salle) : ms.nom) : titre_(c.salle || ''), I = (st.cfg.sallesInfo || {})[cleSalle(salle)] || {};
+  const ville = c.domicile ? ms.ville : (I.ville || villeDevinee(c));
+  const match = hmn(c.heure), surPlace = match == null ? null : match - 75;
+  let depart = null, rdv = null;
+  if (c.domicile) rdv = surPlace;
+  else if (surPlace != null && I.min != null) { depart = surPlace - Math.ceil((I.min + 10) / 5) * 5; rdv = depart - 15; }
+  return { salle, ville, min: c.domicile ? null : I.min ?? null, auto: !!I.auto, peage: c.domicile ? '' : I.peage || '', match, surPlace, depart, rdv, rdvLieu: ms.nom || 'notre salle' };
+}
+function vOrga(rows) {
+  const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
+  const grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
+  const libG = g => g === 'COUPE' ? "Coupe de l'Oise" : 'Phase ' + g;
+  const groupes = [...new Set(rows.map(grp))].sort((a, b) => (a === 'COUPE' ? 90 : S.PHASES.indexOf(a)) - (b === 'COUPE' ? 90 : S.PHASES.indexOf(b)));
+  if (!groupes.length) return '<div class="card"><p class="mut">Aucun match au calendrier.</p></div>';
+  if (!Array.isArray(st.tab.orgaP) || !st.tab.orgaP.some(g => groupes.includes(g))) { const pro = rows.filter(c => c.date >= auj).sort((a, b) => a.date.localeCompare(b.date))[0]; st.tab.orgaP = [pro ? grp(pro) : groupes[groupes.length - 1]]; }
+  const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const ms = maSalle();
+  let h = `<div class="selj"><span class="lab">Phases</span><span class="chips">${groupes.map(g => `<button class="chip ${st.tab.orgaP.includes(g) ? 'on' : ''}" data-act="orgaP" data-k="${g}">${libG(g)}</button>`).join('')}</span><span class="mut">Touchez plusieurs phases pour les réunir dans un même tableau.</span></div>`;
+  h += `<section class="grp" style="margin-bottom:14px"><h4><span>Règles</span><span>calcul automatique</span></h4><div style="padding:10px 14px;font:500 14px 'Sans'">Sur place <b>1h15 avant le match</b> · départ = sur place − (trajet <b>+ 10 min</b>, arrondi aux <b>5 min</b> au-dessus) · rendez-vous <b>15 min avant le départ</b>, à notre salle. À domicile : rendez-vous 1h15 avant le match.</div>
+   <div class="row" style="padding:0 14px 12px;gap:12px;align-items:flex-end;flex-wrap:wrap"><label>Notre salle (rendez-vous et départ)<br><input ${ed ? '' : 'disabled'} data-maSalle="nom" value="${esc(ms.nom)}" placeholder="Salle Robert Porte" style="min-width:240px"></label><label>Ville<br><input ${ed ? '' : 'disabled'} data-maSalle="ville" value="${esc(ms.ville)}" style="min-width:160px"></label><span class="grow"></span>${ed ? `<button class="ghost" data-act="orgaCalc">Calculer les trajets</button>` : ''}<button data-act="orgaImg">Image pour les parents</button></div></section>`;
+  const lig = c => { const o = infoOrga(c), k = cleSalle(o.salle), inp = (attr, v, ph, w) => ed ? `<input class="in-t" ${attr} value="${esc(v ?? '')}" placeholder="${ph}" style="${w ? 'width:' + w : ''}">` : esc(v ?? '–');
+    return `<tr><td class="nom">${esc(frDate(c.date))}<small>${esc(c.code || '')}${c.phase && c.phase !== 'COUPE' ? ' ' + esc(c.phase) : ''}</small></td>
+    <td><span class="vs ${c.domicile ? 'dom' : 'ext'}">${c.domicile ? 'VS' : '@'}</span></td><td class="nom">${esc(c.adversaire || '')}</td>
+    <td>${inp(`type="time" data-orgaH="${esc(c.id)}"`, c.heure || '', '18:00', '88px')}</td>
+    <td>${c.domicile ? `<span class="mut">${esc(o.salle || '—')}</span>` : inp(`data-orgaS="${esc(c.id)}"`, o.salle, 'Nom de la salle')}</td>
+    <td>${c.domicile ? `<span class="mut">${esc(o.ville)}</span>` : inp(`data-orgaV="${esc(k)}"`, o.ville, 'Ville')}</td>
+    <td>${c.domicile ? '<span class="mut">—</span>' : `${inp(`type="number" min="0" data-orgaM="${esc(k)}"`, o.min ?? '', 'min', '64px')}${o.auto ? '<small class="mut">calculé</small>' : ''}`}</td>
+    <td>${c.domicile ? '<span class="mut">—</span>' : inp(`data-orgaT="${esc(k)}"`, o.peage, 'Péage ?')}</td>
+    <td class="big"><b>${fhm(o.rdv)}</b></td><td class="big">${fhm(o.depart)}</td><td class="big">${c.domicile ? '—' : fhm(o.surPlace)}</td></tr>`; };
+  h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle</th><th class="g">Ville</th><th>Trajet (min)</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
+  <p class="mut leg-ext">Salle et ville sont reprises du calendrier de la ligue quand il les donne ; tout reste modifiable, et l’appli retient chaque salle (ville, trajet, péage) pour les matchs suivants. « Calculer les trajets » cherche la salle sur la carte (OpenStreetMap) et le temps de route depuis notre salle ; si la salle n’est pas trouvée, c’est le centre de la ville qui sert.</p>`;
+  if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF</button></div></div></div>`;
+  return h;
+}
+async function dessinerOrga() {
+  const cv = $('#cv-orga'); if (!cv) return;
+  await polices(); const logos = await chargeLogos(), fond = await img('img/fond-match.jpg');
+  const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
+  const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
+  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${o.min} min de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
+  const libs = st.tab.orgaP.map(g => g === 'COUPE' ? "COUPE DE L'OISE" : 'PHASE ' + g.replace('P', '')).join(' + ');
+  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${st.cfg.saison || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
+}
+// temps de trajet : salle trouvée sur la carte (Nominatim / OpenStreetMap), puis itinéraire en voiture (OSRM)
+async function geo(q) {
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(q), { headers: { 'Accept-Language': 'fr' } });
+  const j = await r.json(); return j[0] ? [+j[0].lon, +j[0].lat] : null;
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function calculerTrajets() {
+  const ms = maSalle(); if (!ms.ville) { toast('Indiquez la ville de notre salle'); return; }
+  const rows = st.cal.filter(c => !c.domicile && (st.comp === 'ALL' || (c.competition || 'REG') === st.comp)), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
+  const cibles = new Map(); for (const c of rows.filter(c => st.tab.orgaP.includes(grp(c)))) { const o = infoOrga(c); if (o.ville) cibles.set(cleSalle(o.salle) || 'v:' + S.norm(o.ville), o); }
+  if (!cibles.size) { toast('Aucun déplacement à calculer'); return; }
+  toast('Calcul des trajets…');
+  try {
+    const dep = (ms.nom && await geo(`${ms.nom}, ${ms.ville}`)) || await geo(ms.ville); if (!dep) { toast('Notre salle est introuvable sur la carte'); return; }
+    let n = 0;
+    for (const [k, o] of cibles) {
+      await pause(1100); // la carte libre demande au plus une recherche par seconde
+      let pt = o.salle ? await geo(`${o.salle}, ${o.ville}`) : null; if (!pt) { await pause(1100); pt = await geo(o.ville); }
+      if (!pt) continue;
+      const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${dep[0]},${dep[1]};${pt[0]},${pt[1]}?overview=false`)).json();
+      const sec = r.routes?.[0]?.duration; if (sec == null) continue;
+      const cle = k.startsWith('v:') ? cleSalle(o.salle) : k;
+      st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [cle]: { ...((st.cfg.sallesInfo || {})[cle] || {}), ville: o.ville, min: Math.ceil(sec / 60), auto: true } }; n++;
+    }
+    saveCfg(); render(); toast(`${n} trajet(s) calculé(s) sur ${cibles.size}`);
+  } catch (e) { console.error(e); toast('Calcul impossible (connexion ?) : saisissez les minutes à la main'); }
+}
 const salleDe = c => c.lieu || (c.domicile ? st.cfg.salleDom : st.cfg.salles?.[advNorm(c.adversaire || '')]) || '';
 function vCalendrier() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
@@ -1568,7 +1654,9 @@ function vCalendrier() {
   const joues = rows.filter(c => c.date && c.date < auj).length;
   let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>Calendrier</h2></div>
    <div class="fj-k"><div class="fj-mj"><b>${rows.length}</b><span>match${rows.length > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${joues}</b> joué${joues > 1 ? 's' : ''}</span><span><b>${rows.length - joues}</b> à venir</span></div></div></div>`;
-  if (ed) h += `<div class="row barre-c"><span class="mut grow">Le calendrier sert à reconnaître chaque match à l’import et à connaître dates, adversaires et lieux à l’avance.</span><button onclick="location.hash='import'">Importer un calendrier (PDF)</button><button class="ghost" data-act="calForm">${st.tab.calForm ? 'Fermer' : 'Ajouter un match'}</button></div>`;
+  const cv = st.tab.calV === 'orga' ? 'orga' : 'cal';
+  h += `<div class="row barre-c"><span class="seg2">${[['cal', 'Calendrier'], ['orga', 'Organisation (parents)']].map(([k, l]) => `<button class="${cv === k ? 'on' : ''}" data-act="ptab" data-v="calV" data-k="${k}">${l}</button>`).join('')}</span><span class="grow"></span>${ed && cv === 'cal' ? `<button onclick="location.hash='import'">Importer un calendrier (PDF)</button><button class="ghost" data-act="calForm">${st.tab.calForm ? 'Fermer' : 'Ajouter un match'}</button>` : ''}</div>`;
+  if (cv === 'orga') return h + vOrga(rows);
   if (ed && st.tab.calForm) h += `<section class="grp" style="margin-bottom:16px"><h4><span>Ajouter un match</span><span>Coupe de l’Oise : un tour à la fois (T1, T2… 1/4, 1/2, F)</span></h4><div class="row" style="padding:14px;gap:12px;align-items:flex-end;flex-wrap:wrap">
    <label>Date<br><input id="c-date" type="date"></label>
    <label>Heure<br><input id="c-heure" type="time"></label>
@@ -1630,6 +1718,14 @@ $('#seg').addEventListener('click', e => { const b = e.target.closest('[data-com
 app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
+  if (d.masalle !== undefined) { st.cfg.maSalle = { ...maSalle(), [d.masalle]: t.value.trim() }; saveCfg(); render(); return; }
+  if (d.orgah !== undefined) { const c = st.cal.find(x => x.id === d.orgah); if (c) { c.heure = t.value; ecrire('calendrier/' + c.id, c); render(); } return; }
+  if (d.orgas !== undefined) { const c = st.cal.find(x => x.id === d.orgas); if (c) { c.salle = t.value.trim(); ecrire('calendrier/' + c.id, c); render(); } return; }
+  if (d.orgav !== undefined || d.orgam !== undefined || d.orgat !== undefined) {
+    const k = d.orgav ?? d.orgam ?? d.orgat, I = { ...((st.cfg.sallesInfo || {})[k] || {}) };
+    if (d.orgav !== undefined) I.ville = t.value.trim(); if (d.orgat !== undefined) I.peage = t.value.trim(); if (d.orgam !== undefined) { I.min = t.value === '' ? null : +t.value; I.auto = false; }
+    st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [k]: I }; saveCfg(); render(); return;
+  }
   if (d.callieu !== undefined) {
     const c = st.cal.find(x => x.id === d.callieu); if (!c) return; const v = t.value.trim();
     c.lieu = v; ecrire('calendrier/' + c.id, c);
@@ -1784,6 +1880,9 @@ document.addEventListener('click', async ev => {
     case 'pack': toutEnUne(d.k, d.sel, d.nom); break;
     case 'deplie': { if (ouvert.has(d.g)) ouvert.delete(d.g); else ouvert.add(d.g); const y = scrollY; render(); scrollTo(0, y); break; }
     case 'dlAll': { const cvs = [...document.querySelectorAll('#cards canvas')]; for (const cv of cvs) { await telecharger(cv, cv.dataset.nom); await new Promise(r => setTimeout(r, 400)); } break; }
+    case 'orgaP': { const L = st.tab.orgaP || []; st.tab.orgaP = L.includes(d.k) ? (L.length > 1 ? L.filter(x => x !== d.k) : L) : [...L, d.k]; render(); break; }
+    case 'orgaImg': st.tab.orgaImg = true; render(); setTimeout(() => $('#cv-orga')?.scrollIntoView({ behavior: 'smooth' }), 300); break;
+    case 'orgaCalc': calculerTrajets(); break;
     case 'calForm': st.tab.calForm = !st.tab.calForm; render(); break;
     case 'calAdd': {
       const date = $('#c-date').value, adv = $('#c-adv').value.trim(), code = $('#c-code').value.trim(); if (!date || !adv || !code) { toast('Date, journée et adversaire sont nécessaires'); break; }

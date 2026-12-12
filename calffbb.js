@@ -29,6 +29,9 @@ function lignes(items) {
 }
 
 export function parseCalendrier(pages, motCle = 'BEAUVAIS') {
+  if (pages.some(items => /Retour\s*:\s*rencontre/i.test(items.map(i => i.s).join(' ')))) {
+    const r = parseParJournee(pages, motCle); if (r.poule) return r;
+  }
   const K = norm(motCle);
   const poules = new Map(); let cur = null;
   const poule = nom => { if (!poules.has(nom)) poules.set(nom, { nom, equipes: [], rows: [] }); return poules.get(nom); };
@@ -108,4 +111,44 @@ export function nomCourt(complet, dejaVus = {}, anciens = []) {
   for (const a of anciens) { const mots = norm(a).split(' ').filter(m => m.length >= 4); if (mots.length && mots.every(m => C.includes(m))) return a; }
   const petits = new Set(['DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'ET', 'SUR']);
   return complet.toLowerCase().split(/(\s+|-)/).map((m, i) => /^(bc|bcm|abc|ascc|us|as|asc|sc|jf|esm|essm|ctc|ie|bco|cs|usm|uso|sco)$/i.test(m) ? m.toUpperCase() : petits.has(m.toUpperCase()) && i ? m : m.charAt(0).toUpperCase() + m.slice(1)).join('');
+}
+
+// ---- 2e format de la ligue : « Calendrier de poule » par journée, avec heure, dérogation et salle (aller et retour)
+function parseParJournee(pages, motCle) {
+  const K = norm(motCle), poules = new Map();
+  for (const items0 of pages) {
+    const items = items0.filter(i => i.s && i.s.trim()).map(i => ({ ...i, s: i.s.trim() }));
+    const ligneTxt = items.slice().sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).join(' ');
+    const mp = /Calendrier de la poule\s*:\s*(\S+)/i.exec(ligneTxt); if (!mp) continue;
+    const P = poules.get(mp[1]) || { nom: mp[1], rows: [] }; poules.set(mp[1], P);
+    const hx = items.find(i => i.s === 'Heure')?.x ?? 400, dx = items.find(i => i.s === 'Date')?.x ?? 340, bx = items.find(i => /^Rencontre/.test(i.s))?.x ?? 160;
+    // journées : « Journée 1 du 07/11/2026 »
+    const J = items.filter(i => /^Journ[ée]e/.test(i.s)).map(i => { const l = items.filter(x => Math.abs(x.y - i.y) < 3).sort((a, b) => a.x - b.x).map(x => x.s).join(' '); const m = /Journ[ée]e\s*(\d+)\s*du\s*(\d{2}\/\d{2}\/\d{4})/.exec(l); return m ? { y: i.y, n: +m[1], date: m[2] } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+    const nums = items.filter(i => /^\d{3,6}$/.test(i.s) && i.x < bx - 40);
+    for (const N of nums) {
+      const j = J.filter(x => x.y < N.y).pop(); if (!j) continue;
+      const pres = (y, f) => items.filter(i => Math.abs(i.y - y) <= f);
+      const bloc = pres(N.y, 9).filter(i => !/^Retour/.test(i.s) && i !== N);
+      const nomDe = (x0, x1) => bloc.filter(i => i.x >= x0 && i.x < x1 && !/^\d{2}[:h]\d{2}$/.test(i.s) && !/^\d{2}\/\d{2}\/\d{4}$/.test(i.s)).sort((a, b) => a.y - b.y || a.x - b.x).map(i => i.s).reduce((a, b) => a ? (a.endsWith('-') ? a + b : a + ' ' + b) : b, '');
+      const eqA = nomDe(N.x + 5, bx), eqB = nomDe(bx, dx - 15);
+      const surLigne = y => { const L = pres(y, 6), h = L.find(i => /^\d{1,2}[:h]\d{2}$/.test(i.s) && i.x > dx); return { heure: h ? h.s.replace('h', ':') : '', salle: h ? L.filter(i => i.x > h.x + h.w + 2).sort((a, b) => a.x - b.x).map(i => i.s).join(' ') : '', derog: (pres(y, 9).find(i => /^\d{2}\/\d{2}\/\d{4}$/.test(i.s) && i.x >= dx - 25 && i.x < hx) || {}).s || '' }; };
+      const yA = (bloc.find(i => /^\d{1,2}[:h]\d{2}$/.test(i.s)) || N).y, A = surLigne(yA);
+      const ret = items.filter(i => i.y > N.y + 5 && i.y < N.y + 40).sort((a, b) => a.y - b.y).find(i => /Retour/.test(i.s));
+      let R = null;
+      if (ret) { const l = items.filter(x => Math.abs(x.y - ret.y) < 3).sort((a, b) => a.x - b.x).map(x => x.s).join(' '), m = /rencontre\s*n°\s*(\d+)\s*le\s*(\d{2}\/\d{2}\/\d{4})/i.exec(l); if (m) R = { n: m[1], date: m[2], ...surLigne(ret.y) }; }
+      P.rows.push({ j: j.n, nA: N.s, dateA: iso(A.derog || j.date), heureA: A.heure, salleA: A.salle, dom: eqA, ext: eqB, nR: R?.n || '', dateR: R ? iso(R.derog || R.date) : '', heureR: R?.heure || '', salleR: R?.salle || '' });
+    }
+  }
+  const Pk = [...poules.values()].find(p => p.rows.some(r => norm(r.dom).includes(K) || norm(r.ext).includes(K)));
+  if (!Pk) return { poule: null, equipes: [], matchs: [], poules: [...poules.keys()] };
+  const equipes = [...new Set(Pk.rows.flatMap(r => [r.dom, r.ext]).filter(Boolean))];
+  const matchs = [];
+  for (const r of Pk.rows) {
+    const nous = x => norm(x).includes(K); if (!nous(r.dom) && !nous(r.ext)) continue;
+    const dom = nous(r.dom), adv = dom ? r.ext : r.dom;
+    matchs.push({ code: 'A' + r.j, date: r.dateA, heure: r.heureA, domicile: dom, adversaire: adv, rencontre: r.nA, salle: r.salleA });
+    if (r.nR) matchs.push({ code: 'R' + r.j, date: r.dateR, heure: r.heureR, domicile: !dom, adversaire: adv, rencontre: r.nR, salle: r.salleR });
+  }
+  matchs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  return { poule: Pk.nom, equipes, matchs, poules: [...poules.keys()] };
 }

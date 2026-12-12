@@ -383,3 +383,49 @@ export function drawSystemes(c, d, S) {
   piedMatch(c, d);
 }
 
+
+// ---- organisation des matchs (à envoyer aux parents) : une ligne par match
+export const OW = 1920;
+export const orgaH = n => 300 + Math.max(1, n) * 104 + 110;
+export function drawOrga(c, d) {
+  const H_ = orgaH(d.rows.length);
+  if (d.fond) { const r = Math.max(OW / d.fond.width, H_ / d.fond.height); c.drawImage(d.fond, (OW - d.fond.width * r) / 2, (H_ - d.fond.height * r) / 2, d.fond.width * r, d.fond.height * r); } else { c.fillStyle = RED; c.fillRect(0, 0, OW, H_); }
+  trame(c, 28, 30, 6, 5, 28, 8, 1, 1); trame(c, OW - 170, 30, 6, 5, 28, 8, -1, 1);
+  if (d.logos?.bbco) fit(c, d.logos.bbco, 210, 22, 170, 190);
+  if (d.logos?.u18) fit(c, d.logos.u18, OW - 360, 30, 140, 170);
+  c.save(); c.shadowColor = 'rgba(70,0,6,.55)'; c.shadowOffsetX = 6; c.shadowOffsetY = 6;
+  txt(c, d.titre, OW / 2, 118, `96px ${CO}`, '#fff', 'center', 1150);
+  c.restore();
+  txt(c, d.sous, OW / 2, 180, `bold 30px ${SA}`, '#e9bd6c', 'center', 1150, 4);
+  // tableau
+  const X = 40, Y = 236, Wt = OW - 80;
+  const cols = [['DATE', 200], ['LIEU', 180], ['ADVERSAIRE', 290], ['MATCH', 130], ['RENDEZ-VOUS', 270], ['DÉPART', 130], ['SUR PLACE', 150], ['TRANSPORT', 170], ['ADRESSE', 0]];
+  const fixe = cols.reduce((s, x) => s + x[1], 0); cols[cols.length - 1][1] = Wt - fixe;
+  c.fillStyle = '#fff'; rr(c, X, Y, Wt, 64 + d.rows.length * 104 + 10, 26); c.fill();
+  c.save(); rr(c, X, Y, Wt, 64, 26); c.clip(); c.fillStyle = NOIR; c.fillRect(X, Y, Wt, 64); c.fillStyle = RED; c.fillRect(X, Y + 60, Wt, 4); c.restore();
+  let x = X; for (const [l, w] of cols) { txt(c, l, x + w / 2, Y + 42, `bold 22px ${SA}`, '#fff', 'center', w - 10, 3); x += w; }
+  d.rows.forEach((r, i) => {
+    const y = Y + 64 + i * 104, cy = y + 52;
+    if (i % 2) { c.fillStyle = '#faf4f4'; c.fillRect(X, y, Wt, 104); }
+    c.strokeStyle = '#eee'; c.lineWidth = 2; c.beginPath(); c.moveTo(X + 16, y + 104); c.lineTo(X + Wt - 16, y + 104); c.stroke();
+    let x = X; const cell = k => { const w = cols[k][1], x0 = x; x += w; return [x0, w]; };
+    let [x0, w] = cell(0); txt(c, r.jour, x0 + w / 2, cy - 8, `bold 20px ${SA}`, '#8a8a8a', 'center', w - 10, 2); txt(c, r.date, x0 + w / 2, cy + 26, `40px ${CO}`, NOIR, 'center', w - 10);
+    [x0, w] = cell(1); if (r.dom) { c.fillStyle = RED; rr(c, x0 + 10, y + 18, w - 20, 68, 12); c.fill(); txt(c, r.lieu, x0 + w / 2, cy + 12, `38px ${CO}`, '#fff', 'center', w - 34); } else txt(c, r.lieu, x0 + w / 2, cy + 12, `38px ${CO}`, NOIR, 'center', w - 20);
+    [x0, w] = cell(2); txt(c, r.dom ? 'VS' : '@', x0 + 30, cy + 13, r.dom ? `38px ${CO}` : `bold 34px ${SA}`, r.dom ? RED : NOIR, 'center'); txt(c, r.adv, x0 + 60, cy + 12, `bold 28px ${SA}`, NOIR, 'left', w - 70);
+    [x0, w] = cell(3); txt(c, r.match, x0 + w / 2, cy + 16, `50px ${CO}`, RED, 'center', w - 10);
+    [x0, w] = cell(4); txt(c, r.rdv, x0 + w / 2, cy + 4, `46px ${CO}`, NOIR, 'center', w - 10); txt(c, r.rdvLieu, x0 + w / 2, cy + 36, `bold 20px ${SA}`, '#8a8a8a', 'center', w - 16);
+    [x0, w] = cell(5); txt(c, r.depart, x0 + w / 2, cy + 16, `44px ${CO}`, r.depart === '—' ? '#bbb' : NOIR, 'center', w - 10);
+    [x0, w] = cell(6); txt(c, r.arrivee, x0 + w / 2, cy + 16, `44px ${CO}`, r.arrivee === '—' ? '#bbb' : NOIR, 'center', w - 10);
+    [x0, w] = cell(7); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 14 + k * 28, `bold 22px ${SA}`, k ? '#8a8a8a' : NOIR, 'center', w - 14));
+    [x0, w] = cell(8); const ad = coupe(c, r.adresse || '', `22px ${SA}`, w - 30, 3); ad.forEach((l, k) => txt(c, l, x0 + 16, cy + 8 - (ad.length - 1) * 14 + k * 28, `22px ${SA}`, NOIR, 'left', w - 30));
+  });
+  const yb = H_ - 96; c.fillStyle = NOIR; c.fillRect(0, yb, OW, 96);
+  txt(c, d.pied, 40, yb + 58, `bold 24px ${SA}`, '#fff', 'left', OW - 600, 2);
+  txt(c, (d.equipe || '').toUpperCase(), OW - 40, yb + 60, `bold 28px ${SA}`, '#e9bd6c', 'right', 520, 4);
+}
+// découpe un texte en lignes qui tiennent dans une largeur
+function coupe(c, s, font, w, max) {
+  c.font = font; const mots = s.split(/\s+/), L = []; let l = '';
+  for (const m of mots) { const t = l ? l + ' ' + m : m; if (c.measureText(t).width > w && l) { L.push(l); l = m; } else l = t; }
+  if (l) L.push(l); return L.slice(0, max);
+}
