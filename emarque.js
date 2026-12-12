@@ -53,5 +53,9 @@ export function parseFeuille(rows){
   }
   let prol=null; const p=all.find(v=>v.t==='Prolongations'&&v.y>y0);
   if(p){const seq=all.filter(v=>Math.abs(v.y-p.y)<4&&v.bb[0]>p.bb[2]).sort((a,b)=>a.bb[0]-b.bb[0]); let a=null,b=null; for(let i=0;i<seq.length-1;i++){if(seq[i].t==='A'&&num(seq[i+1].t)!==null)a=num(seq[i+1].t);if(seq[i].t==='B'&&num(seq[i+1].t)!==null)b=num(seq[i+1].t);} if(a!==null||b!==null) prol={a,b};}
-  return {qt,prol};
+  // date et numéro de rencontre (pour relier la feuille au bon match lors d'un import groupé)
+  let date=null,rencontre=null;
+  const iD=all.findIndex(v=>v.t==='Date'); if(iD>=0){const d=all.slice(iD+1,iD+4).find(v=>/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(v.t)); if(d) date=d.t;}
+  const rc=all.find(v=>/^Rencontre/.test(v.t)); if(rc){const n=all.filter(v=>v.y>rc.y&&v.y<rc.y+20&&/^\d{3,6}$/.test(v.t)).sort((a,b)=>Math.abs(a.bb[0]-rc.bb[0])-Math.abs(b.bb[0]-rc.bb[0]))[0]; if(n) rencontre=n.t;}
+  return {qt,prol,date,rencontre};
 }
