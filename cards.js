@@ -195,7 +195,7 @@ export function drawMatch(c, d) {
   enteteCompact(c, d, L.length ? `OBJECTIFS DU MATCH : ${nOk} / ${nMes} ATTEINTS` : '');
   const ob = k => L.find(o => o.k === k), obP = (k, pre) => { const o = ob(k); return o ? { ...o, pre } : null; };
   const pc0 = (a, b) => b ? Math.round(100 * a / b) + ' %' : '-', fr = (a, b) => b ? a / b : 0;
-  const GW = 290, X1 = 40, X2 = 346, G = 10, YB = 186;
+  const GW = 296, X1 = 16, X2 = 324, G = 10, YB = 186;
   let y = YB;
   y = blocC(c, X1, y, GW, 'TIRS', [
     { lab: '2 points', frac: `${e.m2}/${e.a2}`, val: pc0(e.m2, e.a2), bar: fr(e.m2, e.a2) }, { lab: '3 points', frac: `${e.m3}/${e.a3}`, val: pc0(e.m3, e.a3), bar: fr(e.m3, e.a3) },
@@ -217,10 +217,10 @@ export function drawMatch(c, d) {
     { lab: 'Rendement déf.', sous: 'encaissés / possession', val: f2(pd ? e.ptsAdv / pd : null), coul: NOIR }]) + G;
   blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb], ob: [obP('bg', 'BG'), obP('pb', 'PB')] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }]);
   // tableau joueurs
-  const cols = [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 82, 'min'], ['PTS', 70, 'pts'], ['2 PTS', 84, 'p2'], ['%', 64, 'q2'], ['3 PTS', 74, 'p3'], ['%', 64, 'q3'], ['LF', 78, 'lf'], ['%', 64, 'ql'], ['RO', 56, 'ro'], ['RD', 56, 'rd'], ['BG', 56, 'bg'], ['PB', 56, 'pb'], ['FP', 56, 'fp'], ['ÉVAL', 74, 'ev']];
-  const X0 = 652, Y0 = 186, TW = 1244; let x = X0;
+  const cols = [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 82, 'min'], ['PTS', 70, 'pts'], ['2 PTS', 88, 'p2'], ['%', 68, 'q2'], ['3 PTS', 78, 'p3'], ['%', 68, 'q3'], ['LF', 82, 'lf'], ['%', 68, 'ql'], ['RO', 56, 'ro'], ['RD', 56, 'rd'], ['BG', 56, 'bg'], ['PB', 56, 'pb'], ['FP', 56, 'fp'], ['ÉVAL', 74, 'ev']];
+  const X0 = 636, Y0 = 186, TW = 1268; let x = X0;
   const rows = joueurs.slice().sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
-  const rh = Math.min(62, Math.floor(730 / Math.max(rows.length + 1, 1)));
+  const rh = Math.min(68, Math.floor((MH - 46 - 44 - Y0 - 60) / Math.max(rows.length + 1, 1)));
   c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + (rows.length + 1) * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
   titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
   cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 8 : w / 2), Y0 + 29, `bold 17px ${SA}`, l === '%' ? '#e9bd6c' : '#fff', i === 1 ? 'left' : 'center', w, 1));
