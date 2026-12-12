@@ -22,7 +22,7 @@ const pc1 = x => x == null ? '–' : Math.round(100 * x) + ' %';
 const clone = o => JSON.parse(JSON.stringify(o));
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 
-const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: LS.get('comp', 'REG'), tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts', evo: true }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
+const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: 'ALL', tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts', evo: true }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
 const canEdit = () => st.role === 'proprio';
 const nomJ = j => j ? `${j.prenom || ''} ${j.nom || ''}`.trim() : 'Joueur inconnu';
 const jById = id => st.joueurs.find(j => j.id === id);
@@ -134,9 +134,8 @@ function route() { const h = location.hash.slice(1) || 'matchs'; const i = h.ind
 function render() {
   const [v, id] = route();
   const connecte = st.user && (st.role === 'proprio' || st.role === 'lecteur');
-  $('#nav').hidden = !connecte; $('#seg').hidden = !connecte;
+  $('#nav').hidden = !connecte;
   document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.hasAttribute('data-edit') && !canEdit(); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
-  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.comp === st.comp));
   const nb = canEdit() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
   const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
   $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="pill noir">Saison ${esc(st.cfg.saison)}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
@@ -965,10 +964,12 @@ function periodes() {
   const ms = filtre(st.matchs); const out = [];
   for (const p of S.PHASES) if (ms.some(m => compOf(m) === 'REG' && m.phase === p)) out.push({ k: p, lab: 'Phase ' + p, ms: ms.filter(m => compOf(m) === 'REG' && m.phase === p) });
   if (ms.some(m => compOf(m) === 'COUPE')) out.push({ k: 'COUPE', lab: "Coupe de l'Oise", ms: ms.filter(m => compOf(m) === 'COUPE') });
+  // championnat sur toutes les phases, sans la coupe : seulement s'il y a les deux
+  if (ms.some(m => compOf(m) === 'COUPE') && ms.some(m => compOf(m) === 'REG')) out.push({ k: 'CHAMP', lab: 'Championnat', ms: ms.filter(m => compOf(m) === 'REG') });
   if (ms.length) out.push({ k: 'SAISON', lab: 'Toute la saison', ms });
   return out;
 }
-const libComp = () => ({ REG: 'Championnat régional', COUPE: "Coupe de l'Oise", ALL: 'Régional + Coupe' }[st.comp]);
+const libComp = p => p?.k === 'COUPE' ? "Coupe de l'Oise" : p?.k === 'SAISON' && p.ms.some(m => compOf(m) === 'COUPE') ? 'Championnat régional + Coupe' : 'Championnat régional';
 
 // ---------------- vue : saison ----------------
 // mêmes sous-onglets et mêmes visuels que la page d'un match, en moyennes par match sur la période choisie
@@ -986,13 +987,13 @@ function objPeriode(ms) {
 const marqueObjP = o => !o || !o.t ? '' : `<span class="om omp ${o.ok ? 'ok' : 'ko'}" title="Moyenne ${fmtObj(o.v, o.pc)} · objectif atteint dans ${o.n} match(s) sur ${o.t}"><i></i>${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}${o.ecart ? ` · <b>${o.ecart}</b>` : ''}<em>· ${o.n}/${o.t} matchs</em></span>`;
 const moyQT = ms => { const qs = ms.map(m => m.officiel?.qt).filter(q => q?.length); if (!qs.length) return null; return [0, 1, 2, 3].map(i => { const l = qs.map(q => q[i]).filter(Boolean); return l.length ? { n: l.reduce((a, q) => a + q.n, 0) / l.length, e: l.reduce((a, q) => a + q.e, 0) / l.length, k: l.length } : null; }); };
 function vSaison() {
-  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match pour ce filtre (${libComp()}).</p></div>`;
+  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match importé pour l’instant.</p></div>`;
   const cur = ps.find(p => p.k === st.tab.saison) || ps[ps.length - 1];
   const regPs = ps.filter(p => S.PHASES.includes(p.k)); const prev = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null;
   const ms = cur.ms.slice().sort(S.tri), e = S.aggEquipe(ms), avecEv = ms.filter(m => m.source !== 'excel' && m.stats?.formes);
   const vue = ['synthese', 'joueurs', 'formes', 'pertes'].includes(st.tab.saisonV) ? st.tab.saisonV : 'synthese';
   const qt = moyQT(ms);
-  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()} · ${e.n} match(s)${vue === 'synthese' || modeMT() === 'moy' ? ' · moyennes par match' : ' · totaux'}</span><h2>${esc(cur.lab)}</h2>
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp(cur)} · ${e.n} match(s)${vue === 'synthese' || modeMT() === 'moy' ? ' · moyennes par match' : ' · totaux'}</span><h2>${esc(cur.lab)}</h2>
    ${qt ? `<div class="row" style="gap:6px;margin-top:6px">${qt.map((q, i) => q ? `<span class="qt qt2" title="Moyenne sur ${q.k} match(s)"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${n1(q.n)}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}">-<b>${n1(q.e)}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score" style="text-align:right"><span style="color:${e.v >= e.d ? '#7fe0a4' : '#ff8a8f'}">${e.v}V</span> - ${e.d}D<small style="display:block;font:500 15px 'Sans';letter-spacing:.04em;color:#ccc">${n1(e.pts)} - ${n1(e.ptsAdv)} en moyenne</small></div></div>
   <div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="saison" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
@@ -1423,7 +1424,7 @@ function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
   const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || (p.k !== 'SAISON' && p.ms.some(m => m.absences?.[id])));
   const tout = S.aggJoueur(filtre(st.matchs), id);
-  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
+  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(st.cfg.saison || '')}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
    ${tout.n ? `<div class="fj-k"><div class="fj-mj"><b>${tout.n}</b><span>match${tout.n > 1 ? 's' : ''} joué${tout.n > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${n1(tout.pts)}</b> pts / match</span><span><b>${n1(tout.ev)}</b> éval</span></div></div>` : ''}</div>`;
   if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
@@ -1441,17 +1442,17 @@ function vJoueur(id) {
     h += `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px"><colgroup><col style="width:190px"><col style="width:76px"><col style="width:66px"><col style="width:84px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:66px"></colgroup><thead><tr><th class="g">Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${L.map(lig).join('')}${moy}${totL}${evo}</tbody></table></div>
     <p class="mut leg-ext"><span class="xb best">Jaune</span> son meilleur match · <span class="xb worst">Rouge</span> son moins bon, colonne par colonne. Touchez un match pour l’ouvrir.${evo ? ' Évolution : moyennes de cette phase comparées à la phase précédente (vert progrès, rouge recul).' : ''}</p>`;
   } else h += '<p class="mut">Aucun match joué sur cette période.</p>';
-  const absP = cur.k === 'SAISON' ? [] : cur.ms.filter(m => m.absences?.[id]);
+  const absP = ['SAISON', 'CHAMP'].includes(cur.k) ? [] : cur.ms.filter(m => m.absences?.[id]);
   if (absP.length) h += `<section class="grp" style="margin-top:14px"><h4><span>Absences</span><span>${absP.length} match(s)</span></h4><div style="padding:6px 14px 10px">${absP.map(m => `<div class="row" style="align-items:center;gap:10px"><span class="mut" style="min-width:170px">${esc(libMatch(m))} · ${esc(frDate(m.date))}</span><span class="grow">${absLine(m.id, id, m.absences[id])}</span></div>`).join('')}</div></section>`;
   return h;
 }
 
 // ---------------- vue : bilans (fiches à télécharger) ----------------
 function vBilans() {
-  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match pour ce filtre.</p></div>`;
+  const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match importé pour l’instant.</p></div>`;
   const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
   return `<div class="tabs">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="bilans" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
-  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h3>Fiches · ${esc(cur.lab)}</h3></div></div>
+  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp(cur)}</span><h3>Fiches · ${esc(cur.lab)}</h3></div></div>
   ${paquet('#cards canvas', `Fiches ${cur.lab}`, 'Toutes les fiches en une fois')}
   ${(() => { const nJ = matchsJoues(cur), m = nJ - cur.ms.length; return m > 0 ? `<div class="issue bad"><b>Données manquantes</b> : ${nJ} match(s) joué(s) d’après le calendrier, ${cur.ms.length} importé(s). Les fiches l’indiquent ; importez les matchs manquants pour les compléter.</div>` : ''; })()}
   ${!st.cfg.logos?.ligue ? `<div class="issue">Ajoutez le logo de la Ligue dans Réglages pour des fiches complètes.</div>` : ''}
@@ -1466,7 +1467,7 @@ let tourBilans = 0;
 function matchsJoues(p) {
   const auj = new Date().toLocaleDateString('fr-CA');
   const cal = st.cal.filter(c => (st.comp === 'ALL' || (c.competition || 'REG') === st.comp) && c.date && c.date < auj
-    && (p.k === 'SAISON' || (p.k === 'COUPE' ? (c.competition || 'REG') === 'COUPE' : (c.competition || 'REG') === 'REG' && c.phase === p.k)));
+    && (p.k === 'SAISON' || (p.k === 'COUPE' ? (c.competition || 'REG') === 'COUPE' : (c.competition || 'REG') === 'REG' && (p.k === 'CHAMP' || c.phase === p.k))));
   return cal.length;
 }
 async function drawBilans() {
@@ -1475,7 +1476,7 @@ async function drawBilans() {
   if (tour !== tourBilans) return;
   const z = $('#cards'); if (!z) return;
   const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
-  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'COUPE' ? 'COUPE' : cur.k} ${st.cfg.saison}`;
+  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'CHAMP' ? 'CHAMPIONNAT' : cur.k} ${st.cfg.saison}`;
   // matchs réellement joués d'après le calendrier (date passée), et ceux dont on a les données
   const nJ = matchsJoues(cur), manque = Math.max(0, nJ - cur.ms.length), info = { nJ: Math.max(nJ, cur.ms.length), nImp: cur.ms.length, manque };
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond, ...info }) }];
@@ -1654,7 +1655,7 @@ function vCalendrier() {
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
   const lie = c => st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code)));
   const joues = rows.filter(c => c.date && c.date < auj).length;
-  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h2>Calendrier</h2></div>
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(st.cfg.saison || '')}</span><h2>Calendrier</h2></div>
    <div class="fj-k"><div class="fj-mj"><b>${rows.length}</b><span>match${rows.length > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${joues}</b> joué${joues > 1 ? 's' : ''}</span><span><b>${rows.length - joues}</b> à venir</span></div></div></div>`;
   const cv = st.tab.calV === 'orga' ? 'orga' : 'cal';
   h += `<div class="row barre-c"><span class="seg2">${[['cal', 'Calendrier'], ['orga', 'Organisation (parents)']].map(([k, l]) => `<button class="${cv === k ? 'on' : ''}" data-act="ptab" data-v="calV" data-k="${k}">${l}</button>`).join('')}</span><span class="grow"></span>${ed && cv === 'cal' ? `<button onclick="location.hash='import'">Importer un calendrier (PDF)</button><button class="ghost" data-act="calForm">${st.tab.calForm ? 'Fermer' : 'Ajouter un match'}</button>` : ''}</div>`;
@@ -1730,7 +1731,7 @@ function compresse(file, max, type = 'image/jpeg', q = .82) {
 }
 
 // ---------------- interactions ----------------
-$('#seg').addEventListener('click', e => { const b = e.target.closest('[data-comp]'); if (!b) return; st.comp = b.dataset.comp; LS.set('comp', st.comp); st.cmp.A = []; st.cmp.B = []; render(); });
+
 app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
