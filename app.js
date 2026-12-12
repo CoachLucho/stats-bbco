@@ -1233,8 +1233,10 @@ const valS = (st_, agg) => !agg || !agg.n ? null : st_.f(agg);
 // choix des statistiques (plusieurs), rangées par catégorie ; cle : où ranger le choix dans st.cmp
 function choixStats(cle, CAT, defaut) {
   const sel = st.cmp[cle] || (st.cmp[cle] = defaut), tout = statsDe(CAT).map(x => x.k);
-  return `<div class="pk">${CAT.map(([c, L]) => { const ks = L.map(x => x[0]), tous = ks.every(k => sel.includes(k)); return `<div class="pk-r"><button class="chip pcat ${tous ? 'on' : ''}" data-act="cpk" data-c="${cle}" data-ks="${ks.join(',')}">${esc(c)}</button>${L.map(([k, l]) => `<button class="chip ${sel.includes(k) ? 'on' : ''}" data-act="cpk" data-c="${cle}" data-ks="${k}">${esc(l)}</button>`).join('')}</div>`; }).join('')}
-  <div class="pk-r"><button class="mini ${tout.every(k => sel.includes(k)) ? '' : 'ghost'}" data-act="cpk" data-c="${cle}" data-ks="${tout.join(',')}">Toutes les stats</button><span class="mut">Touchez une catégorie pour toutes ses stats, ou les stats une à une.</span></div></div>`;
+  const ouv = (st.cmp.pkO || {})[cle] || CAT[0][0], cat = CAT.find(c => c[0] === ouv) || CAT[0], ks = cat[1].map(x => x[0]);
+  const nb = L => L.filter(x => sel.includes(x[0])).length;
+  return `<div class="pk"><div class="pk-r"><span class="lab">Stats</span>${CAT.map(([c, L]) => `<button class="chip pcat ${c === cat[0] ? 'open' : ''}" data-act="cpko" data-c="${cle}" data-k="${esc(c)}">${esc(c)}${nb(L) ? ` <b class="nbk">${nb(L)}</b>` : ''}</button>`).join('')}<span class="grow"></span><button class="mini ${tout.every(k => sel.includes(k)) ? '' : 'ghost'}" data-act="cpk" data-c="${cle}" data-ks="${tout.join(',')}">Toutes</button><button class="mini ghost" data-act="cpkx" data-c="${cle}" ${sel.length ? '' : 'disabled'}>Aucune</button></div>
+  <div class="pk-r pk-s"><button class="chip pall ${ks.every(k => sel.includes(k)) ? 'on' : ''}" data-act="cpk" data-c="${cle}" data-ks="${ks.join(',')}">Toute la catégorie</button>${cat[1].map(([k, l]) => `<button class="chip ${sel.includes(k) ? 'on' : ''}" data-act="cpk" data-c="${cle}" data-ks="${k}">${esc(l)}</button>`).join('')}</div></div>`;
 }
 const choisies = (cle, CAT) => statsDe(CAT).filter(x => (st.cmp[cle] || []).includes(x.k));
 const segDE = () => `<span class="seg2">${[['d', 'Données'], ['e', 'Évolution']].map(([k, l]) => `<button class="${(st.cmp.gm || 'd') === k ? 'on' : ''}" data-act="cgm" data-k="${k}">${l}</button>`).join('')}</span>`;
@@ -1267,17 +1269,16 @@ function vComparer() {
   const mA = ms.filter(m => C.A.includes(m.id)), mB = ms.filter(m => C.B.includes(m.id));
   if (!mA.length || !mB.length) return h + `<p class="mut">Choisissez au moins un match dans chaque sélection : une phase, un adversaire ou des matchs précis.</p>`;
   const vue = C.vue === 'j' ? 'j' : 'e';
-  h += `<div class="row" style="align-items:center;gap:10px;margin:4px 0 12px;flex-wrap:wrap"><span class="seg2">${[['e', 'Équipe'], ['j', 'Joueurs']].map(([k, l]) => `<button class="${k === vue ? 'on' : ''}" data-act="cvue" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">Moyennes par match. A : ${esc(nomSel('A'))} · B : ${esc(nomSel('B'))}.</span></div>`;
   const tete = (t1) => `<thead><tr><th class="g">${t1}</th><th>A<small class="th2">${esc(nomSel('A'))}</small></th><th>B<small class="th2">${esc(nomSel('B'))}</small></th><th>Évolution</th></tr></thead>`;
   const evo = (a, b, inv) => { if (a != null && b != null && a <= 0) { const d = b - a; return `<td><b class="evo ${Math.abs(d) < .05 ? '' : (inv ? d < 0 : d > 0) ? 'ok' : 'bad'}">${d > 0 ? '+' : ''}${n1(d)}</b></td>`; } const p = S.progression(a, b); if (p == null) return '<td class="mut">–</td>'; const bon = Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'; return `<td><b class="evo ${bon}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; };
   // meilleure des deux valeurs en jaune
   const duo = (a, b, inv, f) => { const ok = a != null && b != null && !isNaN(a) && !isNaN(b) && a !== b; const best = ok ? ((inv ? a < b : a > b) ? 'A' : 'B') : ''; return `<td>${xb(best === 'A' ? 'best' : '', f(a), 'fr')}</td><td>${xb(best === 'B' ? 'best' : '', f(b), 'fr')}</td>`; };
-  const sousV = (k, opts) => `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${opts.map(([v, l]) => `<button class="${(st.cmp[k] || opts[0][0]) === v ? 'on' : ''}" data-act="csub" data-s="${k}" data-k="${v}">${l}</button>`).join('')}</span><span class="grow"></span>${(st.cmp[k] || opts[0][0]) === 'tab' ? barreC() : (st.cmp[k] || opts[0][0]) === 'graph' ? legAB(nomSel('A'), nomSel('B')) : ''}</div>`;
+  const sousV = (k, opts) => { const v = st.cmp[k] || opts[0][0]; return `<div class="row barre-c"><span class="seg2">${[['e', 'Équipe'], ['j', 'Joueurs']].map(([x, l]) => `<button class="${x === vue ? 'on' : ''}" data-act="cvue" data-k="${x}">${l}</button>`).join('')}</span><span class="seg2">${opts.map(([x, l]) => `<button class="${v === x ? 'on' : ''}" data-act="csub" data-s="${k}" data-k="${x}">${l}</button>`).join('')}</span>${v === 'graph' ? segDE() : ''}<span class="grow"></span>${v === 'tab' ? barreC() : v === 'graph' ? legAB(nomSel('A'), nomSel('B')) : `<span class="mut">Moyennes par match · A : ${esc(nomSel('A'))} · B : ${esc(nomSel('B'))}</span>`}</div>`; };
   const OPT_E = [['theme', 'Par thème'], ['tab', 'Tableau'], ['graph', 'Graphiques']], OPT_J = [['cartes', 'Joueur par joueur'], ['tab', 'Tableau'], ['graph', 'Graphiques']];
   if (vue === 'e' && st.cmp.eqv === 'graph') {
     h += sousV('eqv', OPT_E);
     const eA = S.aggEquipe(mA), eB = S.aggEquipe(mB);
-    h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px">${segDE()}</div>` + choixStats('gE', CAT_E, CAT_E[0][1].map(x => x[0]));
+    h += choixStats('gE', CAT_E, CAT_E[0][1].map(x => x[0]));
     const L = choisies('gE', CAT_E); if (!L.length) return h + '<p class="mut">Choisissez au moins une statistique.</p>';
     if ((st.cmp.gm || 'd') === 'd') h += `<div class="rep-row" style="padding:0">${[...new Set(L.map(x => x.cat))].map(c => barresAB(esc(c), L.filter(x => x.cat === c).map(x => { const a = valS(x, eA), b = valS(x, eB); return { lab: esc(x.lab), a, b, fa: fmtS(x, a), fb: fmtS(x, b) }; }))).join('')}</div><p class="mut leg-ext">Moyennes par match. Barre noire : A, barre rouge : B ; chaque ligne a sa propre échelle.</p>`;
     else h += `<div class="rep-row" style="padding:0;grid-template-columns:1fr">${barresEvo('Évolution A → B', evoListe(L, x => valS(x, eA), x => valS(x, eB)), '% pour les nombres, points pour les pourcentages ; vert progrès, rouge recul')}</div>`;
@@ -1316,7 +1317,7 @@ function vComparer() {
     h += sousV('jv', OPT_J);
     if (st.cmp.jv === 'graph') {
       h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${J.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? js.length + ' joueur(s) choisi(s)' : 'Tous les joueurs'}</span></div>`;
-      h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px">${segDE()}</div>` + choixStats('gJ', CAT_J, ['pts']);
+      h += choixStats('gJ', CAT_J, ['pts']);
       const L = choisies('gJ', CAT_J); if (!L.length) return h + '<p class="mut">Choisissez au moins une statistique.</p>';
       const P = J.filter(j => !js.length || js.includes(j.id)).map(j => ({ j, nom: `${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}`, aA: S.aggJoueur(mA, j.id), aB: S.aggJoueur(mB, j.id) }));
       const d = (st.cmp.gm || 'd') === 'd';
@@ -1365,12 +1366,12 @@ function vCmpAdv(ms) {
   const Jadv = st.joueurs.filter(j => sel.some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999));
   const js = (C.js || []).filter(id => Jadv.some(j => j.id === id));
   const av = ['tab', 'graph'].includes(st.cmp.advv) ? st.cmp.advv : 'stat';
-  h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${[['stat', 'Stat par stat'], ['tab', 'Toutes les stats'], ['graph', 'Graphiques']].map(([v, l]) => `<button class="${av === v ? 'on' : ''}" data-act="csub" data-s="advv" data-k="${v}">${l}</button>`).join('')}</span><span class="grow"></span>${av === 'tab' ? barreC() : ''}</div>`;
-  h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${Jadv.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? js.length + ' joueur(s) choisi(s)' : 'Tous les joueurs'}</span></div>`;
+  const gaV = st.cmp.ga === 'j' ? 'j' : 'e';
+  h += `<div class="row barre-c"><span class="seg2">${[['stat', 'Stat par stat'], ['tab', 'Toutes les stats'], ['graph', 'Graphiques']].map(([v, l]) => `<button class="${av === v ? 'on' : ''}" data-act="csub" data-s="advv" data-k="${v}">${l}</button>`).join('')}</span>${av === 'graph' ? `<span class="seg2">${[['e', 'Équipe'], ['j', 'Joueurs']].map(([k, l]) => `<button class="${gaV === k ? 'on' : ''}" data-act="csub" data-s="ga" data-k="${k}">${l}</button>`).join('')}</span>${segDE()}` : ''}<span class="grow"></span>${av === 'tab' ? barreC() : ''}</div>`;
+  if (!(av === 'graph' && gaV === 'e')) h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${Jadv.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? js.length + ' joueur(s) choisi(s)' : 'Tous les joueurs'}</span></div>`;
   if (av === 'graph') {
     const ga = st.cmp.ga === 'j' ? 'j' : 'e', d = (st.cmp.gm || 'd') === 'd', labs = sel.map(m => libCode(m) + (plusieurs ? ' ' + (m.adversaire || '').replace(/^(US|ASCC|BC|SC)\s+/i, '').split(' ')[0] : ''));
     const premier = (L, f) => L.length ? f(L[0]) : null, dernier = (L, f) => L.length ? f(L[L.length - 1]) : null;
-    h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap"><span class="seg2">${[['e', 'Équipe'], ['j', 'Joueurs']].map(([k, l]) => `<button class="${ga === k ? 'on' : ''}" data-act="csub" data-s="ga" data-k="${k}">${l}</button>`).join('')}</span>${segDE()}</div>`;
     if (ga === 'e') {
       h += choixStats('gEa', CAT_E, ['pts', 'p2', 'p3', 'plf']);
       const L = choisies('gEa', CAT_E); if (!L.length) return h + '<p class="mut">Choisissez au moins une statistique.</p>';
@@ -1665,6 +1666,8 @@ document.addEventListener('click', async ev => {
     case 'cadvs': { const all = adversaires(filtre(st.matchs)).map(([k]) => k), L = st.cmp.advs || []; st.cmp.advs = d.k === '*' ? (L.length === all.length ? all.slice(0, 1) : all) : L.includes(d.k) ? L.filter(x => x !== d.k) : [...L, d.k]; render(); break; }
     case 'csub': st.cmp[d.s] = d.k; render(); break;
     case 'cgm': st.cmp.gm = d.k; render(); break;
+    case 'cpko': st.cmp.pkO = { ...(st.cmp.pkO || {}), [d.c]: d.k }; render(); break;
+    case 'cpkx': st.cmp[d.c] = []; render(); break;
     case 'cpk': { const ks = d.ks.split(','), L = st.cmp[d.c] || [], tous = ks.every(k => L.includes(k)); st.cmp[d.c] = tous ? L.filter(k => !ks.includes(k)) : [...new Set([...L, ...ks])]; render(); break; }
     case 'cm': st.cmp.m = d.k; render(); break;
     case 'cevo': st.cmp.evo = !st.cmp.evo; render(); break;
