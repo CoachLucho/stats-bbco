@@ -127,6 +127,11 @@ footer{background:var(--noir);color:#fff;padding:12px 16px;font:400 11px "Sans";
 .obj-qt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 14px 14px;font-size:13px}
 .obj-q{display:inline-flex;gap:4px;align-items:baseline;border:1px solid #e3e3e3;border-radius:6px;padding:2px 8px;font:400 19px "Cond"}.obj-q i{font:700 10px "Sans";font-style:normal;color:var(--mut);margin-right:3px}
 .obj-q b{font-weight:400}.obj-q b::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 2px 0 4px;vertical-align:4px;border:2px solid #EF9F27;background:#fff}.obj-q b.qok::after{background:#185FA5;border-color:#185FA5}.obj-q b{color:var(--noir)!important}
+.qt.qt2{padding:0;border:0;background:none;gap:0}.qt2 .qh{display:inline-flex;align-items:baseline;gap:4px;background:rgba(255,255,255,.14);padding:3px 8px;border:2px solid rgba(255,255,255,.4)}
+.qt2 .qa{border-right:0;border-radius:6px 0 0 6px;padding-right:4px}.qt2 .qd{border-left:0;border-radius:0 6px 6px 0;padding-left:4px}
+.qt2 .qh.qok{border-color:#378ADD}.qt2 .qh.qko{border-color:#EF9F27}
+.xb.obok{background:#185FA5;color:#fff}.xb.obko{background:#EF9F27;color:#3a2400}
+.pertes-obj{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:12px}
 .bloc{background:var(--noir);color:#fff;border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .bloc h2,.bloc h3{color:#fff}
 .issue{border:1px solid var(--bord);border-left:5px solid var(--warn);background:#fff;padding:12px 14px;border-radius:10px;margin:8px 0}
@@ -184,7 +189,7 @@ html.vue-fiches #app .ev tbody tr>*{color:inherit}
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.0.24</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.0.25</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

@@ -1,6 +1,6 @@
 import * as S from './stats.js';
 import * as E from './emarque.js';
-import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawObjectifs, mmss, W, H, MW, MH } from './cards.js';
+import { drawTeam, drawPlayer, drawMatch, drawSystemes, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
 const FIREBASE = {
@@ -404,14 +404,14 @@ function vMatch(id) {
   const tr = canEdit() ? aTraiter(m) : [];
   const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
   let h = `<p><a href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
-   ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b>-<b>${q.e}</b></span>` : '').join('')}</div>` : ''}</div>
+   ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
   if (tab === 'synthese') h += objectifsHtml(m) + synthEquipe(m);
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
-  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ['cv-obj', 'Objectifs du match', MW, MH, `Objectifs ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
+  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
   if (tab === 'events') h += `<div id="evzone"></div>`;
   if (tab === 'traiter') h += traiterHtml(m, tr);
   if (tab === 'infos') h += infosHtml(m);
@@ -453,6 +453,9 @@ const OBJ_DEF = [
   ['Adresse', 'jrd', 'Jeu rapide encaissé', 'max', 16], ['Adresse', 'jro', 'Jeu rapide marqué', 'min', 20], ['Adresse', 'def', 'Points encaissés', 'max', 65], ['Adresse', 'off', 'Points marqués', 'min', 75]
 ];
 const OBJ_QT = { off: 19, def: 16 };
+const qtObj = k => { const v = st.cfg.objectifs?.[k === 'off' ? 'qtOff' : 'qtDef']; return v == null || v === '' ? OBJ_QT[k] : +v; };
+// pastille bleue (objectif atteint) ou orange (raté) autour d'une valeur
+const objCls = (k, v) => { if (v == null || isNaN(v)) return ''; const o = OBJ_DEF.find(x => x[1] === k), c = cibleObj(k); return (o[3] === 'min' ? v >= c : v <= c) ? 'obok' : 'obko'; };
 const cibleObj = k => { const v = st.cfg.objectifs?.[k]; return v == null || v === '' ? OBJ_DEF.find(o => o[1] === k)[4] : +v; };
 function valeursObj(m) {
   const e = m.stats.equipe, F = m.stats.formes, pof = f => f ? S.ptsOf({ ...f }) : 0;
@@ -482,7 +485,7 @@ function objectifsHtml(m) {
   const groupes = [...new Set(L.map(o => o.g))];
   const qtHtml = qt.length ? `<div class="obj-qt"><span class="mut">Par quart-temps (marqués ≥ ${st.cfg.objectifs?.qtOff ?? OBJ_QT.off}, encaissés ≤ ${st.cfg.objectifs?.qtDef ?? OBJ_QT.def}) :</span>${qt.map(q => { const okO = q.n >= (st.cfg.objectifs?.qtOff ?? OBJ_QT.off), okD = q.e <= (st.cfg.objectifs?.qtDef ?? OBJ_QT.def); return `<span class="obj-q"><i>QT${q.i + 1}</i><b class="${okO ? 'qok' : 'qko'}">${q.n}</b>-<b class="${okD ? 'qok' : 'qko'}">${q.e}</b></span>`; }).join('')}</div>` : '';
   return `<section class="grp large" style="margin-bottom:14px"><h4><span>Objectifs du match</span><span>${n} / ${mes.length} atteints</span></h4>
-  <div class="objs">${groupes.map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${L.filter(o => o.g === g).map(carteObj).join('')}</div></div>`).join('')}</div>${qtHtml}</section>`;
+  <div class="objs">${groupes.map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${L.filter(o => o.g === g).map(carteObj).join('')}</div></div>`).join('')}</div><p class="mut" style="padding:0 14px 12px;margin:0">Objectifs par quart-temps : liseré bleu (atteint) ou orange autour de chaque carton QT, en haut de la page (moitié gauche : points marqués ≥ ${qtObj('off')}, moitié droite : encaissés ≤ ${qtObj('def')}).</p></section>`;
 }
 function objSaison(ms) {
   const ok = ms.filter(m => m.stats?.equipe); if (!ok.length) return '';
@@ -528,7 +531,7 @@ const LEG_EXT = `<p class="mut leg-ext">% poss. : part des possessions du tablea
 function ligneEquipe(ss) {
   const t = {}; for (const s of ss) for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'pts', 'ev']) t[k] = (t[k] || 0) + (s[k] || 0);
   const sec = ss.some(s => s.sec != null) ? ss.reduce((a, s) => a + (s.sec || 0), 0) : null;
-  return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${t.pts}</td>${tirTd(t.m2, t.a2)}${tirTd(t.m3, t.a3)}${tirTd(t.lfm, t.lfa)}<td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${t.ev}</td></tr>`;
+  return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${xb(objCls('off', t.pts), t.pts)}</td>${tirTd(t.m2, t.a2)}${tirTd(t.m3, t.a3)}<td>${xb(objCls('lfa', t.lfa), `${t.lfm}/${t.lfa}`, 'fr')}</td><td class="pc2">${xb(objCls('lfp', t.lfa ? 100 * t.lfm / t.lfa : null), pctT(t.lfm, t.lfa), 'fr')}</td><td>${t.ro}</td><td>${t.rd}</td><td>${xb(objCls('bg', t.bg), t.bg)}</td><td>${xb(objCls('pb', t.pb), t.pb)}</td><td>${xb(objCls('fp', t.fp), t.fp)}</td><td class="big">${t.ev}</td></tr>`;
 }
 function tableJoueursMatch(m) {
   const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
@@ -538,7 +541,7 @@ function tableJoueursMatch(m) {
     ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
   };
   return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td>${tirTd(s.m2, s.a2, C.p2(s))}${tirTd(s.m3, s.a3, C.p3(s))}${tirTd(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
-  ${LEG_EXT.replace('</p>', ' Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
+  ${LEG_EXT.replace('</p>', ' Ligne Équipe : <span class="xb obok">bleu</span> objectif du match atteint, <span class="xb obko">orange</span> raté. Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
 // tableaux dépliables : une ligne avec sous-lignes s'ouvre d'un clic ; le jaune / rouge compare les lignes principales,
 // et à l'intérieur d'un groupe ouvert, les sous-lignes entre elles
@@ -625,7 +628,8 @@ function pertesHtml(m) {
   const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
   const manq = (m.stats.equipe.pb || 0) - tot(t.pb), manqBG = (m.stats.equipe.bg || 0) - tot(t.bg);
   const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : non compté(s) dans les graphiques. Précisez le type dans « À traiter ».</div>` : '';
-  return note + `<div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${tablePertes('Balles perdues', t.pb, types)}</div>
+  const ob = objectifsMatch(m).filter(o => o.k === 'bg' || o.k === 'pb');
+  return note + `<div class="obj-row pertes-obj">${ob.map(carteObj).join('')}</div><div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type', ser(t.pb), types)}${tablePertes('Balles perdues', t.pb, types)}</div>
   <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type', ser(t.bg), types)}${tablePertes('Ballons gagnés', t.bg, types)}</div></div>`;
 }
 function traiterHtml(m, tr) {
@@ -668,9 +672,9 @@ async function drawVisuelMatch(id) {
   try {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
   const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
+  d.objectifs = objectifsMatch(m); d.qtOff = qtObj('off'); d.qtDef = qtObj('def'); d.cibles = Object.fromEntries(OBJ_DEF.map(o => [o[1], [o[3], cibleObj(o[1])]]));
   drawMatch(cv.getContext('2d'), d);
   const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S);
-  const co = $('#cv-obj'); if (co) drawObjectifs(co.getContext('2d'), { ...d, objectifs: objectifsMatch(m), qtOff: st.cfg.objectifs?.qtOff ?? OBJ_QT.off, qtDef: st.cfg.objectifs?.qtDef ?? OBJ_QT.def });
   } catch (e) { console.error(e); toast('Visuel impossible à dessiner : ' + (e.message || e)); }
 }
 

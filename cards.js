@@ -111,6 +111,12 @@ export function drawPlayer(c, d) {
 // ---- feuille de match (paysage, à projeter ou envoyer) ----
 const f2 = x => (x == null || isNaN(x)) ? '-' : x.toFixed(2).replace('.', ',');
 const VERT = '#1d7a43', VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
+const OB_BLEU = '#185FA5', OB_BLEU_J = '#378ADD', OB_OR = '#BA7517', OB_OR_J = '#EF9F27';
+function lisereQT(c, d, x, y, w, h, r, q) {
+  if (d.qtOff == null) return;
+  const moitie = (y0, hh, ok) => { c.save(); c.beginPath(); c.rect(x - 6, y0, w + 12, hh); c.clip(); rr(c, x, y, w, h, r); c.lineWidth = 4; c.strokeStyle = ok ? OB_BLEU_J : OB_OR_J; c.stroke(); c.restore(); };
+  moitie(y - 6, h / 2 + 6, q.n >= d.qtOff); moitie(y + h / 2, h / 2 + 6, q.e <= d.qtDef);
+}
 function enteteMatch(c, d, titre) {
   const { m, logos, adv } = d; const e = m.stats.equipe, o = m.officiel || {};
   c.fillStyle = GRIS; c.fillRect(0, 0, MW, c.canvas.height);
@@ -127,7 +133,7 @@ function enteteMatch(c, d, titre) {
   const F = `${fs + 4}px ${CO}`, x0 = sx + (sw - (wa + ws + wb)) / 2;
   txt(c, a, x0, 196, F, col, 'left'); txt(c, sep, x0 + wa, 196, F, '#fff', 'left'); txt(c, b, x0 + wa + ws, 196, F, '#fff', 'left');
   (o.qt || []).forEach((q, i) => {
-    if (!q) return; const x = 1500 + i * 102; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 62, 92, 176, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+    if (!q) return; const x = 1500 + i * 102; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 62, 92, 176, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke(); lisereQT(c, d, x, 62, 92, 176, 14, q);
     txt(c, 'QT' + (i + 1), x + 46, 104, `bold 24px ${SA}`, '#e9bd6c', 'center', 0, 2);
     txt(c, String(q.n), x + 46, 160, `52px ${CO}`, q.n > q.e ? VERT_C : q.n < q.e ? ROUGE_C : '#fff'); txt(c, String(q.e), x + 46, 212, `40px ${CO}`, '#fff');
   });
@@ -174,10 +180,13 @@ function blocC(c, x, y, w, titre, lignes, extra) {
 }
 export function drawMatch(c, d) {
   const { m, joueurs } = d; const e = m.stats.equipe;
-  enteteMatch(c, d, '');
+  c.canvas.height = MH;
+  const L = d.objectifs || [], nOk = L.filter(o => o.ok).length, nMes = L.filter(o => o.ok != null).length;
+  enteteCompact(c, d, L.length ? `OBJECTIFS DU MATCH : ${nOk} / ${nMes} ATTEINTS` : '');
+  bandeauObjectifs(c, L, 24, 194, MW - 48, 108);
   const pc0 = (a, b) => b ? Math.round(100 * a / b) + ' %' : '-', fr = (a, b) => b ? a / b : 0;
-  const GW = 302, X1 = 40, X2 = 356, G = 12;
-  let y = 324;
+  const GW = 302, X1 = 40, X2 = 356, G = 10;
+  let y = 316;
   y = blocC(c, X1, y, GW, 'TIRS', [
     { lab: '2 points', frac: `${e.m2}/${e.a2}`, val: pc0(e.m2, e.a2), bar: fr(e.m2, e.a2) }, { lab: '3 points', frac: `${e.m3}/${e.a3}`, val: pc0(e.m3, e.a3), bar: fr(e.m3, e.a3) },
     { lab: 'Lancers francs', frac: `${e.lfm}/${e.lfa}`, val: pc0(e.lfm, e.lfa), bar: fr(e.lfm, e.lfa) }]) + G;
@@ -185,7 +194,7 @@ export function drawMatch(c, d) {
     { lab: 'Défensifs', sous: e.rdPct != null ? Math.round(e.rdPct * 100) + ' % des rebonds déf.' : '', val: String(e.rd) },
     { lab: 'Offensifs', sous: e.roPct != null ? Math.round(e.roPct * 100) + ' % des tirs ratés' : '', val: String(e.ro) }], 'TOTAL ' + (e.rd + e.ro)) + G;
   blocC(c, X1, y, GW, 'ACTIONS SUPPL.', [{ lab: 'Fautes provoquées', val: String(e.fp) }, { lab: 'Éval équipe', val: String(e.ev) }]);
-  y = 324;
+  y = 316;
   y = blocC(c, X2, y, GW, 'POINTS ENCAISSÉS', [
     { lab: 'Sur jeu rapide', frac: String(e.ptsJR ?? '-'), val: e.ptsAdv && e.ptsJR != null ? pc0(e.ptsJR, e.ptsAdv) : '-', bar: fr(e.ptsJR || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR },
     { lab: 'En 2e chance', frac: String(e.pts2c ?? '-'), val: e.ptsAdv && e.pts2c != null ? pc0(e.pts2c, e.ptsAdv) : '-', bar: fr(e.pts2c || 0, e.ptsAdv), barCoul: NOIR, coul: NOIR }]) + G;
@@ -196,10 +205,10 @@ export function drawMatch(c, d) {
   blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb] }, { lab: 'Rendement BG / PB', val: f2(e.pb ? e.bg / e.pb : null) }, { lab: 'PB par possession', val: f2(e.poss ? e.pb / e.poss : null), coul: NOIR }]);
   // tableau joueurs
   const cols = [['#', 56, 'num'], ['JOUEUR', 246, 'nom'], ['MIN', 86, 'min'], ['PTS', 78, 'pts'], ['2 PTS', 100, 'p2'], ['3 PTS', 100, 'p3'], ['LF', 100, 'lf'], ['RO', 62, 'ro'], ['RD', 62, 'rd'], ['BG', 62, 'bg'], ['PB', 62, 'pb'], ['FP', 62, 'fp'], ['ÉVAL', 86, 'ev']];
-  const X0 = 688, Y0 = 324, TW = 1192; let x = X0;
+  const X0 = 688, Y0 = 316, TW = 1192; let x = X0;
   const rows = joueurs.slice().sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
-  const rh = Math.min(58, Math.floor(640 / Math.max(rows.length, 1)));
-  c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + rows.length * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
+  const rh = Math.min(56, Math.floor(610 / Math.max(rows.length + 1, 1)));
+  c.fillStyle = '#fff'; rr(c, X0, Y0, TW, 52 + (rows.length + 1) * rh + 8, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
   titreBloc(c, X0, Y0, TW, ''); const xs = cols.map(([l, w]) => { const r = x; x += w; return r; });
   cols.forEach(([l, w], i) => txt(c, l, xs[i] + (i === 1 ? 14 : w / 2), Y0 + 29, `bold 18px ${SA}`, '#fff', i === 1 ? 'left' : 'center', w, 2));
   const MET = { min: [s => s.sec, 1], pts: [s => s.pts, 1], p2: [s => pctMin(s.m2, s.a2, 3), 1], p3: [s => pctMin(s.m3, s.a3, 2), 1], lf: [s => pctMin(s.lfm, s.lfa, 2), 1], ro: [s => s.ro, 1], rd: [s => s.rd, 1], bg: [s => s.bg, 1], pb: [s => s.pb, -1], fp: [s => s.fp, 1], ev: [s => s.ev, 1] };
@@ -214,8 +223,20 @@ export function drawMatch(c, d) {
       txtX(c, String(vals[k2]), cx, cy + 11, font, EX[k2] ? EX[k2](s) : '', i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 16);
     });
   });
-  c.fillStyle = JAUNE; rr(c, X0, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'meilleur du match', X0 + 30, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
-  c.fillStyle = ROUGE_X; rr(c, X0 + 190, Y0 + 60 + rows.length * rh, 22, 22, 5); c.fill(); txt(c, 'moins bon (tirs au % : 3 tentatives min. à 2 pts, 2 à 3 pts et aux LF ; à % égal, le plus de tirs)', X0 + 220, Y0 + 78 + rows.length * rh, `18px ${NA}`, '#555', 'left');
+  // ligne Équipe : total des joueurs, pastille bleue / orange selon les objectifs du match
+  { const t = {}; for (const r of rows) for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'pts', 'ev']) t[k] = (t[k] || 0) + (r.s[k] || 0);
+    const sec = rows.reduce((a, r) => a + (r.s.sec || 0), 0), yE = Y0 + 48 + rows.length * rh, Cb = d.cibles || {};
+    const ob = (k, v) => { const o = Cb[k]; if (!o || v == null) return ''; return (o[0] === 'min' ? v >= o[1] : v <= o[1]) ? 'obok' : 'obko'; };
+    c.fillStyle = '#ece6e6'; c.fillRect(X0 + 2, yE, TW - 4, rh); c.fillStyle = NOIR; c.fillRect(X0 + 2, yE, TW - 4, 2);
+    const vals = { nom: 'Équipe', min: sec ? Math.round(sec / 60) + ' min' : '–', pts: String(t.pts), p2: `${t.m2}/${t.a2}`, p3: `${t.m3}/${t.a3}`, lf: `${t.lfm}/${t.lfa}`, ro: t.ro, rd: t.rd, bg: t.bg, pb: t.pb, fp: t.fp, ev: String(t.ev) };
+    const exo = { pts: ob('off', t.pts), lf: ob('lfa', t.lfa), bg: ob('bg', t.bg), pb: ob('pb', t.pb), fp: ob('fp', t.fp) };
+    cols.forEach(([l, w, k2], i) => { if (k2 === 'num') return; const cx = xs[i] + (i === 1 ? 14 : w / 2), cy = yE + rh / 2;
+      txtX(c, String(vals[k2]), cx, cy + 11, k2 === 'nom' ? `bold 23px ${NA}` : k2 === 'pts' || k2 === 'ev' ? `38px ${CO}` : `32px ${CO}`, exo[k2] || '', i === 1 ? 'left' : 'center', i === 1 ? w - 22 : w - 16); }); }
+  const yL = Y0 + 64 + (rows.length + 1) * rh + 16;
+  c.fillStyle = JAUNE; rr(c, X0, yL - 17, 20, 20, 5); c.fill(); txt(c, 'meilleur', X0 + 26, yL, `17px ${NA}`, '#555', 'left');
+  c.fillStyle = ROUGE_X; rr(c, X0 + 100, yL - 17, 20, 20, 5); c.fill(); txt(c, 'moins bon', X0 + 126, yL, `17px ${NA}`, '#555', 'left');
+  c.fillStyle = OB_BLEU; rr(c, X0 + 220, yL - 17, 20, 20, 5); c.fill(); txt(c, 'objectif atteint', X0 + 246, yL, `17px ${NA}`, '#555', 'left');
+  c.fillStyle = OB_OR_J; rr(c, X0 + 380, yL - 17, 20, 20, 5); c.fill(); txt(c, 'objectif raté (ligne Équipe, bandeau, cartons QT)', X0 + 406, yL, `17px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
 // meilleur (jaune) / moins bon (rouge) d'une colonne
@@ -235,9 +256,9 @@ function txtX(c, s, x, y, font, e, align = 'center', max) {
     c.font = font; c.letterSpacing = '0px'; let w = c.measureText(s).width; if (max) w = Math.min(w, max);
     const size = +(/(\d+)px/.exec(font) || [0, 30])[1], h = size * 1.08, px = size * .32;
     const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    c.fillStyle = e === 'best' ? JAUNE : ROUGE_X; rr(c, x0 - px, y - size * .86, w + 2 * px, h, h / 2); c.fill();
+    c.fillStyle = e === 'best' ? JAUNE : e === 'worst' ? ROUGE_X : e === 'obok' ? OB_BLEU : OB_OR_J; rr(c, x0 - px, y - size * .86, w + 2 * px, h, h / 2); c.fill();
   }
-  txt(c, s, x, y, font, e === 'worst' ? '#fff' : NOIR, align, max);
+  txt(c, s, x, y, font, e === 'worst' || e === 'obok' ? '#fff' : e === 'obko' ? '#3a2400' : NOIR, align, max);
 }
 // en-tête compact (170 px) pour laisser la place aux tableaux sur un écran 1920 × 1080
 function enteteCompact(c, d, titre) {
@@ -255,7 +276,7 @@ function enteteCompact(c, d, titre) {
   const FF = `${fs + 4}px ${CO}`, x0 = sx + (sw - (wa + ws + wb)) / 2;
   txt(c, a, x0, 118, FF, col, 'left'); txt(c, sep, x0 + wa, 118, FF, '#fff', 'left'); txt(c, b, x0 + wa + ws, 118, FF, '#fff', 'left');
   (o.qt || []).forEach((q, i) => {
-    if (!q) return; const x = sx + sw + 12 + i * 82; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 26, 74, 118, 12); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+    if (!q) return; const x = sx + sw + 12 + i * 82; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 26, 74, 118, 12); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke(); lisereQT(c, d, x, 26, 74, 118, 12, q);
     txt(c, 'QT' + (i + 1), x + 37, 54, `bold 18px ${SA}`, '#e9bd6c', 'center', 0, 1);
     txt(c, String(q.n), x + 37, 96, `38px ${CO}`, q.n > q.e ? VERT_C : q.n < q.e ? ROUGE_C : '#fff'); txt(c, String(q.e), x + 37, 132, `30px ${CO}`, '#fff');
   });
@@ -317,44 +338,22 @@ export function drawSystemes(c, d, S) {
   piedMatch(c, d);
 }
 
-// visuel « objectifs du match » (1920 × 1080) : une colonne par famille d'objectifs
-export function drawObjectifs(c, d) {
-  const L = d.objectifs || [], mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
-  c.canvas.height = MH;
-  enteteCompact(c, d, `OBJECTIFS DU MATCH · ${n} / ${mes.length} ATTEINTS`);
-  const BLEU = '#185FA5', BLEU_J = '#378ADD', BLEU_B = '#85B7EB', OR = '#BA7517', OR_J = '#EF9F27';
-  const groupes = [...new Set(L.map(o => o.g))], X0 = 24, GAP = 20, CW = (MW - 2 * X0 - GAP * (groupes.length - 1)) / groupes.length;
-  const Y0 = 196, CH = 170, CG = 14;
-  groupes.forEach((g, gi) => {
-    const x = X0 + gi * (CW + GAP);
-    txt(c, g.toUpperCase(), x + 4, Y0 + 22, `bold 20px ${SA}`, RED, 'left', CW, 4);
-    L.filter(o => o.g === g).forEach((o, i) => {
-      const y = Y0 + 40 + i * (CH + CG), ok = o.ok;
-      c.fillStyle = '#fff'; rr(c, x, y, CW, CH, 16); c.fill(); c.lineWidth = 2; c.strokeStyle = BORD; c.stroke();
-      // pastille : pleine et cochée si atteint, cercle vide sinon
-      c.beginPath(); c.arc(x + 34, y + 36, 15, 0, 7);
-      if (ok) { c.fillStyle = BLEU; c.fill(); txt(c, '✓', x + 34, y + 44, `bold 22px ${SA}`, '#fff'); } else { c.lineWidth = 4; c.strokeStyle = ok == null ? '#bbb' : OR_J; c.stroke(); }
-      txt(c, o.lab, x + 60, y + 45, `bold 25px ${SA}`, NOIR, 'left', CW - 76);
-      const val = o.v == null ? '–' : o.pc ? Math.round(o.v) + ' %' : String(Math.round(o.v * 10) / 10).replace('.', ',');
-      txt(c, val, x + 22, y + 116, `68px ${CO}`, NOIR, 'left');
-      c.font = `68px ${CO}`; const wv = c.measureText(val).width;
-      txt(c, `objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}`, x + 34 + wv, y + 92, `21px ${NA}`, '#777', 'left', CW - wv - 50);
-      if (o.ecart) txt(c, o.ecart, x + 34 + wv, y + 118, `bold 24px ${NA}`, ok ? BLEU : OR, 'left');
-      c.fillStyle = '#eee'; rr(c, x + 22, y + CH - 30, CW - 44, 13, 6.5); c.fill();
-      if (o.ratio > 0) { c.fillStyle = ok == null ? '#bbb' : ok ? BLEU_J : OR_J; rr(c, x + 22, y + CH - 30, Math.max(13, (CW - 44) * o.ratio), 13, 6.5); c.fill(); }
-    });
+// bandeau des objectifs : une petite carte par objectif (coche, valeur, écart, jauge)
+function bandeauObjectifs(c, L, x0, y0, W, H) {
+  if (!L.length) return;
+  const n = L.length, gap = 8, cw = (W - gap * (n - 1)) / n;
+  L.forEach((o, i) => {
+    const x = x0 + i * (cw + gap), ok = o.ok;
+    c.fillStyle = '#fff'; rr(c, x, y0, cw, H, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
+    if (i === 0 || L[i - 1].g !== o.g) txt(c, o.g.toUpperCase(), x + 4, y0 - 4, `bold 11px ${SA}`, RED, 'left', 0, 2);
+    c.beginPath(); c.arc(x + 19, y0 + 21, 9, 0, 7);
+    if (ok) { c.fillStyle = OB_BLEU; c.fill(); txt(c, '✓', x + 19, y0 + 26, `bold 13px ${SA}`, '#fff'); } else { c.lineWidth = 3; c.strokeStyle = ok == null ? '#bbb' : OB_OR_J; c.stroke(); }
+    txt(c, o.lab, x + 34, y0 + 27, `bold 15px ${SA}`, NOIR, 'left', cw - 42);
+    const val = o.v == null ? '–' : o.pc ? Math.round(o.v) + '%' : String(Math.round(o.v * 10) / 10).replace('.', ',');
+    txt(c, val, x + 12, y0 + 74, `40px ${CO}`, NOIR, 'left'); c.font = `40px ${CO}`; const wv = c.measureText(val).width;
+    txt(c, `${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? '%' : ''}`, x + 20 + wv, y0 + 56, `15px ${NA}`, '#888', 'left', cw - wv - 26);
+    if (o.ecart) txt(c, o.ecart, x + 20 + wv, y0 + 75, `bold 17px ${NA}`, ok ? OB_BLEU : OB_OR, 'left', cw - wv - 26);
+    c.fillStyle = '#eee'; rr(c, x + 12, y0 + H - 22, cw - 24, 9, 4.5); c.fill();
+    if (o.ratio > 0) { c.fillStyle = ok == null ? '#bbb' : ok ? OB_BLEU_J : OB_OR_J; rr(c, x + 12, y0 + H - 22, Math.max(9, (cw - 24) * o.ratio), 9, 4.5); c.fill(); }
   });
-  const qt = (d.m.officiel?.qt || []).map((q, i) => q ? { i, ...q } : null).filter(Boolean);
-  const yq = MH - 46 - 30;
-  if (qt.length) {
-    let x = X0; txt(c, `PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`, x, yq, `bold 20px ${SA}`, '#555', 'left'); c.font = `bold 20px ${SA}`; x += c.measureText(`PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`).width + 20;
-    for (const q of qt) {
-      txt(c, 'QT' + (q.i + 1), x, yq, `bold 18px ${SA}`, '#999', 'left'); x += 44;
-      const pas = (px, okq) => { c.beginPath(); c.arc(px, yq - 10, 7, 0, 7); if (okq) { c.fillStyle = BLEU; c.fill(); } else { c.lineWidth = 3; c.strokeStyle = OR_J; c.stroke(); } };
-      txt(c, String(q.n), x, yq + 2, `34px ${CO}`, NOIR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.n)).width + 12; pas(x, q.n >= d.qtOff); x += 16;
-      txt(c, '-', x, yq + 2, `34px ${CO}`, '#999', 'left'); x += 16;
-      txt(c, String(q.e), x, yq + 2, `34px ${CO}`, NOIR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.e)).width + 12; pas(x, q.e <= d.qtDef); x += 40;
-    }
-  }
-  piedMatch(c, d);
 }
