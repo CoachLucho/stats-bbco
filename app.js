@@ -456,6 +456,9 @@ function synthEquipe(m) {
 }
 const xb = (e, html, extra = '') => `<span class="xb ${e || ''} ${extra}">${html}</span>`;
 const tFrac = (m, a, e) => `${xb(e, `${m}/${a}`, 'fr')}<small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
+// tirs : « réussis / tentés » et pourcentage dans deux colonnes ; le jaune / rouge porte sur le pourcentage
+const pctT = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
+const tirTd = (m, a, e) => `<td>${xb('', `${m}/${a}`, 'fr')}</td><td class="pc2">${xb(e, pctT(m, a), 'fr')}</td>`;
 // meilleur (jaune) / moins bon (rouge) d'une colonne ; sens +1 : plus grand = mieux, -1 : plus petit = mieux
 // une valeur peut être [pourcentage, tentatives] : à pourcentage égal, celui qui a le plus tiré est départagé
 // (0/4 est moins bon que 0/2, 3/3 meilleur que 2/2) ; 3 ex æquo ou plus : pas de couleur
@@ -473,7 +476,7 @@ const LEG_EXT = `<p class="mut leg-ext">% poss. : part des possessions du tablea
 function ligneEquipe(ss) {
   const t = {}; for (const s of ss) for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'pts', 'ev']) t[k] = (t[k] || 0) + (s[k] || 0);
   const sec = ss.some(s => s.sec != null) ? ss.reduce((a, s) => a + (s.sec || 0), 0) : null;
-  return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${t.pts}</td><td>${tFrac(t.m2, t.a2)}</td><td>${tFrac(t.m3, t.a3)}</td><td>${tFrac(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${t.ev}</td></tr>`;
+  return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${t.pts}</td>${tirTd(t.m2, t.a2)}${tirTd(t.m3, t.a3)}${tirTd(t.lfm, t.lfa)}<td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${t.ev}</td></tr>`;
 }
 function tableJoueursMatch(m) {
   const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => b.s.pts - a.s.pts || b.s.ev - a.s.ev);
@@ -482,7 +485,7 @@ function tableJoueursMatch(m) {
     min: col(s => s.sec, 1), pts: col(s => s.pts, 1), p2: col(s => pctMin(s.m2, s.a2, MIN_TIRS[2]), 1), p3: col(s => pctMin(s.m3, s.a3, MIN_TIRS[3]), 1), lf: col(s => pctMin(s.lfm, s.lfa, MIN_TIRS.lf), 1),
     ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
   };
-  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td><td>${tFrac(s.m2, s.a2, C.p2(s))}</td><td>${tFrac(s.m3, s.a3, C.p3(s))}</td><td>${tFrac(s.lfm, s.lfa, C.lf(s))}</td><td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
+  return `<div class="deco scroll"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td>${tirTd(s.m2, s.a2, C.p2(s))}${tirTd(s.m3, s.a3, C.p3(s))}${tirTd(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
   ${LEG_EXT.replace('</p>', ' Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
 // tableaux dépliables : une ligne avec sous-lignes s'ouvre d'un clic ; le jaune / rouge compare les lignes principales,
@@ -495,7 +498,7 @@ function formeTable(id, titre, arbre, totalPoss, def, total) {
   const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
   const classe = rows => { const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(rows.map(l => fn(l.f)), sens); E[k] = l => g(fn(l.f)); } return E; };
   const Eh = classe(arbre), totTab = arbre.reduce((t, l) => t + (l.f.poss || 0), 0);
-  const ligne = (l, E, cl, attrs = '', chev = '', ref = totTab) => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb(E.poss(l), f.poss, 'fr')}</td><td class="pc">${pct(f.poss, ref)}</td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td class="big">${xb(E.rp(l), n2(r))}</td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
+  const ligne = (l, E, cl, attrs = '', chev = '', ref = totTab) => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb(E.poss(l), f.poss, 'fr')}</td><td class="pc">${pct(f.poss, ref)}</td>${tirTd(f.m2, f.a2, E.p2(l))}${tirTd(f.m3, f.a3, E.p3(l))}${tirTd(f.lfm, f.lfa, E.lf(l))}<td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td class="big">${xb(E.rp(l), n2(r))}</td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
   const vide = { poss: () => '', p2: () => '', p3: () => '', lf: () => '', pb: () => '', fa: () => '', pts: () => '', rp: () => '', pbp: () => '' };
   let corps = '';
   for (const l of arbre) {
@@ -505,7 +508,7 @@ function formeTable(id, titre, arbre, totalPoss, def, total) {
     if (o) { const Ee = classe(l.enfants); l.enfants.forEach((e, i) => { corps += ligne(e, Ee, 'enf' + (i === l.enfants.length - 1 ? ' dernier' : ''), '', '', l.f.poss); }); }
   }
   if (total && arbre.length > 1) corps += ligne({ k: 'Total', f: arbre.reduce((t, l) => { for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); return t; }, {}) }, vide, 'tot');
-  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${corps}</tbody></table></div></section>`;
+  return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${corps}</tbody></table></div></section>`;
 }
 // suivi annuel : points par possession match par match (jaune = meilleur match de la ligne, rouge = moins bon)
 function suiviFormes(id, titre, ms, def, sys) {
@@ -621,7 +624,7 @@ async function drawVisuelMatch(id) {
 // ---------------- éditeur d'événements ----------------
 const GROUPES = [['Résultat', r => ['r2m', 'r2r', 'r3m', 'r3r', 'perte'].includes(r)], ['Fautes et LF', r => r === 'faute' || /^lf/.test(r || '')], ['Joueurs', r => r?.startsWith('j:')], ['Types de perte', r => r === 'to'], ['Systèmes d’attaque', r => r === 'sysA'], ['Systèmes de défense', r => r === 'sysD'], ['Points 2e chance / vide', r => /^adv/.test(r || '')], ['Autres', r => r === 'ign' || !r]];
 const BTN = { Attaque: S.BOUTONS_JEU, 'Défense': S.BOUTONS_JEU, Rebond: ['Off', 'Def', 'Off adv'] };
-let evF = { c: '', q: '' };
+let evF = { c: '', b: '', j: '', t: '' };
 // tags qui s'excluent : un seul résultat de tir par possession, un LF ne peut pas être marqué et raté, une seule valeur de 2e chance
 const EXCLUS = [['r2m', 'r2r', 'r3m', 'r3r'], ['lf1m', 'lf1r'], ['lf2m', 'lf2r'], ['lf3m', 'lf3r'], ['adv0', 'adv1', 'adv2', 'adv3']];
 const exclus = r => (EXCLUS.find(g => g.includes(r)) || []).filter(x => x !== r);
@@ -636,14 +639,27 @@ function tagCls(t) {
 const btnCls = (c, b) => c === 'Rebond' ? (b === 'Def' ? 'b-def' : b === 'Off adv' ? 'b-adv' : '') : '';
 function evEditor(m, draft) {
   const z = $('#evzone'); if (!z || !m) return;
-  const q = evF.q.toLowerCase();
-  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!q || e.t.some(t => t.toLowerCase().includes(q)) || e.b.toLowerCase().includes(q)));
-  z.innerHTML = `<div class="card"><div class="row"><label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => `<option ${evF.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label><label class="grow">Rechercher un tag ou un joueur<br><input id="evf-q" value="${esc(evF.q)}" style="width:100%"></label><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
-  <p class="mut">${list.length} événement(s). Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
+  const role = t => m.roles?.[t] ?? S.roleOf(t, st.cfg, st.joueurs);
+  const presents = new Set(m.events.flatMap(e => e.t));
+  const tagsDe = fn => m.cols.filter(t => presents.has(t) && fn(role(t)));
+  const estJ = r => r?.startsWith('j:');
+  const boutons = evF.c ? BTN[evF.c] : [...new Set(m.events.map(e => e.b))];
+  if (evF.b && !boutons.includes(evF.b)) evF.b = '';
+  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)));
+  const opt = (v, cur, lab = v) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(lab)}</option>`;
+  const groupesTags = GROUPES.filter(([g]) => g !== 'Joueurs').map(([g, fn]) => { const ts = tagsDe(fn); return ts.length ? `<optgroup label="${esc(g)}">${ts.map(t => opt(t, evF.t)).join('')}</optgroup>` : ''; }).join('');
+  const actif = evF.c || evF.b || evF.j || evF.t;
+  z.innerHTML = `<div class="card"><div class="row filtres-ev">
+    <label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => opt(c, evF.c)).join('')}</select></label>
+    <label>Bouton<br><select id="evf-b"><option value="">Tous</option>${boutons.map(b => opt(b, evF.b)).join('')}</select></label>
+    <label>Joueur<br><select id="evf-j"><option value="">Tous</option>${tagsDe(estJ).map(t => opt(t, evF.j)).join('')}</select></label>
+    <label>Tag<br><select id="evf-t"><option value="">Tous</option>${groupesTags}</select></label>
+    ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
+  <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
   <div class="legende"><span class="tag t-ok">Tir réussi</span><span class="tag t-rate">Tir raté</span><span class="tag t-lfok">LF réussi</span><span class="tag t-lfrate">LF raté</span><span class="tag t-perte">Perte de balle</span><span class="tag t-to">Type de perte</span><span class="tag t-faute">Faute</span><span class="tag t-j">Joueur</span><span class="tag t-sys">Système</span><span class="tag t-sysd">Défense 1-3-1</span><span class="tag t-adv">Rebond off adv</span></div>
   <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
-  $('#evf-c').onchange = ev => { evF.c = ev.target.value; evEditor(m, draft); };
-  $('#evf-q').oninput = ev => { evF.q = ev.target.value; clearTimeout(evEditor.t); evEditor.t = setTimeout(() => { evEditor(m, draft); const i = $('#evf-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
+  for (const k of ['c', 'b', 'j', 't']) $('#evf-' + k).onchange = ev => { evF[k] = ev.target.value; evEditor(m, draft); };
+  const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '' }; evEditor(m, draft); };
 }
 function openEvent(m, i, draft) {
   const isNew = i < 0; const e = isNew ? { c: 'Attaque', b: 'Jeu placé', t: [] } : clone(m.events[i]);

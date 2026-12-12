@@ -281,37 +281,37 @@ export function drawSystemes(c, d, S) {
     }
     return lignes;
   };
-  const P = [['ATTAQUE', prepare(false), false, 40], ['DÉFENSE', prepare(true), true, 980]];
+  const P = [['ATTAQUE', prepare(false), false, 24], ['DÉFENSE', prepare(true), true, 968]];
   enteteCompact(c, d, 'FORMES DE JEU ET SYSTÈMES · ATTAQUE ET DÉFENSE');
   // hauteur de ligne commune aux deux panneaux, calculée pour tout faire tenir entre l'en-tête et la légende
   const Y0 = 190, TH = 46, SH = 34, BAS = MH - 46 - 44;
   const besoin = P.map(([, l]) => ({ r: l.filter(x => !x.sub).length, s: l.filter(x => x.sub).length }));
   const RH = Math.max(26, Math.min(54, Math.floor(Math.min(...besoin.map(b => (BAS - Y0 - TH - 8 - b.s * SH) / Math.max(b.r, 1))))));
-  const fN = Math.min(30, RH - 8), fL = Math.min(22, RH - 14);
+  const fN = Math.min(28, RH - 10), fL = Math.min(22, RH - 14);
   for (const [nom, lignes, def, X] of P) {
     if (!lignes.length) continue;
-    const PW = 900, cols = [[nom, 216], ['POSS.', 78], ['%', 70], ['2 PTS', 96], ['3 PTS', 90], ['LF', 90], ['PTS', 70], ['PTS/POSS', 100], ['PB/POSS', 90]];
+    const PW = 928, cols = [[nom, 186], ['POSS.', 62], ['%', 56], ['2 PTS', 78], ['%', 60], ['3 PTS', 72], ['%', 60], ['LF', 72], ['%', 60], ['PTS', 58], ['PTS/POSS', 84], ['PB/POSS', 80]];
     let cx = X; const xs = cols.map(([, w]) => { const r = cx; cx += w; return r; }), mid = i => xs[i] + cols[i][1] / 2;
     const H = TH + lignes.filter(x => x.sub).length * SH + lignes.filter(x => !x.sub).length * RH + 8;
     c.fillStyle = '#fff'; rr(c, X, Y0, PW, H, 14); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
     c.fillStyle = NOIR; rr(c, X, Y0, PW, TH, 14); c.fill(); c.fillRect(X, Y0 + 20, PW, TH - 20); c.fillStyle = RED; c.fillRect(X, Y0 + TH - 4, PW, 4);
-    cols.forEach(([l, w], i) => txt(c, l, i ? mid(i) : xs[0] + 18, Y0 + 30, i ? `bold 15px ${SA}` : `bold 20px ${SA}`, i ? '#fff' : '#e9bd6c', i ? 'center' : 'left', w - 6, i ? 1 : 4));
+    cols.forEach(([l, w], i) => txt(c, l, i ? mid(i) : xs[0] + 18, Y0 + 30, i ? `bold 14px ${SA}` : `bold 20px ${SA}`, i ? (l === '%' && i > 2 ? '#e9bd6c' : '#fff') : '#e9bd6c', i ? 'center' : 'left', w - 4, i ? 0 : 4));
     let y = Y0 + TH, k = 0;
     for (const l of lignes) {
       if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(X + 2, y, PW - 4, SH); txt(c, l.sub, X + 18, y + 23, `bold 15px ${SA}`, RED, 'left', PW - 36, 3); y += SH; k = 0; continue; }
       const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0, cy = y + RH / 2 + fN * .36, FN = `${fN}px ${CO}`;
       c.fillStyle = l.tot ? '#ece6e6' : l.enf ? '#f4ece1' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(X + 2, y, PW - 4, RH);
       if (l.enf) { c.fillStyle = RED; c.fillRect(X + 2, y, 5, RH); if (l.der) c.fillRect(X + 2, y + RH - 2, PW - 4, 2); }
-      txt(c, (l.enf ? '– ' : '') + l.k, xs[0] + (l.enf ? 30 : 18), y + RH / 2 + fL * .36, `${l.enf ? '' : 'bold '}${fL}px ${SA}`, l.enf ? '#444' : NOIR, 'left', l.enf ? 184 : 196);
+      txt(c, (l.enf ? '– ' : '') + l.k, xs[0] + (l.enf ? 30 : 18), y + RH / 2 + fL * .36, `${l.enf ? '' : 'bold '}${fL}px ${SA}`, l.enf ? '#444' : NOIR, 'left', l.enf ? 150 : 166);
       txtX(c, String(f.poss), mid(1), cy, FN, l.ext.poss);
-      txt(c, l.ref ? Math.round(100 * f.poss / l.ref) + '%' : '–', mid(2), cy, `${fN - 4}px ${CO}`, '#555');
-      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, mid(3 + i), cy, FN, l.ext[kk]));
-      txtX(c, String(p), mid(6), cy, FN, l.ext.pts); txtX(c, f2(r), mid(7), cy, FN, l.ext.rp); txtX(c, f2(f.poss ? f.to / f.poss : 0), mid(8), cy, FN, l.ext.pbp);
+      txt(c, l.ref ? Math.round(100 * f.poss / l.ref) + '%' : '–', mid(2), cy, `${fN - 5}px ${CO}`, '#555');
+      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => { txt(c, `${a}/${b}`, mid(3 + 2 * i), cy, FN, NOIR); txtX(c, b ? Math.round(100 * a / b) + '%' : '–', mid(4 + 2 * i), cy, `${fN - 3}px ${CO}`, l.ext[kk]); });
+      txtX(c, String(p), mid(9), cy, FN, l.ext.pts); txtX(c, f2(r), mid(10), cy, FN, l.ext.rp); txtX(c, f2(f.poss ? f.to / f.poss : 0), mid(11), cy, FN, l.ext.pbp);
       y += RH;
     }
   }
   const yl = MH - 46 - 16;
-  c.fillStyle = JAUNE; rr(c, 40, yl - 17, 22, 22, 5); c.fill(); txt(c, 'meilleur / plus jouée', 70, yl, `18px ${NA}`, '#555', 'left');
+  c.fillStyle = JAUNE; rr(c, 24, yl - 17, 22, 22, 5); c.fill(); txt(c, 'meilleur / plus jouée', 54, yl, `18px ${NA}`, '#555', 'left');
   c.fillStyle = ROUGE_X; rr(c, 240, yl - 17, 22, 22, 5); c.fill();
   txt(c, 'moins bon / moins jouée · lignes principales entre elles, sous-lignes « – » entre elles · défense : moins encaissé = meilleur · % : du tableau, ou de la ligne principale pour « – »', 270, yl, `18px ${NA}`, '#555', 'left', 1610);
   piedMatch(c, d);
