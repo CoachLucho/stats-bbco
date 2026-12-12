@@ -1402,33 +1402,46 @@ function vCmpAdv(ms) {
 
 // ---------------- vue : joueurs ----------------
 function vJoueurs() {
-  if (!canEdit()) return `<h2 style="margin-bottom:12px">Effectif</h2><div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>N°</th></tr></thead><tbody>${st.joueurs.filter(j => j.actif !== false).map(j => `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${esc(j.num ?? '')}</td></tr>`).join('')}</tbody></table></div>`;
-  return `<div class="row" style="margin-bottom:12px"><h2 class="grow">Effectif</h2><button data-act="addJ">Ajouter un joueur</button></div>
-  <div class="card scroll" style="padding:0"><table><thead><tr><th>Fiche</th><th>N°</th><th>Prénom</th><th>Nom</th><th>Nom(s) dans Donkidunk</th><th>Photo</th><th>Actif</th></tr></thead><tbody>${st.joueurs.map(j => `<tr>
-   <td><a href="#j-${esc(j.id)}">Voir</a></td><td><input data-jf="${esc(j.id)}|num" value="${esc(j.num ?? '')}" size="3"></td>
-   <td><input data-jf="${esc(j.id)}|prenom" value="${esc(j.prenom || '')}"></td><td><input data-jf="${esc(j.id)}|nom" value="${esc(j.nom || '')}"></td>
-   <td><input data-jf="${esc(j.id)}|alias" value="${esc((j.alias || []).join(', '))}"></td>
-   <td>${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px;vertical-align:middle"> ` : ''}<label class="chip" style="display:inline-block">Choisir<input type="file" accept="image/*" data-photo="${esc(j.id)}" hidden></label></td>
-   <td><input type="checkbox" data-jf="${esc(j.id)}|actif" ${j.actif !== false ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"></td></tr>`).join('')}</tbody></table></div>
-   <p class="mut">« Nom(s) dans Donkidunk » : le nom du bouton joueur dans le CSV (plusieurs possibles, séparés par des virgules). Un joueur inactif n’est plus compté absent.</p>`;
+  const L = st.joueurs.slice().sort((x, y) => (x.actif === false) - (y.actif === false) || (x.num ?? 999) - (y.num ?? 999));
+  const nA = L.filter(j => j.actif !== false).length, ed = canEdit();
+  const av = j => j.photo ? `<img class="av" src="${esc(j.photo)}" alt="">` : `<span class="av av-n">${esc(j.num ?? '?')}</span>`;
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || 'BBCO')} · saison ${esc(st.cfg.saison || '')}</span><h2>Effectif</h2></div><div class="score" style="font-size:44px;text-align:right">${nA}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">joueurs actifs${L.length > nA ? ` · ${L.length - nA} inactif(s)` : ''}</small></div></div>`;
+  if (!ed) return h + `<div class="eff-g">${L.filter(j => j.actif !== false).map(j => `<a class="eff-c" href="#j-${esc(j.id)}">${av(j)}<span class="eff-n"><b>${esc(j.prenom || '')}</b> ${esc(j.nom || '')}</span><span class="num">${esc(j.num ?? '')}</span></a>`).join('')}</div>`;
+  h += `<div class="row barre-c"><span class="mut grow">Touchez un champ pour le modifier : c’est enregistré aussitôt. « Noms dans Donkidunk » : le nom du bouton joueur dans le CSV (plusieurs possibles, séparés par des virgules). Un joueur inactif n’est plus compté absent.</span><button data-act="addJ">Ajouter un joueur</button></div>
+  <div class="deco scroll eff"><table><colgroup><col style="width:70px"><col style="width:76px"><col style="width:18%"><col style="width:20%"><col><col style="width:90px"><col style="width:130px"></colgroup><thead><tr><th>N°</th><th>Photo</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Noms dans Donkidunk</th><th>Actif</th><th></th></tr></thead><tbody>${L.map(j => `<tr class="${j.actif === false ? 'inactif' : ''}">
+   <td><input class="in-num" data-jf="${esc(j.id)}|num" value="${esc(j.num ?? '')}" inputmode="numeric" aria-label="Numéro"></td>
+   <td><label class="av-up" title="${j.photo ? 'Changer la photo' : 'Ajouter une photo'}">${j.photo ? av(j) : '<span class="av av-v">+</span>'}<span class="ovl">Photo</span><input type="file" accept="image/*" data-photo="${esc(j.id)}" hidden></label></td>
+   <td><input class="in-t" data-jf="${esc(j.id)}|prenom" value="${esc(j.prenom || '')}" aria-label="Prénom"></td>
+   <td><input class="in-t in-nom" data-jf="${esc(j.id)}|nom" value="${esc(j.nom || '')}" aria-label="Nom"></td>
+   <td><input class="in-t" data-jf="${esc(j.id)}|alias" value="${esc((j.alias || []).join(', '))}" placeholder="—" aria-label="Noms dans Donkidunk"></td>
+   <td><label class="sw"><input type="checkbox" data-jf="${esc(j.id)}|actif" ${j.actif !== false ? 'checked' : ''}><i></i></label></td>
+   <td><a class="btn-fiche" href="#j-${esc(j.id)}">Fiche →</a></td></tr>`).join('')}</tbody></table></div>`;
+  return h;
 }
 function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
-  let h = `<p><a href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%;border:3px solid #fff">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(nomJ(j))}</h2></div></div>`;
-  let prevA = null, prevP = null;
-  for (const p of periodes()) {
-    const a = S.aggJoueur(p.ms, id); const absP = p.k === 'SAISON' ? [] : p.ms.filter(m => m.absences?.[id]);
-    if (!a.n && !absP.length) continue;
-    const ligne = (lab, s, sec, extra = '') => `<tr${extra}><td>${lab}</td><td>${mmss(sec)}</td><td><b>${n1(s.pts ?? S.ptsOf(s))}</b></td><td>${n1(s.m2)}/${n1(s.a2)}</td><td>${n1(s.m3)}/${n1(s.a3)}</td><td>${n1(s.lfm)}/${n1(s.lfa)}</td><td>${n1(s.ro)}</td><td>${n1(s.rd)}</td><td>${n1(s.bg)}</td><td>${n1(s.pb)}</td><td>${n1(s.fp)}</td><td><b>${n1(s.ev ?? S.evalOf(s))}</b></td></tr>`;
-    const prog = k => { const v = S.progression(prevA?.[k], a[k]); return v == null ? '–' : `<span class="${v > 0 ? 'ok' : 'bad'}">${v > 0 ? '+' : ''}${Math.round(v * 100)} %</span>`; };
-    const showProg = prevA?.n && a.n && S.PHASES.includes(p.k);
-    h += `<div class="card scroll" style="padding:0"><div class="bloc" style="margin:0;border-radius:0"><h3 class="grow">${esc(p.lab)}</h3></div><table><thead><tr><th>Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>
-    ${p.k === 'SAISON' ? '' : a.lignes.map(({ m, s }) => ligne(`<a href="#m-${esc(m.id)}">${esc(libMatch(m))}</a>`, s, s.sec)).join('')}
-    ${a.n ? ligne(`<b>Moyenne (${a.n} MJ)</b>`, { ...a.avg, pts: a.pts, ev: a.ev }, a.sec, ' style="background:#fbeeee"') : ''}
-    ${showProg ? `<tr><td>Évolution vs ${prevP}</td><td>${prog('sec')}</td><td>${prog('pts')}</td><td colspan="9" style="text-align:left">Éval ${prog('ev')}</td></tr>` : ''}
-    </tbody></table>${absP.length ? `<div style="padding:10px 16px"><p class="lab">Absences</p>${absP.map(m => `<div><span class="mut">${esc(libMatch(m))}</span>${absLine(m.id, id, m.absences[id])}</div>`).join('')}</div>` : ''}</div>`;
-    if (a.n && S.PHASES.includes(p.k)) { prevA = a; prevP = p.k; }
-  }
+  const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || (p.k !== 'SAISON' && p.ms.some(m => m.absences?.[id])));
+  const tout = S.aggJoueur(filtre(st.matchs), id);
+  let h = `<p><a href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid #fff;margin-right:14px">` : `<span class="av av-n" style="width:72px;height:72px;font-size:34px;margin-right:14px">${esc(j.num ?? '?')}</span>`}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
+   ${tout.n ? `<div class="score" style="text-align:right">${n1(tout.pts)}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">pts par match · ${tout.n} MJ · éval ${n1(tout.ev)}</small></div>` : ''}</div>`;
+  if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
+  const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
+  h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${p.k}">${p.lab}</button>`).join('')}</div>`;
+  const a = S.aggJoueur(cur.ms, id), regPs = ps.filter(p => S.PHASES.includes(p.k)), prevP = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null, pa = prevP ? S.aggJoueur(prevP.ms, id) : null;
+  if (a.n) {
+    const L = a.lignes.slice().sort((x, y) => S.tri(x.m, y.m));
+    const col = (f, sg = 1) => { const g = extremes(L.map(f), sg); return x => g(f(x)); };
+    const C = { min: col(x => x.s.sec), pts: col(x => S.ptsOf(x.s)), p2: col(x => pctMin(x.s.m2, x.s.a2, MIN_TIRS[2])), p3: col(x => pctMin(x.s.m3, x.s.a3, MIN_TIRS[3])), lf: col(x => pctMin(x.s.lfm, x.s.lfa, MIN_TIRS.lf)), ro: col(x => x.s.ro), rd: col(x => x.s.rd), bg: col(x => x.s.bg), pb: col(x => x.s.pb, -1), fp: col(x => x.s.fp), ev: col(x => x.s.ev) };
+    const tirD = (m, a_, cl = '', f = x => x) => `<td>${xb('', `${f(m)}/${f(a_)}`, 'fr')}</td><td class="pc2">${xb(cl, pctT(m, a_), 'fr')}</td>`;
+    const lig = ({ m, s }) => { const x = { m, s }; return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))} · ${esc(m.adversaire || '')}<small>${esc(frDate(m.date))}</small></td><td>${xb(C.min(x), mmss(s.sec))}</td><td class="big">${xb(C.pts(x), S.ptsOf(s))}</td>${tirD(s.m2, s.a2, C.p2(x))}${tirD(s.m3, s.a3, C.p3(x))}${tirD(s.lfm, s.lfa, C.lf(x))}<td>${xb(C.ro(x), s.ro)}</td><td>${xb(C.rd(x), s.rd)}</td><td>${xb(C.bg(x), s.bg)}</td><td>${xb(C.pb(x), s.pb)}</td><td>${xb(C.fp(x), s.fp)}</td><td class="big">${xb(C.ev(x), s.ev)}</td></tr>`; };
+    const t = a.tot, moy = `<tr class="tot"><td class="nom">Moyenne<small>${a.n} match(s) joué(s)</small></td><td>${mmss(a.sec)}</td><td class="big">${n1(a.pts)}</td>${tirD(a.avg.m2, a.avg.a2, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m2, t.a2)}</td>`)}${tirD(a.avg.m3, a.avg.a3, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m3, t.a3)}</td>`)}${tirD(a.avg.lfm, a.avg.lfa, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.lfm, t.lfa)}</td>`)}<td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td class="big">${n1(a.ev)}</td></tr>`;
+    const totL = `<tr class="tot"><td class="nom">Total</td><td>${a.sec != null ? Math.round(a.sec * a.nMin / 60) + ' min' : '–'}</td><td class="big">${Math.round(a.pts * a.n)}</td><td>${t.m2}/${t.a2}</td><td class="pc2">${pctT(t.m2, t.a2)}</td><td>${t.m3}/${t.a3}</td><td class="pc2">${pctT(t.m3, t.a3)}</td><td>${t.lfm}/${t.lfa}</td><td class="pc2">${pctT(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${Math.round(a.ev * a.n)}</td></tr>`;
+    const evo = pa?.n ? (() => { const A = valsC(pa, false), B = valsC(a, false); return `<tr class="evo-r"><td class="nom">Évolution vs ${esc(prevP.k)}<small>moyennes</small></td>${COLS_J.filter(c => c[0] !== 'n').map(c => evoC(A, B, c)).join('')}</tr>`; })() : '';
+    h += `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px"><colgroup><col style="width:190px"><col style="width:76px"><col style="width:66px"><col style="width:84px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:66px"></colgroup><thead><tr><th class="g">Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${L.map(lig).join('')}${moy}${totL}${evo}</tbody></table></div>
+    <p class="mut leg-ext"><span class="xb best">Jaune</span> son meilleur match · <span class="xb worst">Rouge</span> son moins bon, colonne par colonne. Touchez un match pour l’ouvrir.${evo ? ' Évolution : moyennes de cette phase comparées à la phase précédente (vert progrès, rouge recul).' : ''}</p>`;
+  } else h += '<p class="mut">Aucun match joué sur cette période.</p>';
+  const absP = cur.k === 'SAISON' ? [] : cur.ms.filter(m => m.absences?.[id]);
+  if (absP.length) h += `<section class="grp" style="margin-top:14px"><h4><span>Absences</span><span>${absP.length} match(s)</span></h4><div style="padding:6px 14px 10px">${absP.map(m => `<div class="row" style="align-items:center;gap:10px"><span class="mut" style="min-width:170px">${esc(libMatch(m))} · ${esc(frDate(m.date))}</span><span class="grow">${absLine(m.id, id, m.absences[id])}</span></div>`).join('')}</div></section>`;
   return h;
 }
 
