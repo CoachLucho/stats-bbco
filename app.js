@@ -480,7 +480,7 @@ function objectifsHtml(m) {
   const L = objectifsMatch(m), mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
   const qt = (m.officiel?.qt || []).map((q, i) => q ? { i, n: q.n, e: q.e } : null).filter(Boolean);
   const groupes = [...new Set(L.map(o => o.g))];
-  const qtHtml = qt.length ? `<div class="obj-qt"><span class="mut">Par quart-temps (marqués ≥ ${st.cfg.objectifs?.qtOff ?? OBJ_QT.off}, encaissés ≤ ${st.cfg.objectifs?.qtDef ?? OBJ_QT.def}) :</span>${qt.map(q => { const okO = q.n >= (st.cfg.objectifs?.qtOff ?? OBJ_QT.off), okD = q.e <= (st.cfg.objectifs?.qtDef ?? OBJ_QT.def); return `<span class="obj-q"><i>QT${q.i + 1}</i><b class="${okO ? 'ok' : 'ko'}">${q.n}</b>-<b class="${okD ? 'ok' : 'ko'}">${q.e}</b></span>`; }).join('')}</div>` : '';
+  const qtHtml = qt.length ? `<div class="obj-qt"><span class="mut">Par quart-temps (marqués ≥ ${st.cfg.objectifs?.qtOff ?? OBJ_QT.off}, encaissés ≤ ${st.cfg.objectifs?.qtDef ?? OBJ_QT.def}) :</span>${qt.map(q => { const okO = q.n >= (st.cfg.objectifs?.qtOff ?? OBJ_QT.off), okD = q.e <= (st.cfg.objectifs?.qtDef ?? OBJ_QT.def); return `<span class="obj-q"><i>QT${q.i + 1}</i><b class="${okO ? 'qok' : 'qko'}">${q.n}</b>-<b class="${okD ? 'qok' : 'qko'}">${q.e}</b></span>`; }).join('')}</div>` : '';
   return `<section class="grp large" style="margin-bottom:14px"><h4><span>Objectifs du match</span><span>${n} / ${mes.length} atteints</span></h4>
   <div class="objs">${groupes.map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${L.filter(o => o.g === g).map(carteObj).join('')}</div></div>`).join('')}</div>${qtHtml}</section>`;
 }

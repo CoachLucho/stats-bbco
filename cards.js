@@ -330,7 +330,7 @@ export function drawObjectifs(c, d) {
     txt(c, g.toUpperCase(), x + 4, Y0 + 22, `bold 20px ${SA}`, RED, 'left', CW, 4);
     L.filter(o => o.g === g).forEach((o, i) => {
       const y = Y0 + 40 + i * (CH + CG), ok = o.ok;
-      c.fillStyle = '#fff'; rr(c, x, y, CW, CH, 16); c.fill(); c.lineWidth = 4; c.strokeStyle = ok == null ? '#d9d9d9' : ok ? BLEU_B : OR_J; c.stroke();
+      c.fillStyle = '#fff'; rr(c, x, y, CW, CH, 16); c.fill(); c.lineWidth = 2; c.strokeStyle = BORD; c.stroke();
       // pastille : pleine et cochée si atteint, cercle vide sinon
       c.beginPath(); c.arc(x + 34, y + 36, 15, 0, 7);
       if (ok) { c.fillStyle = BLEU; c.fill(); txt(c, '✓', x + 34, y + 44, `bold 22px ${SA}`, '#fff'); } else { c.lineWidth = 4; c.strokeStyle = ok == null ? '#bbb' : OR_J; c.stroke(); }
@@ -350,9 +350,10 @@ export function drawObjectifs(c, d) {
     let x = X0; txt(c, `PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`, x, yq, `bold 20px ${SA}`, '#555', 'left'); c.font = `bold 20px ${SA}`; x += c.measureText(`PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`).width + 20;
     for (const q of qt) {
       txt(c, 'QT' + (q.i + 1), x, yq, `bold 18px ${SA}`, '#999', 'left'); x += 44;
-      txt(c, String(q.n), x, yq + 2, `34px ${CO}`, q.n >= d.qtOff ? BLEU : OR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.n)).width + 6;
+      const pas = (px, okq) => { c.beginPath(); c.arc(px, yq - 10, 7, 0, 7); if (okq) { c.fillStyle = BLEU; c.fill(); } else { c.lineWidth = 3; c.strokeStyle = OR_J; c.stroke(); } };
+      txt(c, String(q.n), x, yq + 2, `34px ${CO}`, NOIR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.n)).width + 12; pas(x, q.n >= d.qtOff); x += 16;
       txt(c, '-', x, yq + 2, `34px ${CO}`, '#999', 'left'); x += 16;
-      txt(c, String(q.e), x, yq + 2, `34px ${CO}`, q.e <= d.qtDef ? BLEU : OR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.e)).width + 34;
+      txt(c, String(q.e), x, yq + 2, `34px ${CO}`, NOIR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.e)).width + 12; pas(x, q.e <= d.qtDef); x += 40;
     }
   }
   piedMatch(c, d);
