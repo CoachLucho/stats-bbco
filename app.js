@@ -1474,8 +1474,8 @@ async function drawBilans() {
     const fig = document.createElement('figure'); fig.style.margin = '0';
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.id = 'cv-b' + k; cv.dataset.nom = `${cur.lab} ${it.nom}`; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Fiche ' + it.nom);
     it.fn(cv.getContext('2d'));
-    const cap = document.createElement('figcaption'); cap.className = 'row'; cap.style.marginTop = '8px';
-    cap.innerHTML = `<b class="grow">${esc(it.nom)}</b><button class="mini" data-act="dl" data-cv="${cv.id}">Télécharger</button><button class="mini ghost" data-act="share" data-cv="${cv.id}">Partager</button>`;
+    const cap = document.createElement('figcaption'); cap.className = 'cap-f';
+    cap.innerHTML = `<b class="cap-n" title="${esc(it.nom)}">${esc(it.nom)}</b><div class="cap-b"><button class="mini" data-act="dl" data-cv="${cv.id}">Télécharger</button><button class="mini ghost" data-act="share" data-cv="${cv.id}">Partager</button></div>`;
     fig.append(cv, cap); z.append(fig);
   });
 }
@@ -1509,12 +1509,36 @@ async function toutEnUne(k, sel, nom) {
     if (k === 'pdf') return enregistrer(await pdfDe(cvs), base + '.pdf');
     const fichiers = []; for (const cv of cvs) fichiers.push(new File([await blobOf(cv)], nomFichier(cv.dataset.nom || cv.id), { type: 'image/png' }));
     if (k === 'share') {
-      if (navigator.canShare && navigator.canShare({ files: fichiers })) { try { await navigator.share({ files: fichiers, title: nom }); } catch (e) { } return; }
+      if (navigator.canShare && navigator.canShare({ files: fichiers })) { proposerPartage(fichiers, nom, base); return; }
       toast('Partage direct indisponible ici : le ZIP est téléchargé');
     }
     const Z = await zipLib(); const z = new Z(); fichiers.forEach(f => z.file(f.name, f));
     enregistrer(await z.generateAsync({ type: 'blob' }), base + '.zip');
   } catch (e) { console.error(e); toast('Échec : ' + (e.message || e)); }
+}
+// le partage doit partir d'un clic : une fois les images prêtes, un bouton « Partager » le déclenche
+function proposerPartage(fichiers, nom, base) {
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<h3>${fichiers.length} image(s) prête(s)</h3><p class="mut">Touchez « Partager » pour les envoyer (WhatsApp, Messages, mail…).</p><div class="row" style="margin-top:14px"><button id="pt-ok">Partager</button><button class="ghost" id="pt-zip">Télécharger le ZIP</button><button class="ghost" id="pt-x">Fermer</button></div>`;
+  dlg.querySelector('#pt-x').onclick = () => dlg.close();
+  dlg.querySelector('#pt-zip').onclick = async () => { dlg.close(); const Z = await zipLib(); const z = new Z(); fichiers.forEach(f => z.file(f.name, f)); enregistrer(await z.generateAsync({ type: 'blob' }), base + '.zip'); };
+  dlg.querySelector('#pt-ok').onclick = async () => { dlg.close(); try { await navigator.share({ files: fichiers, title: nom }); } catch (e) { if (e.name !== 'AbortError') toast('Partage refusé par l’appareil (' + (e.message || e.name) + ') : utilisez le ZIP'); } };
+  dlg.showModal();
+}
+// ---- grande vue d'une image (fiche, visuel) : fond sombre, flèches pour passer à la suivante
+function ouvrirVue(cv) {
+  const liste = [...cv.closest('#cards, #vis')?.querySelectorAll('canvas') || [cv]];
+  let i = Math.max(0, liste.indexOf(cv));
+  let lb = $('#lb'); if (!lb) { lb = document.createElement('div'); lb.id = 'lb'; lb.className = 'lb'; document.body.append(lb); }
+  const nomDe = c => c.dataset.nom || c.closest('figure')?.querySelector('.cap-n')?.textContent || 'image';
+  const montrer = () => { const c = liste[i]; lb.innerHTML = `<button class="lb-x" aria-label="Fermer">✕</button>${liste.length > 1 ? '<button class="lb-g" aria-label="Précédente">‹</button><button class="lb-d" aria-label="Suivante">›</button>' : ''}<img src="${c.toDataURL('image/jpeg', .92)}" alt=""><div class="lb-b"><span>${esc(nomDe(c))}${liste.length > 1 ? ` · ${i + 1} / ${liste.length}` : ''}</span><button class="mini" data-lb="dl">Télécharger</button><button class="mini ghost" data-lb="sh">Partager</button></div>`; };
+  const fermer = () => { lb.hidden = true; document.removeEventListener('keydown', clav); };
+  const aller = d => { i = (i + d + liste.length) % liste.length; montrer(); };
+  const clav = e => { if (e.key === 'Escape') fermer(); if (e.key === 'ArrowRight') aller(1); if (e.key === 'ArrowLeft') aller(-1); };
+  lb.onclick = e => { const t = e.target; if (t.closest('.lb-x') || t === lb) return fermer(); if (t.closest('.lb-g')) return aller(-1); if (t.closest('.lb-d')) return aller(1);
+    if (t.dataset.lb === 'dl') telecharger(liste[i], nomDe(liste[i])); if (t.dataset.lb === 'sh') partager(liste[i], nomDe(liste[i])); };
+  let x0 = null; lb.ontouchstart = e => { x0 = e.touches[0].clientX; }; lb.ontouchend = e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) aller(dx < 0 ? 1 : -1); x0 = null; };
+  document.addEventListener('keydown', clav); montrer(); lb.hidden = false;
 }
 const nomFichier = s => s.replace(/[^\p{L}\d ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.png';
 function blobOf(cv) { return new Promise(r => cv.toBlob(r, 'image/png')); }
@@ -1630,6 +1654,7 @@ function restaurer(file) {
   }).catch(() => toast('Fichier de sauvegarde illisible'));
 }
 document.addEventListener('click', async ev => {
+  const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
   const row = ev.target.closest('#app tr[data-ev]');
   if (row) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;

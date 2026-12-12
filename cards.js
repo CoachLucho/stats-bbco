@@ -59,9 +59,42 @@ function grid(c, x0, x1, cols, cells) {
     if (t === 'v') cellVal(c, k, cx, y, ...a); else if (t === 'f') cellFrac(c, k, cx, y, ...a); else if (t === 'rb') cellRB(c, k, cx, y, ...a); else if (t === 'bp') cellBGPB(c, k, cx, y, ...a);
   });
 }
+// ---- décorations des fiches : trames de points, griffes, titre ombré (dans l'esprit des fiches Canva du club)
+// trame de points : les points rétrécissent dans le sens indiqué (dx, dy : -1, 0 ou 1)
+function trame(c, x, y, cols, rows, pas, r, dx, dy, alpha = .9) {
+  c.save(); c.fillStyle = '#fff';
+  for (let i = 0; i < cols; i++) for (let k = 0; k < rows; k++) {
+    const fx = dx ? (dx > 0 ? i / (cols - 1 || 1) : 1 - i / (cols - 1 || 1)) : 0, fy = dy ? (dy > 0 ? k / (rows - 1 || 1) : 1 - k / (rows - 1 || 1)) : 0;
+    const rr_ = r * (1 - .78 * Math.max(fx, fy)); if (rr_ < 1.2) continue;
+    c.globalAlpha = alpha * (1 - .45 * Math.max(fx, fy)); c.beginPath(); c.arc(x + i * pas, y + k * pas, rr_, 0, 2 * Math.PI); c.fill();
+  }
+  c.restore();
+}
+// trois griffes aux bords déchirés (rouge, ombre brune), qui descendent vers la gauche ; (x, y) : haut de la première
+function griffe(c, L, W0, seed) {
+  const N = 22, g = [], d = [];
+  for (let k = 0; k <= N; k++) {
+    const t = k / N, cx = -0.18 * L * t * t, cy = L * t, w = W0 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), .8) * (1 - .35 * t);
+    const j = ((k * 7 + seed * 3) % 5) / 5 - .4, dent = k % 2 ? 1 + .35 * j : 1 - .25 * j; // dents irrégulières
+    g.push([cx - w * dent, cy]); d.push([cx + w * (k % 3 ? 1 : .7), cy + 3]);
+  }
+  c.beginPath(); c.moveTo(g[0][0], g[0][1]); g.forEach(p_ => c.lineTo(p_[0], p_[1])); d.reverse().forEach(p_ => c.lineTo(p_[0], p_[1])); c.closePath();
+}
+function griffes(c, x, y, s = 1, a = .6) {
+  c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s);
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 3; i++) {
+    c.save(); c.translate(i * 62, i * 26 + (i === 1 ? -10 : 0)); if (pass === 0) c.translate(9, 6);
+    griffe(c, 300 - i * 22, 19 - i * 1.5, i + 1); c.fillStyle = pass === 0 ? BROWN : RED; c.fill(); c.restore();
+  }
+  c.restore();
+}
 function cadre(c, d, titre) {
   if (d.fond) c.drawImage(d.fond, 0, 0, W, H); else { c.fillStyle = RED; c.fillRect(0, 0, W, H); }
+  // trames de points : en haut à gauche, sur le bord droit, en bas à droite
+  trame(c, 26, 34, 5, 6, 30, 9, 1, 1); trame(c, 1474, 1010, 4, 9, 30, 8.5, -1, 0); trame(c, 1474, 34, 4, 5, 30, 8, -1, 1, .6);
+  c.save(); c.shadowColor = 'rgba(70,0,6,.55)'; c.shadowOffsetX = 9; c.shadowOffsetY = 9;
   txt(c, titre, W / 2, 182, `178px ${CO}`, '#fff', 'center', 1420);
+  c.restore();
   c.save(); c.translate(118, 1838); c.rotate(-Math.PI / 2); txt(c, d.periode, 0, 0, `110px ${CO}`, '#fff', 'left', 1000); c.restore();
   c.fillStyle = NOIR; c.fillRect(0, 1868, W, 132);
   txt(c, `${d.e.v}V - ${d.e.d}D`, 1555, 1925, `62px ${CO}`, '#fff', 'right');
@@ -85,6 +118,7 @@ export function drawTeam(c, d) {
   cadre(c, d, 'TEAM STATS');
   c.fillStyle = '#fff'; rr(c, 160, 230, 1280, 1610, 40); c.fill();
   fit(c, logos.u18, 230, 280, 250, 400); fit(c, logos.bbco, 560, 265, 440, 560); fit(c, logos.ligue, 1010, 270, 400, 340);
+  griffes(c, 320, 680, 1, .5);
   txt(c, cfg.categorieEquipe || 'U18', 1215, 770, `120px ${CO}`, RED, 'center', 400);
   badge(c, nbm(e.n), 1410, 880);
   grid(c, 190, 1440, 5, teamCells(e, false));
@@ -95,6 +129,7 @@ export function drawPlayer(c, d) {
   cadre(c, d, 'PLAYER STATS');
   c.fillStyle = '#fff'; rr(c, 160, 222, 606, 1618, 40); c.fill(); rr(c, 835, 230, 605, 1610, 40); c.fill();
   cover(c, photo, 160, 222, 608, 610, 40);
+  griffes(c, 320, 650, 1, .5);
   fit(c, logos.bbco, 875, 255, 290, 360); txt(c, cfg.categorie || 'U18', 1300, 480, `130px ${CO}`, RED, 'center', 260);
   fit(c, logos.u18, 930, 630, 170, 265); fit(c, logos.ligue, 1130, 600, 290, 240);
   badge(c, nbm(a.n), 750, 905); badge(c, 'ÉQUIPE · ' + nbm(e.n), 1420, 905);
