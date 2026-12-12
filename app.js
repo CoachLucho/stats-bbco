@@ -1130,43 +1130,80 @@ const advNorm = s => S.norm(s).replace(/BASKETBALL|BASKET|UNIONSPORTIVE|US|BC|CL
 function adversaires(ms) { const m = new Map(); for (const x of ms) if (x.adversaire) { const k = advNorm(x.adversaire); if (!m.has(k)) m.set(k, x.adversaire); } return [...m.entries()]; }
 function vComparer() {
   const ms = filtre(st.matchs), C = st.cmp;
-  let h = `<div class="tabs"><button class="${C.mode === 'sel' ? 'on' : ''}" data-act="cmode" data-k="sel">Deux sélections</button><button class="${C.mode === 'adv' ? 'on' : ''}" data-act="cmode" data-k="adv">Face à un même adversaire</button></div>`;
+  let h = `<div class="tabs">${[['sel', 'Deux sélections'], ['adv', 'Face à un même adversaire']].map(([k, l]) => `<button class="${C.mode === k ? 'on' : ''}" data-act="cmode" data-k="${k}">${l}</button>`).join('')}</div>`;
   if (C.mode === 'adv') return h + vCmpAdv(ms);
-  const ps = periodes();
-  const advs = adversaires(ms);
-  const pick = side => `<div class="card"><div class="row"><h3 class="grow">Sélection ${side}</h3><span class="pill ${side === 'A' ? 'noir' : ''}">${C[side].length} match(s)</span></div>
-   <div class="chips" style="margin:8px 0">${ps.map(p => `<button class="chip" data-act="cpre" data-s="${side}" data-k="${p.k}">${esc(p.lab)}</button>`).join('')}${advs.map(([k, l]) => `<button class="chip" data-act="cadv" data-s="${side}" data-k="${esc(k)}">vs ${esc(l)}</button>`).join('')}<button class="chip" data-act="cclr" data-s="${side}">Vider</button></div>
-   <div style="max-height:260px;overflow:auto">${ms.map(m => `<label class="row" style="gap:8px;padding:3px 0"><input type="checkbox" data-cm="${side}|${esc(m.id)}" ${C[side].includes(m.id) ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> <span>${esc(libMatch(m))} <span class="mut">${esc(frDate(m.date))}</span></span></label>`).join('')}</div></div>`;
-  h += `<div class="grid2">${pick('A')}${pick('B')}</div>`;
+  const ps = periodes(), advs = adversaires(ms);
+  const nomSel = side => { const ids = C[side]; if (!ids.length) return 'aucun match'; const eq = L => L.length === ids.length && L.every(id => ids.includes(id));
+    const p = ps.find(x => eq(x.ms.map(m => m.id))); if (p) return p.lab; const a = advs.find(([k]) => eq(ms.filter(m => m.adversaire && advNorm(m.adversaire) === k).map(m => m.id))); if (a) return 'vs ' + a[1];
+    return ids.length === 1 ? libMatch(ms.find(m => m.id === ids[0]) || { code: '?' }) : ids.length + ' matchs choisis'; };
+  const pick = side => `<section class="grp cmp-sel"><h4><span>Sélection ${side}</span><span>${esc(nomSel(side))} · ${C[side].length} match(s)</span></h4><div class="cmp-in">
+    <div class="chips">${ps.map(p => `<button class="chip ${nomSel(side) === p.lab ? 'on' : ''}" data-act="cpre" data-s="${side}" data-k="${p.k}">${esc(p.lab)}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+     <label class="grow">Adversaire<br><select data-cadvsel="${side}"><option value="">—</option>${advs.map(([k, l]) => `<option value="${esc(k)}" ${nomSel(side) === 'vs ' + l ? 'selected' : ''}>vs ${esc(l)}</option>`).join('')}</select></label>
+     <div class="grow"><span class="lab-f">Matchs</span><details class="dd" ${C.ouvert === side ? 'open' : ''}><summary data-act="cdd" data-s="${side}">${C[side].length ? `${C[side].length} match(s) choisi(s)` : 'Choisir des matchs'}</summary><div class="dd-l">${ms.map(m => `<label><input type="checkbox" data-cm="${side}|${esc(m.id)}" ${C[side].includes(m.id) ? 'checked' : ''}> <b>${esc(libCode(m))}</b> ${esc(m.adversaire || '')} <span class="mut">${esc(frDate(m.date))}</span></label>`).join('')}</div></details></div>
+     <button class="mini ghost" data-act="cclr" data-s="${side}" style="align-self:flex-end">Vider</button></div></div></section>`;
+  h += `<div class="grid2 cmp-g">${pick('A')}${pick('B')}</div>`;
   const mA = ms.filter(m => C.A.includes(m.id)), mB = ms.filter(m => C.B.includes(m.id));
   if (!mA.length || !mB.length) return h + `<p class="mut">Choisissez au moins un match dans chaque sélection : une phase, un adversaire ou des matchs précis.</p>`;
-  const eA = S.aggEquipe(mA), eB = S.aggEquipe(mB);
-  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Équipe (moyenne par match)</th><th>A</th><th>B</th><th>Évolution</th></tr></thead><tbody>
-   <tr><td>Bilan</td><td>${eA.v}V-${eA.d}D</td><td>${eB.v}V-${eB.d}D</td><td></td></tr>
-   ${MET_EQ.map(([l, fn, inv, isP]) => `<tr><td>${l}</td><td>${fmtV(fn(eA), isP)}</td><td>${fmtV(fn(eB), isP)}</td>${evolTd(fn(eA), fn(eB), inv)}</tr>`).join('')}</tbody></table></div>`;
-  const opts = `<option value="">Tous les joueurs</option>${st.joueurs.map(j => `<option value="${j.id}" ${C.j === j.id ? 'selected' : ''}>${esc(nomJ(j))}</option>`).join('')}`;
-  h += `<div class="row" style="margin:12px 0"><label>Joueur<br><select data-cset="j">${opts}</select></label></div>`;
-  if (C.j) {
-    const aA = S.aggJoueur(mA, C.j), aB = S.aggJoueur(mB, C.j);
-    h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>${esc(nomJ(jById(C.j)))}</th><th>A (${aA.n} MJ)</th><th>B (${aB.n} MJ)</th><th>Évolution</th></tr></thead><tbody>${MET_J.map(([k, l, fn, inv, isP, isM]) => `<tr><td>${l}</td><td>${aA.n ? fmtV(fn(aA), isP, isM) : '–'}</td><td>${aB.n ? fmtV(fn(aB), isP, isM) : '–'}</td>${aA.n && aB.n ? evolTd(fn(aA), fn(aB), inv) : '<td>–</td>'}</tr>`).join('')}</tbody></table></div>`;
+  const vue = C.vue === 'j' ? 'j' : 'e';
+  h += `<div class="row" style="align-items:center;gap:10px;margin:4px 0 12px;flex-wrap:wrap"><span class="seg2">${[['e', 'Équipe'], ['j', 'Joueurs']].map(([k, l]) => `<button class="${k === vue ? 'on' : ''}" data-act="cvue" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">Moyennes par match. A : ${esc(nomSel('A'))} · B : ${esc(nomSel('B'))}.</span></div>`;
+  const tete = (t1) => `<thead><tr><th class="g">${t1}</th><th>A<small class="th2">${esc(nomSel('A'))}</small></th><th>B<small class="th2">${esc(nomSel('B'))}</small></th><th>Évolution</th></tr></thead>`;
+  const evo = (a, b, inv) => { if (a != null && b != null && a <= 0) { const d = b - a; return `<td><b class="evo ${Math.abs(d) < .05 ? '' : (inv ? d < 0 : d > 0) ? 'ok' : 'bad'}">${d > 0 ? '+' : ''}${n1(d)}</b></td>`; } const p = S.progression(a, b); if (p == null) return '<td class="mut">–</td>'; const bon = Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'; return `<td><b class="evo ${bon}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; };
+  // meilleure des deux valeurs en jaune
+  const duo = (a, b, inv, f) => { const ok = a != null && b != null && !isNaN(a) && !isNaN(b) && a !== b; const best = ok ? ((inv ? a < b : a > b) ? 'A' : 'B') : ''; return `<td>${xb(best === 'A' ? 'best' : '', f(a), 'fr')}</td><td>${xb(best === 'B' ? 'best' : '', f(b), 'fr')}</td>`; };
+  if (vue === 'e') {
+    const eA = S.aggEquipe(mA), eB = S.aggEquipe(mB);
+    const P = (v, f = n1) => v == null ? '–' : f(v), pc = v => v == null ? '–' : Math.round(v * 100) + ' %';
+    const G = [
+      ['Bilan', [['Victoires - défaites', null]]],
+      ['Points', [['Points marqués', e => e.pts], ['Points encaissés', e => e.ptsAdv, 1], ['Écart', e => e.pts - e.ptsAdv, 0, null, 1], ['Encaissés sur jeu rapide', e => e.ptsJR, 1], ['Encaissés en 2e chance', e => e.pts2c, 1]]],
+      ['Tirs', [['% à 2 pts', e => e.tot.a2 ? e.tot.m2 / e.tot.a2 : null, 0, pc], ['% à 3 pts', e => e.tot.a3 ? e.tot.m3 / e.tot.a3 : null, 0, pc], ['% aux LF', e => e.tot.lfa ? e.tot.lfm / e.tot.lfa : null, 0, pc], ['LF tentés', e => e.avg.lfa]]],
+      ['Rebonds', [['Rebonds défensifs', e => e.avg.rd], ['% des rebonds défensifs pris', e => e.rdPct, 0, pc], ['Rebonds offensifs', e => e.avg.ro], ['% des tirs ratés repris', e => e.roPct, 0, pc]]],
+      ['Possessions et rendements', [['Possessions', e => e.poss], ['Rendement offensif', e => e.rendOff, 0, n2], ['Rendement défensif', e => e.rendDef, 1, n2]]],
+      ['Balles perdues et ballons gagnés', [['Ballons gagnés', e => e.avg.bg], ['Balles perdues', e => e.avg.pb, 1], ['Rendement BG / PB', e => e.bgPb, 0, n2], ['Balles perdues par possession', e => e.pbPoss, 1, n2]]],
+      ['Actions supplémentaires', [['Fautes provoquées', e => e.avg.fp], ['Éval', e => e.ev]]]
+    ];
+    let corps = '';
+    for (const [g, L] of G) {
+      corps += `<tr class="sec"><td colspan="4">${g}</td></tr>`;
+      for (const [l, fn, inv, f, dif] of L) {
+        if (!fn) { corps += `<tr><td class="nom">${l}</td><td>${xb(eA.v / eA.n > eB.v / eB.n ? 'best' : '', `${eA.v}V - ${eA.d}D`, 'fr')}</td><td>${xb(eB.v / eB.n > eA.v / eA.n ? 'best' : '', `${eB.v}V - ${eB.d}D`, 'fr')}</td><td></td></tr>`; continue; }
+        const a = fn(eA), b = fn(eB), d = b - a; corps += `<tr><td class="nom">${l}</td>${duo(a, b, inv, v => P(v, f || n1))}${dif ? `<td><b class="evo ${d > 0 ? 'ok' : d < 0 ? 'bad' : ''}">${d > 0 ? '+' : ''}${n1(d)} pts</b></td>` : evo(a, b, inv)}</tr>`;
+      }
+    }
+    h += `<div class="deco cmp-t"><table class="fixe">${'<colgroup><col style="width:38%"><col><col><col></colgroup>'}${tete('Équipe · moyenne par match')}<tbody>${corps}</tbody></table></div>`;
   } else {
-    const rows = st.joueurs.map(j => ({ j, a: S.aggJoueur(mA, j.id), b: S.aggJoueur(mB, j.id) })).filter(x => x.a.n || x.b.n);
-    h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Joueur</th><th>Pts A</th><th>Pts B</th><th>Évol.</th><th>Éval A</th><th>Éval B</th><th>Évol.</th><th>Min A</th><th>Min B</th></tr></thead><tbody>${rows.map(({ j, a, b }) => `<tr><td>${esc(nomJ(j))}</td><td>${a.n ? n1(a.pts) : '–'}</td><td>${b.n ? n1(b.pts) : '–'}</td>${a.n && b.n ? evolTd(a.pts, b.pts) : '<td>–</td>'}<td>${a.n ? n1(a.ev) : '–'}</td><td>${b.n ? n1(b.ev) : '–'}</td>${a.n && b.n ? evolTd(a.ev, b.ev) : '<td>–</td>'}<td>${mmss(a.sec)}</td><td>${mmss(b.sec)}</td></tr>`).join('')}</tbody></table></div>`;
+    const J = st.joueurs.filter(j => mA.concat(mB).some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999));
+    const js = (C.js || []).filter(id => J.some(j => j.id === id));
+    h += `<div class="selj"><span class="lab">Joueurs</span><span class="chips">${J.map(j => `<button class="chip ${js.includes(j.id) ? 'on' : ''}" data-act="cjs" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="cjs" data-id="" ${js.length ? '' : 'disabled'}>Tous</button><span class="mut">${js.length ? 'Détail des joueurs choisis' : 'Résumé de tous les joueurs ; touchez des noms pour le détail'}</span></div>`;
+    if (!js.length) {
+      const rows = J.map(j => ({ j, a: S.aggJoueur(mA, j.id), b: S.aggJoueur(mB, j.id) }));
+      const c = (x, k) => x.n ? (k === 'sec' ? x.sec : x[k]) : null;
+      h += `<div class="deco scroll serre"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>MJ A</th><th>MJ B</th><th>Pts A</th><th>Pts B</th><th>Évol.</th><th>Éval A</th><th>Éval B</th><th>Évol.</th><th>Min A</th><th>Min B</th></tr></thead><tbody>${rows.map(({ j, a, b }) => `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${a.n}</td><td>${b.n}</td>${duo(c(a, 'pts'), c(b, 'pts'), 0, v => v == null ? '–' : n1(v))}${a.n && b.n ? evo(a.pts, b.pts) : '<td class="mut">–</td>'}${duo(c(a, 'ev'), c(b, 'ev'), 0, v => v == null ? '–' : n1(v))}${a.n && b.n ? evo(a.ev, b.ev) : '<td class="mut">–</td>'}${duo(c(a, 'sec'), c(b, 'sec'), 0, v => v == null ? '–' : mmss(v))}</tr>`).join('')}</tbody></table></div>`;
+    } else {
+      h += `<div class="cmp-j">${js.map(id => { const j = jById(id), aA = S.aggJoueur(mA, id), aB = S.aggJoueur(mB, id);
+        return `<div class="deco cmp-t"><table class="fixe"><colgroup><col style="width:36%"><col><col><col></colgroup>${tete(`${esc(j?.num ?? '')} ${esc(nomJ(j))}`)}<tbody><tr><td class="nom">Matchs joués</td><td>${aA.n}</td><td>${aB.n}</td><td></td></tr>${MET_J.map(([k, l, fn, inv, isP, isM]) => { const a = aA.n ? fn(aA) : null, b = aB.n ? fn(aB) : null; return `<tr><td class="nom">${l}</td>${duo(a, b, inv, v => fmtV(v, isP, isM))}${a != null && b != null ? evo(a, b, inv) : '<td class="mut">–</td>'}</tr>`; }).join('')}</tbody></table></div>`; }).join('')}</div>`;
+    }
   }
+  h += `<p class="mut leg-ext"><span class="xb best">Jaune</span> la meilleure des deux sélections. Évolution = (B − A) ÷ A, ou simple différence quand A est négatif ou nul : <b class="evo ok">vert</b> progrès, <b class="evo bad">rouge</b> recul (pour les points encaissés et les balles perdues, une baisse est un progrès).</p>`;
   return h;
 }
 function vCmpAdv(ms) {
   const C = st.cmp, advs = adversaires(ms);
   if (!advs.length) return `<div class="card"><p>Aucun adversaire renseigné pour l’instant. Les adversaires viennent de la feuille de match ou du calendrier.</p></div>`;
   if (!C.adv || !advs.some(([k]) => k === C.adv)) C.adv = advs[0][0];
-  const sel = ms.filter(m => m.adversaire && advNorm(m.adversaire) === C.adv);
+  const sel = ms.filter(m => m.adversaire && advNorm(m.adversaire) === C.adv).sort(S.tri);
   const met = MET_J.find(x => x[0] === C.met) || MET_J[0];
-  let h = `<div class="card row"><label>Adversaire<br><select data-cset="adv">${advs.map(([k, l]) => `<option value="${esc(k)}" ${k === C.adv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-   <label>Statistique des joueurs<br><select data-cset="met">${MET_J.map(([k, l]) => `<option value="${k}" ${k === C.met ? 'selected' : ''}>${l}</option>`).join('')}</select></label><span class="pill noir">${sel.length} match(s)</span></div>`;
-  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>Match</th><th>Score</th><th>Pts/poss.</th><th>% 2 pts</th><th>% 3 pts</th><th>% LF</th><th>RD</th><th>RO</th><th>BG</th><th>PB</th><th>Éval</th></tr></thead><tbody>${sel.map(m => { const e = m.stats.equipe; return `<tr><td><a href="#m-${esc(m.id)}">${esc(libCode(m))}</a> <span class="mut">${esc(frDate(m.date))}</span></td><td><b class="${e.pts > e.ptsAdv ? 'ok' : 'bad'}">${e.pts}-${e.ptsAdv}</b></td><td>${n1(e.poss ? e.pts / e.poss : null)}</td><td>${pct(e.m2, e.a2)}</td><td>${pct(e.m3, e.a3)}</td><td>${pct(e.lfm, e.lfa)}</td><td>${e.rd}</td><td>${e.ro}</td><td>${e.bg}</td><td>${e.pb}</td><td><b>${e.ev}</b></td></tr>`; }).join('')}</tbody></table></div>`;
+  let h = `<div class="row" style="gap:10px;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap"><label>Adversaire<br><select data-cset="adv">${advs.map(([k, l]) => `<option value="${esc(k)}" ${k === C.adv ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label><span class="pill noir" style="margin-bottom:8px">${sel.length} match(s)</span></div>`;
+  const ex = (f, inv) => { const g = extremes(sel.map(f), inv ? -1 : 1); return m => g(f(m)); };
+  const E = m => m.stats.equipe, rp = m => E(m).poss ? E(m).pts / E(m).poss : null, p2 = m => E(m).a2 ? [E(m).m2 / E(m).a2, E(m).a2] : null, p3 = m => E(m).a3 ? [E(m).m3 / E(m).a3, E(m).a3] : null, plf = m => E(m).lfa ? [E(m).lfm / E(m).lfa, E(m).lfa] : null;
+  const X = { rp: ex(rp), p2: ex(p2), p3: ex(p3), lf: ex(plf), rd: ex(m => E(m).rd), ro: ex(m => E(m).ro), bg: ex(m => E(m).bg), pb: ex(m => E(m).pb, 1), ev: ex(m => E(m).ev) };
+  h += `<section class="grp" style="margin-bottom:16px"><h4><span>Équipe · match par match</span><span>vs ${esc(advs.find(([k]) => k === C.adv)[1])}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">Match</th><th>Score</th><th>Pts / poss.</th><th>% 2 pts</th><th>% 3 pts</th><th>% LF</th><th>RD</th><th>RO</th><th>BG</th><th>PB</th><th>Éval</th></tr></thead><tbody>${sel.map(m => { const e = E(m); return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))}<small>${esc(frDate(m.date))}</small></td><td class="big"><b class="${e.pts > e.ptsAdv ? 'ok' : 'bad'}">${e.pts > e.ptsAdv ? 'V' : 'D'}</b> ${e.pts} - ${e.ptsAdv}</td><td>${xb(X.rp(m), n2(rp(m)), 'fr')}</td><td>${xb(X.p2(m), pct(e.m2, e.a2), 'fr')}</td><td>${xb(X.p3(m), pct(e.m3, e.a3), 'fr')}</td><td>${xb(X.lf(m), pct(e.lfm, e.lfa), 'fr')}</td><td>${xb(X.rd(m), e.rd)}</td><td>${xb(X.ro(m), e.ro)}</td><td>${xb(X.bg(m), e.bg)}</td><td>${xb(X.pb(m), e.pb)}</td><td class="big">${xb(X.ev(m), e.ev)}</td></tr>`; }).join('')}</tbody></table></div></section>`;
   const [k, lab, fn, inv, isP, isM] = met;
-  const rows = st.joueurs.map(j => ({ j, v: sel.map(m => { const a = S.aggJoueur([m], j.id); return a.n ? fn(a) : null; }) })).filter(r => r.v.some(x => x != null));
-  h += `<div class="card scroll" style="padding:0"><table><thead><tr><th>${lab}</th>${sel.map(m => `<th>${esc(libCode(m))}</th>`).join('')}<th>1er → dernier</th></tr></thead><tbody>${rows.map(({ j, v }) => { const pres = v.filter(x => x != null); return `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td>${v.map(x => `<td>${x == null ? '<span class="mut">abs.</span>' : fmtV(x, isP, isM)}</td>`).join('')}${pres.length > 1 ? evolTd(pres[0], pres[pres.length - 1], inv) : '<td>–</td>'}</tr>`; }).join('')}</tbody></table></div>`;
+  const rows = st.joueurs.map(j => ({ j, v: sel.map(m => { const a = S.aggJoueur([m], j.id); return a.n ? fn(a) : null; }) })).filter(r => r.v.some(x => x != null)).sort((x, y) => (x.j.num ?? 999) - (y.j.num ?? 999));
+  const exC = sel.map((m, i) => extremes(rows.map(r => r.v[i]), inv ? -1 : 1));
+  h += `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap"><span class="lab-f">Statistique des joueurs</span><span class="seg2">${MET_J.map(([kk, l]) => `<button class="${kk === k ? 'on' : ''}" data-act="cmet" data-k="${kk}">${l}</button>`).join('')}</span></div>
+  <section class="grp"><h4><span>Joueurs · ${esc(lab)}</span><span>match par match</span></h4><div class="deco plat scroll serre"><table><thead><tr><th>#</th><th class="g">Joueur</th>${sel.map(m => `<th>${esc(libCode(m))}<small class="th2">${esc(frDate(m.date))}</small></th>`).join('')}<th>1er → dernier</th></tr></thead><tbody>${rows.map(({ j, v }) => { const pres = v.filter(x => x != null); return `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td>${v.map((x, i) => `<td>${x == null ? '<span class="mut">abs.</span>' : xb(exC[i](x), fmtV(x, isP, isM), 'fr')}</td>`).join('')}${pres.length > 1 ? (() => { const p = S.progression(pres[0], pres[pres.length - 1]); return p == null ? '<td class="mut">–</td>' : `<td><b class="evo ${Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; })() : '<td class="mut">–</td>'}</tr>`; }).join('')}</tbody></table></div></section>`;
   return h;
 }
 
@@ -1368,6 +1405,7 @@ app.addEventListener('change', async ev => {
   else if (d.restore !== undefined && t.files[0]) restaurer(t.files[0]);
   else if (d.cm) { const [s, id] = d.cm.split('|'); const L = st.cmp[s]; st.cmp[s] = t.checked ? [...new Set([...L, id])] : L.filter(x => x !== id); render(); }
   else if (d.cset) { st.cmp[d.cset] = t.value; render(); }
+  else if (d.cadvsel) { if (t.value) st.cmp[d.cadvsel] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === t.value).map(m => m.id); render(); }
   else if (t.id === 'd-adv') st.draft.adversaire = t.value;
   else if (t.id === 'd-date') st.draft.date = t.value;
 });
@@ -1427,9 +1465,13 @@ document.addEventListener('click', async ev => {
     case 'ptab': st.tab[d.v] = d.k; render(); break;
     case 'selJ': if (!d.id) selJ.clear(); else if (selJ.has(d.id)) selJ.delete(d.id); else selJ.add(d.id); garderSelJ(); render(); break;
     case 'cmode': st.cmp.mode = d.k; render(); break;
-    case 'cpre': { const p = periodes().find(x => x.k === d.k); st.cmp[d.s] = p ? p.ms.map(m => m.id) : []; render(); break; }
+    case 'cpre': { const p = periodes().find(x => x.k === d.k); st.cmp[d.s] = p ? p.ms.map(m => m.id) : []; st.cmp.ouvert = ''; render(); break; }
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
+    case 'cdd': ev.preventDefault(); st.cmp.ouvert = st.cmp.ouvert === d.s ? '' : d.s; render(); break;
+    case 'cvue': st.cmp.vue = d.k; render(); break;
+    case 'cmet': st.cmp.met = d.k; render(); break;
+    case 'cjs': { const L = st.cmp.js || []; st.cmp.js = !d.id ? [] : L.includes(d.id) ? L.filter(x => x !== d.id) : [...L, d.id]; render(); break; }
     case 'keepShot': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !['r2m', 'r2r', 'r3m', 'r3r'].includes(r[x]) || x === d.t); afterEdit(m); break; }
     case 'ignX': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignores = { ...(m.ignores || {}) }; if (d.on === '1') m.ignores[d.key] = 1; else delete m.ignores[d.key]; saveMatch(m); render(); break; }
     case 'ignType': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignTypes = { ...(m.ignTypes || {}) };
