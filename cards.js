@@ -316,3 +316,44 @@ export function drawSystemes(c, d, S) {
   txt(c, 'moins bon / moins jouée · lignes principales entre elles, sous-lignes « – » entre elles · défense : moins encaissé = meilleur · % : du tableau, ou de la ligne principale pour « – »', 270, yl, `18px ${NA}`, '#555', 'left', 1610);
   piedMatch(c, d);
 }
+
+// visuel « objectifs du match » (1920 × 1080) : une colonne par famille d'objectifs
+export function drawObjectifs(c, d) {
+  const L = d.objectifs || [], mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
+  c.canvas.height = MH;
+  enteteCompact(c, d, `OBJECTIFS DU MATCH · ${n} / ${mes.length} ATTEINTS`);
+  const BLEU = '#185FA5', BLEU_J = '#378ADD', BLEU_B = '#85B7EB', OR = '#BA7517', OR_J = '#EF9F27';
+  const groupes = [...new Set(L.map(o => o.g))], X0 = 24, GAP = 20, CW = (MW - 2 * X0 - GAP * (groupes.length - 1)) / groupes.length;
+  const Y0 = 196, CH = 170, CG = 14;
+  groupes.forEach((g, gi) => {
+    const x = X0 + gi * (CW + GAP);
+    txt(c, g.toUpperCase(), x + 4, Y0 + 22, `bold 20px ${SA}`, RED, 'left', CW, 4);
+    L.filter(o => o.g === g).forEach((o, i) => {
+      const y = Y0 + 40 + i * (CH + CG), ok = o.ok;
+      c.fillStyle = '#fff'; rr(c, x, y, CW, CH, 16); c.fill(); c.lineWidth = 4; c.strokeStyle = ok == null ? '#d9d9d9' : ok ? BLEU_B : OR_J; c.stroke();
+      // pastille : pleine et cochée si atteint, cercle vide sinon
+      c.beginPath(); c.arc(x + 34, y + 36, 15, 0, 7);
+      if (ok) { c.fillStyle = BLEU; c.fill(); txt(c, '✓', x + 34, y + 44, `bold 22px ${SA}`, '#fff'); } else { c.lineWidth = 4; c.strokeStyle = ok == null ? '#bbb' : OR_J; c.stroke(); }
+      txt(c, o.lab, x + 60, y + 45, `bold 25px ${SA}`, NOIR, 'left', CW - 76);
+      const val = o.v == null ? '–' : o.pc ? Math.round(o.v) + ' %' : String(Math.round(o.v * 10) / 10).replace('.', ',');
+      txt(c, val, x + 22, y + 116, `68px ${CO}`, NOIR, 'left');
+      c.font = `68px ${CO}`; const wv = c.measureText(val).width;
+      txt(c, `objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}`, x + 34 + wv, y + 92, `21px ${NA}`, '#777', 'left', CW - wv - 50);
+      if (o.ecart) txt(c, o.ecart, x + 34 + wv, y + 118, `bold 24px ${NA}`, ok ? BLEU : OR, 'left');
+      c.fillStyle = '#eee'; rr(c, x + 22, y + CH - 30, CW - 44, 13, 6.5); c.fill();
+      if (o.ratio > 0) { c.fillStyle = ok == null ? '#bbb' : ok ? BLEU_J : OR_J; rr(c, x + 22, y + CH - 30, Math.max(13, (CW - 44) * o.ratio), 13, 6.5); c.fill(); }
+    });
+  });
+  const qt = (d.m.officiel?.qt || []).map((q, i) => q ? { i, ...q } : null).filter(Boolean);
+  const yq = MH - 46 - 30;
+  if (qt.length) {
+    let x = X0; txt(c, `PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`, x, yq, `bold 20px ${SA}`, '#555', 'left'); c.font = `bold 20px ${SA}`; x += c.measureText(`PAR QUART-TEMPS · marqués ≥ ${d.qtOff}, encaissés ≤ ${d.qtDef} :`).width + 20;
+    for (const q of qt) {
+      txt(c, 'QT' + (q.i + 1), x, yq, `bold 18px ${SA}`, '#999', 'left'); x += 44;
+      txt(c, String(q.n), x, yq + 2, `34px ${CO}`, q.n >= d.qtOff ? BLEU : OR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.n)).width + 6;
+      txt(c, '-', x, yq + 2, `34px ${CO}`, '#999', 'left'); x += 16;
+      txt(c, String(q.e), x, yq + 2, `34px ${CO}`, q.e <= d.qtDef ? BLEU : OR, 'left'); c.font = `34px ${CO}`; x += c.measureText(String(q.e)).width + 34;
+    }
+  }
+  piedMatch(c, d);
+}

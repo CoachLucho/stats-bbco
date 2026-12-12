@@ -1,6 +1,6 @@
 import * as S from './stats.js';
 import * as E from './emarque.js';
-import { drawTeam, drawPlayer, drawMatch, drawSystemes, mmss, W, H, MW, MH } from './cards.js';
+import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawObjectifs, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
 const FIREBASE = {
@@ -407,11 +407,11 @@ function vMatch(id) {
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b>-<b>${q.e}</b></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
-  if (tab === 'synthese') h += synthEquipe(m);
+  if (tab === 'synthese') h += objectifsHtml(m) + synthEquipe(m);
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
-  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
+  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ['cv-obj', 'Objectifs du match', MW, MH, `Objectifs ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
   if (tab === 'events') h += `<div id="evzone"></div>`;
   if (tab === 'traiter') h += traiterHtml(m, tr);
   if (tab === 'infos') h += infosHtml(m);
@@ -443,6 +443,58 @@ function synthBlocs(d, f, nt = {}) {
     li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
   const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '') + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
   return `<div class="synth">${score}${tirs}${reb}${rend}${pertes}${plus}</div>`;
+}
+// ===== Objectifs du match (seuils modifiables dans Réglages) =====
+// sens « min » : il faut au moins la cible ; « max » : au plus la cible. pct : valeur en pourcentage.
+const OBJ_DEF = [
+  ['Agressivité', 'fp', 'Fautes provoquées', 'min', 18], ['Agressivité', 'lfa', 'LF tentés', 'min', 20], ['Agressivité', 'lfp', 'LF réussis', 'min', 60, 1],
+  ['Contrôle du rebond', 'rd', 'Rebonds déf.', 'min', 75, 1], ['Contrôle du rebond', 'ro', 'Rebonds off.', 'min', 40, 1],
+  ['Contrôle du ballon', 'bg', 'Ballons gagnés', 'min', 25], ['Contrôle du ballon', 'pb', 'Balles perdues', 'max', 25],
+  ['Adresse', 'jrd', 'Jeu rapide encaissé', 'max', 16], ['Adresse', 'jro', 'Jeu rapide marqué', 'min', 20], ['Adresse', 'def', 'Points encaissés', 'max', 65], ['Adresse', 'off', 'Points marqués', 'min', 75]
+];
+const OBJ_QT = { off: 19, def: 16 };
+const cibleObj = k => { const v = st.cfg.objectifs?.[k]; return v == null || v === '' ? OBJ_DEF.find(o => o[1] === k)[4] : +v; };
+function valeursObj(m) {
+  const e = m.stats.equipe, F = m.stats.formes, pof = f => f ? S.ptsOf({ ...f }) : 0;
+  return { fp: e.fp, lfa: e.lfa, lfp: e.lfa ? 100 * e.lfm / e.lfa : null, rd: e.rdPct != null ? 100 * e.rdPct : null, ro: e.roPct != null ? 100 * e.roPct : null,
+    bg: e.bg, pb: e.pb, jrd: e.ptsJR ?? null, jro: F?.att ? pof(F.att.Transition) + pof(F.att.Surnombre) : null, def: e.ptsAdv, off: e.pts };
+}
+function objectifsMatch(m) {
+  const V = valeursObj(m);
+  return OBJ_DEF.map(([g, k, lab, sens, , pc]) => {
+    const c = cibleObj(k), v = V[k] == null || isNaN(V[k]) ? null : V[k];
+    const ok = v == null ? null : sens === 'min' ? v >= c : v <= c;
+    const ratio = v == null ? 0 : sens === 'min' ? (c ? Math.min(1, v / c) : 1) : (v ? Math.min(1, c / v) : 1);
+    const d = v == null ? null : Math.round(v - c);
+    return { g, k, lab, sens, pc, c, v, ok, ratio, ecart: d == null ? '' : d === 0 ? 'pile' : (d > 0 ? '+' : '−') + Math.abs(d) + (pc ? ' pts' : '') };
+  });
+}
+const fmtObj = (v, pc) => v == null ? '–' : pc ? Math.round(v) + ' %' : String(Math.round(v * 10) / 10).replace('.', ',');
+function carteObj(o) {
+  const etat = o.ok == null ? 'na' : o.ok ? 'ok' : 'ko';
+  return `<div class="obj ${etat}"><div class="obj-h"><span class="obj-i"></span><span class="obj-l">${esc(o.lab)}</span></div>
+  <div class="obj-v">${fmtObj(o.v, o.pc)}</div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}${o.ecart ? ` · <b>${o.ecart}</b>` : ''}</div>
+  <div class="obj-j"><i style="width:${Math.round(o.ratio * 100)}%"></i></div></div>`;
+}
+function objectifsHtml(m) {
+  const L = objectifsMatch(m), mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
+  const qt = (m.officiel?.qt || []).map((q, i) => q ? { i, n: q.n, e: q.e } : null).filter(Boolean);
+  const groupes = [...new Set(L.map(o => o.g))];
+  const qtHtml = qt.length ? `<div class="obj-qt"><span class="mut">Par quart-temps (marqués ≥ ${st.cfg.objectifs?.qtOff ?? OBJ_QT.off}, encaissés ≤ ${st.cfg.objectifs?.qtDef ?? OBJ_QT.def}) :</span>${qt.map(q => { const okO = q.n >= (st.cfg.objectifs?.qtOff ?? OBJ_QT.off), okD = q.e <= (st.cfg.objectifs?.qtDef ?? OBJ_QT.def); return `<span class="obj-q"><i>QT${q.i + 1}</i><b class="${okO ? 'ok' : 'ko'}">${q.n}</b>-<b class="${okD ? 'ok' : 'ko'}">${q.e}</b></span>`; }).join('')}</div>` : '';
+  return `<section class="grp large" style="margin-bottom:14px"><h4><span>Objectifs du match</span><span>${n} / ${mes.length} atteints</span></h4>
+  <div class="objs">${groupes.map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${L.filter(o => o.g === g).map(carteObj).join('')}</div></div>`).join('')}</div>${qtHtml}</section>`;
+}
+function objSaison(ms) {
+  const ok = ms.filter(m => m.stats?.equipe); if (!ok.length) return '';
+  const parObj = OBJ_DEF.map(([g, k, lab, sens, , pc]) => {
+    const r = ok.map(m => objectifsMatch(m).find(o => o.k === k)).filter(o => o.ok != null);
+    const n = r.filter(o => o.ok).length, moy = r.length ? r.reduce((a, o) => a + o.v, 0) / r.length : null;
+    return { g, lab, sens, pc, c: cibleObj(k), n, t: r.length, moy };
+  });
+  return `<section class="grp large" style="margin:18px 0"><h4><span>Objectifs · réussite sur la période</span><span>${ok.length} match(s)</span></h4><div class="objs">${[...new Set(parObj.map(o => o.g))].map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${parObj.filter(o => o.g === g).map(o => {
+    const f = o.t ? o.n / o.t : 0, etat = !o.t ? 'na' : f >= .5 ? 'ok' : 'ko';
+    return `<div class="obj ${etat}"><div class="obj-h"><span class="obj-i"></span><span class="obj-l">${esc(o.lab)}</span></div><div class="obj-v">${o.n}<small> / ${o.t} matchs</small></div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''} · moyenne <b>${fmtObj(o.moy, o.pc)}</b></div><div class="obj-j"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
+  }).join('')}</div></div>`).join('')}</div><p class="mut" style="padding:0 14px 12px;margin:0">Bleu : objectif atteint dans au moins la moitié des matchs. Orange : moins de la moitié.</p></section>`;
 }
 function synthEquipe(m) {
   const e = m.stats.equipe, fr = x => x == null ? '–' : String(x);
@@ -618,6 +670,7 @@ async function drawVisuelMatch(id) {
   const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
   drawMatch(cv.getContext('2d'), d);
   const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S);
+  const co = $('#cv-obj'); if (co) drawObjectifs(co.getContext('2d'), { ...d, objectifs: objectifsMatch(m), qtOff: st.cfg.objectifs?.qtOff ?? OBJ_QT.off, qtDef: st.cfg.objectifs?.qtDef ?? OBJ_QT.def });
   } catch (e) { console.error(e); toast('Visuel impossible à dessiner : ' + (e.message || e)); }
 }
 
@@ -708,6 +761,7 @@ function vSaison() {
   const pv = (a, b) => { const p = S.progression(a, b); return p == null ? '' : `<br><small class="${p > 0 ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</small>`; };
   h += `<div class="card scroll" style="margin-top:16px;padding:0"><table><thead><tr><th>Joueur${prev ? ` (évol. vs ${prev.k})` : ''}</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${lignes.map(({ j, a, p }) => `<tr><td><a href="#j-${esc(j.id)}">${esc(nomJ(j))}</a></td><td>${a.n}</td><td>${mmss(a.sec)}</td><td><b>${n1(a.pts)}</b>${p?.n ? pv(p.pts, a.pts) : ''}</td><td>${n1(a.avg.m2)}/${n1(a.avg.a2)}<br><small>${pct(a.tot.m2, a.tot.a2)}</small></td><td>${n1(a.avg.m3)}/${n1(a.avg.a3)}<br><small>${pct(a.tot.m3, a.tot.a3)}</small></td><td>${n1(a.avg.lfm)}/${n1(a.avg.lfa)}<br><small>${pct(a.tot.lfm, a.tot.lfa)}</small></td><td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td><b>${n1(a.ev)}</b>${p?.n ? pv(p.ev, a.ev) : ''}</td></tr>`).join('')}</tbody></table></div>
   <p class="mut">Évolution = (nouvelle moyenne − ancienne) ÷ ancienne : 10 → 12 pts = +20 %. Pour comparer d’autres périodes ou des matchs précis, utilisez l’onglet Comparer.</p>`;
+  h += objSaison(cur.ms);
   h += formesSaison(cur.ms);
   return h;
 }
@@ -904,6 +958,8 @@ function vReglages() {
   const logo = (k, l, def) => `<div class="kpi"><span>${l}</span>${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="" style="display:block;max-width:100%;height:90px;object-fit:contain;margin:8px 0">` : '<small>Aucun logo</small>'}<label class="chip" style="display:inline-block">Choisir une image<input type="file" accept="image/*" data-logo="${k}" hidden></label></div>`;
   return `<h2 style="margin-bottom:12px">Réglages</h2>
   <div class="card"><div class="row">${champ('equipe', 'Nom d’équipe (fiches)')}${champ('categorie', 'Catégorie (fiche joueur)')}${champ('categorieEquipe', 'Catégorie (fiche équipe)')}${champ('saison', 'Saison')}${champ('motCle', 'Mot-clé du club sur la feuille')}<label>Tolérance temps de jeu (± min)<br><input data-cfg="tolMin" type="number" min="0" value="${esc(c.tolMin)}"></label></div></div>
+  <h3 style="margin:16px 0 8px">Objectifs du match</h3>
+  <div class="card"><p class="mut" style="margin-top:0">Seuils utilisés dans la Synthèse, le visuel et l’onglet Saison (« ≥ » : au moins, « ≤ » : au plus).</p><div class="row" style="flex-wrap:wrap">${OBJ_DEF.map(([, k, lab, sens, def, pc]) => `<label>${esc(lab)} ${sens === 'min' ? '≥' : '≤'}${pc ? ' (%)' : ''}<br><input data-obj="${k}" type="number" min="0" step="1" value="${esc(cibleObj(k))}" style="width:110px"></label>`).join('')}<label>Marqués par QT ≥<br><input data-obj="qtOff" type="number" min="0" value="${esc(st.cfg.objectifs?.qtOff ?? OBJ_QT.off)}" style="width:110px"></label><label>Encaissés par QT ≤<br><input data-obj="qtDef" type="number" min="0" value="${esc(st.cfg.objectifs?.qtDef ?? OBJ_QT.def)}" style="width:110px"></label></div></div>
   <h3 style="margin:16px 0 8px">Partage en lecture seule</h3>
   <div class="card"><p class="mut">Ajoutez l’adresse Gmail d’un autre entraîneur : il pourra installer l’appli, se connecter avec ce compte et tout consulter, sans rien modifier.</p>
   ${st.lecteurs.map(e => `<div class="row" style="margin:6px 0"><span class="grow">${esc(e)}</span><button class="mini ghost" data-act="lectDel" data-e="${esc(e)}">Retirer</button></div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}
@@ -944,6 +1000,7 @@ app.addEventListener('change', async ev => {
   } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; saveJoueur(j); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
   else if (d.logo && t.files[0]) { try { st.cfg.logos = { ...(st.cfg.logos || {}), [d.logo]: await compresse(t.files[0], 600, 'image/png') }; saveCfg(); toast('Logo enregistré'); render(); } catch (e) { toast('Image illisible'); } }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
+  else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
   else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
   else if (d.restore !== undefined && t.files[0]) restaurer(t.files[0]);
   else if (d.cm) { const [s, id] = d.cm.split('|'); const L = st.cmp[s]; st.cmp[s] = t.checked ? [...new Set([...L, id])] : L.filter(x => x !== id); render(); }
