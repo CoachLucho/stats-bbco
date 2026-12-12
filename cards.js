@@ -113,7 +113,7 @@ const f2 = x => (x == null || isNaN(x)) ? '-' : x.toFixed(2).replace('.', ',');
 const VERT = '#1d7a43', VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
 function enteteMatch(c, d, titre) {
   const { m, logos, adv } = d; const e = m.stats.equipe, o = m.officiel || {};
-  c.fillStyle = GRIS; c.fillRect(0, 0, MW, MH);
+  c.fillStyle = GRIS; c.fillRect(0, 0, MW, c.canvas.height);
   if (d.fondMatch) c.drawImage(d.fondMatch, 0, 0, MW, 300); else { c.fillStyle = RED; c.fillRect(0, 0, MW, 300); }
   rond(c, logos.bbco, 150, 150, 110);
   txt(c, (d.sousTitre || '').toUpperCase(), 300, 92, `bold 26px ${SA}`, '#fff', 'left', 780, 6);
@@ -133,9 +133,9 @@ function enteteMatch(c, d, titre) {
   });
 }
 function piedMatch(c, d) {
-  c.fillStyle = NOIR; c.fillRect(0, MH - 46, MW, 46);
-  txt(c, 'BEAUVAIS BASKET CLUB OISE · BBCO', 40, MH - 15, `bold 20px ${SA}`, '#fff', 'left', 0, 6);
-  txt(c, (d.cfg.equipe || '').toUpperCase() + ' · ' + (d.cfg.saison || ''), MW - 40, MH - 15, `bold 20px ${SA}`, '#e9bd6c', 'right', 0, 4);
+  const HH = c.canvas.height; c.fillStyle = NOIR; c.fillRect(0, HH - 46, MW, 46);
+  txt(c, 'BEAUVAIS BASKET CLUB OISE · BBCO', 40, HH - 15, `bold 20px ${SA}`, '#fff', 'left', 0, 6);
+  txt(c, (d.cfg.equipe || '').toUpperCase() + ' · ' + (d.cfg.saison || ''), MW - 40, HH - 15, `bold 20px ${SA}`, '#e9bd6c', 'right', 0, 4);
 }
 function titreBloc(c, x, y, w, t, extra) {
   c.fillStyle = NOIR; rr(c, x, y, w, 44, 12); c.fill(); c.fillRect(x, y + 20, w, 24); c.fillStyle = RED; c.fillRect(x, y + 40, w, 4);
@@ -239,46 +239,54 @@ function txtX(c, s, x, y, font, e, align = 'center', max) {
   }
   txt(c, s, x, y, font, e === 'worst' ? '#fff' : NOIR, align, max);
 }
-export function drawSystemes(c, d, S) {
-  const ptsOf = S.ptsOf;
+// visuel « formes de jeu et systèmes » d'un côté (attaque ou défense), en pleine largeur ; la hauteur s'adapte au nombre de lignes
+export function drawSystemes(c, d, S, cote) {
+  const ptsOf = S.ptsOf, def = cote === 'def';
   const { m } = d; const e = m.stats.equipe, F = m.stats.formes || {};
-  enteteMatch(c, d, 'EFFICACITÉ DES SYSTÈMES ET FORMES DE JEU');
-  const panneau = (x, titre, sections, totalPoss, def) => {
-    const PW = 904, cols = [['', 196], ['POSS.', 84], ['2 PTS', 96], ['3 PTS', 96], ['LF', 96], ['PB', 60], ['FTES', 62], ['PTS', 66], ['PTS / POSS.', 148]];
-    const lignes = []; let nSub = 0;
-    for (const [st, arbre, avecTotal] of sections) {
-      if (!arbre.length) continue; nSub++;
-      const sg = def ? -1 : 1;
-      const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg] };
-      const classe = rows => { const E = {}; for (const k in M) E[k] = extremes(rows.map(l => M[k][0](l.f)), M[k][1]); return rows.map(l => { const ext = {}; for (const k in M) ext[k] = E[k](M[k][0](l.f)); return ext; }); };
-      // lignes principales classées entre elles, sous-lignes classées à l'intérieur de leur groupe
-      const extH = classe(arbre); lignes.push({ sub: st });
-      arbre.forEach((l, i) => { lignes.push({ k: l.k, f: l.f, ext: extH[i], parent: !!l.enfants?.length }); if (l.enfants?.length) { const extE = classe(l.enfants); l.enfants.forEach((e, j) => lignes.push({ k: e.k, f: e.f, ext: extE[j], enf: true })); } });
-      if (avecTotal && arbre.length > 1) { const t = {}; arbre.forEach(l => { for (const z in l.f) t[z] = (t[z] || 0) + (l.f[z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
-    }
-    const nR = lignes.length - nSub, avail = 992 - 324 - 48 - nSub * 34, rh = Math.min(54, Math.floor(avail / Math.max(nR, 1)));
-    const H = 48 + nSub * 34 + nR * rh + 6;
-    c.fillStyle = '#fff'; rr(c, x, 324, PW, H, 12); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke(); titreBloc(c, x, 324, PW, titre);
-    let cx = x; const xs = cols.map(([, w]) => { const r = cx; cx += w; return r; });
-    cols.forEach(([l, w], i) => i && txt(c, l, xs[i] + w / 2, 353, `bold 15px ${SA}`, '#fff', 'center', w - 4, 1));
-    const vals = lignes.filter(l => l.f && !l.tot).map(l => ptsOf({ ...l.f }) / (l.f.poss || 1)), mxR = Math.max(...vals, .01);
-    let y = 372, k = 0;
-    for (const l of lignes) {
-      if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(x + 2, y, PW - 4, 34); txt(c, l.sub, x + 16, y + 23, `bold 15px ${SA}`, RED, 'left', 0, 3); y += 34; k = 0; continue; }
-      const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0;
-      c.fillStyle = l.tot ? '#ece6e6' : l.enf ? '#f7f2f2' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(x + 2, y, PW - 4, rh);
-      const cy = y + rh / 2 + 10, fnt = `${Math.min(32, rh - 6)}px ${CO}`;
-      txt(c, l.enf ? '– ' + l.k : l.k, xs[0] + (l.enf ? 34 : 16), cy - 1, `${l.enf ? '' : 'bold '}${Math.min(22, rh - 12)}px ${SA}`, l.enf ? '#555' : NOIR, 'left', l.enf ? 152 : 170);
-      txtX(c, String(f.poss), xs[1] + 46, cy, fnt, l.ext.poss, 'right'); txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + '%' : '', xs[1] + 50, cy, `14px ${NA}`, '#8a8a8a', 'left');
-      [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, xs[2 + i] + 48, cy, fnt, l.ext[kk]));
-      txtX(c, String(f.to), xs[5] + 30, cy, fnt, l.ext.pb); txtX(c, String(f.fautes), xs[6] + 31, cy, fnt, l.ext.fa); txtX(c, String(p), xs[7] + 33, cy, fnt, l.ext.pts);
-      txtX(c, f2(r), xs[8] + 64, cy, fnt, l.ext.rp, 'right'); barreC(c, xs[8] + 78, y + rh / 2 - 4, 58, Math.min(1, r / mxR), l.tot ? NOIR : RED);
-      y += rh;
-    }
-  };
-  panneau(40, 'ATTAQUE', [['FORMES DE JEU', S.arbreFormes(F, false), true], ['SYSTÈMES (PLAYS)', S.arbreSys(F.attSys, d.groupes || S.GROUPES_SYS), false]], e.poss, false);
-  panneau(976, 'DÉFENSE', [["FORMES DE JEU DE L'ADVERSAIRE", S.arbreFormes(F, true), true], ['SYSTÈMES (ZONES)', S.arbreSys(F.defSys, {}), false]], e.possDef || e.poss, true);
-  c.fillStyle = JAUNE; rr(c, 40, 1006, 22, 22, 5); c.fill(); txt(c, 'meilleur', 68, 1024, `18px ${NA}`, '#555', 'left');
-  c.fillStyle = ROUGE_X; rr(c, 150, 1006, 22, 22, 5); c.fill(); txt(c, 'moins bon (lignes principales entre elles, sous-lignes « – » entre elles ; en défense : moins de points encaissés = meilleur)', 178, 1024, `18px ${NA}`, '#555', 'left');
+  const sections = def
+    ? [["FORMES DE JEU DE L'ADVERSAIRE", S.arbreFormes(F, true), true], ['SYSTÈMES DÉFENSIFS (ZONES)', S.arbreSys(F.defSys, {}), false]]
+    : [['FORMES DE JEU', S.arbreFormes(F, false), true], ['SYSTÈMES (PLAYS)', S.arbreSys(F.attSys, d.groupes || S.GROUPES_SYS), false]];
+  const totalPoss = def ? (e.possDef || e.poss) : e.poss;
+  const sg = def ? -1 : 1;
+  const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, 3), sg], p3: [f => pctMin(f.m3, f.a3, 2), sg], lf: [f => pctMin(f.lfm, f.lfa, 2), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => ptsOf({ ...f }), sg], rp: [f => f.poss ? ptsOf({ ...f }) / f.poss : null, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
+  const classe = rows => { const E = {}; for (const k in M) E[k] = extremes(rows.map(l => M[k][0](l.f)), M[k][1]); return rows.map(l => { const x = {}; for (const k in M) x[k] = E[k](M[k][0](l.f)); return x; }); };
+  // lignes : principales classées entre elles, sous-lignes classées dans leur groupe
+  const lignes = [];
+  for (const [st, arbre, avecTotal] of sections) {
+    if (!arbre.length) continue; lignes.push({ sub: st });
+    const eh = classe(arbre);
+    arbre.forEach((l, i) => { lignes.push({ k: l.k, f: l.f, ext: eh[i] }); if (l.enfants?.length) { const ee = classe(l.enfants); l.enfants.forEach((x, j) => lignes.push({ k: x.k, f: x.f, ext: ee[j], enf: true, der: j === l.enfants.length - 1 })); } });
+    if (avecTotal && arbre.length > 1) { const t = {}; arbre.forEach(l => { for (const z in l.f) t[z] = (t[z] || 0) + (l.f[z] || 0); }); lignes.push({ k: 'Total', f: t, tot: true, ext: {} }); }
+  }
+  const RH = 58, SH = 46, nR = lignes.filter(l => !l.sub).length, nS = lignes.length - nR;
+  const Y0 = 324, TH = 54, HT = Y0 + TH + nS * SH + nR * RH + 8 + 70 + 46;
+  c.canvas.height = Math.max(MH, HT);
+  enteteMatch(c, d, def ? 'DÉFENSE · FORMES DE JEU ET SYSTÈMES' : 'ATTAQUE · FORMES DE JEU ET SYSTÈMES');
+  const X = 40, PW = 1840;
+  const cols = [[def ? 'FORME / DÉFENSE' : 'FORME / SYSTÈME', 370], ['POSS.', 120], ['% POSS.', 120], ['2 PTS', 160], ['3 PTS', 160], ['LF', 160], ['PB', 110], ['FAUTES', 120], ['PTS', 120], ['PTS / POSS.', 200], ['PB / POSS.', 200]];
+  let cx = X; const xs = cols.map(([, w]) => { const r = cx; cx += w; return r; }), mid = i => xs[i] + cols[i][1] / 2;
+  const H = TH + nS * SH + nR * RH + 8;
+  c.fillStyle = '#fff'; rr(c, X, Y0, PW, H, 14); c.fill(); c.strokeStyle = BORD; c.lineWidth = 2; c.stroke();
+  c.fillStyle = NOIR; rr(c, X, Y0, PW, TH, 14); c.fill(); c.fillRect(X, Y0 + 24, PW, TH - 24); c.fillStyle = RED; c.fillRect(X, Y0 + TH - 4, PW, 4);
+  cols.forEach(([l, w], i) => txt(c, l, i ? mid(i) : xs[0] + 22, Y0 + 34, `bold 18px ${SA}`, '#fff', i ? 'center' : 'left', w - 8, 2));
+  let y = Y0 + TH, k = 0;
+  for (const l of lignes) {
+    if (l.sub) { c.fillStyle = '#f1ecec'; c.fillRect(X + 2, y, PW - 4, SH); txt(c, l.sub, X + 22, y + 30, `bold 18px ${SA}`, RED, 'left', 0, 3); y += SH; k = 0; continue; }
+    const f = l.f, p = ptsOf({ ...f }), r = f.poss ? p / f.poss : 0, cy = y + RH / 2 + 12, F1 = `34px ${CO}`;
+    c.fillStyle = l.tot ? '#ece6e6' : l.enf ? '#f4ece1' : k++ % 2 ? '#fff' : '#faf6f6'; c.fillRect(X + 2, y, PW - 4, RH);
+    if (l.enf) { c.fillStyle = RED; c.fillRect(X + 2, y, 6, RH); if (l.der) c.fillRect(X + 2, y + RH - 2, PW - 4, 2); }
+    txt(c, l.k, xs[0] + (l.enf ? 52 : 22), cy - 1, `${l.enf ? '' : 'bold '}24px ${SA}`, l.enf ? '#444' : NOIR, 'left', l.enf ? 310 : 340);
+    if (l.enf) txt(c, '–', xs[0] + 30, cy - 1, `24px ${SA}`, '#999', 'left');
+    txtX(c, String(f.poss), mid(1), cy, F1, l.ext.poss);
+    txt(c, totalPoss ? Math.round(100 * f.poss / totalPoss) + ' %' : '–', mid(2), cy, `30px ${CO}`, '#555');
+    [['p2', f.m2, f.a2], ['p3', f.m3, f.a3], ['lf', f.lfm, f.lfa]].forEach(([kk, a, b], i) => txtX(c, `${a}/${b}`, mid(3 + i), cy, F1, l.ext[kk]));
+    txtX(c, String(f.to), mid(6), cy, F1, l.ext.pb); txtX(c, String(f.fautes), mid(7), cy, F1, l.ext.fa); txtX(c, String(p), mid(8), cy, `38px ${CO}`, l.ext.pts);
+    txtX(c, f2(r), mid(9), cy, `38px ${CO}`, l.ext.rp); txtX(c, f2(f.poss ? f.to / f.poss : 0), mid(10), cy, F1, l.ext.pbp);
+    y += RH;
+  }
+  const yl = Y0 + H + 34;
+  c.fillStyle = JAUNE; rr(c, X, yl - 18, 24, 24, 6); c.fill(); txt(c, 'meilleur (ou forme la plus jouée)', X + 34, yl, `20px ${NA}`, '#555', 'left');
+  c.fillStyle = ROUGE_X; rr(c, X + 360, yl - 18, 24, 24, 6); c.fill();
+  txt(c, `moins bon (ou la moins jouée) · lignes principales entre elles, sous-lignes « – » entre elles${def ? ' · en défense : moins de points encaissés = meilleur' : ''}`, X + 394, yl, `20px ${NA}`, '#555', 'left');
   piedMatch(c, d);
 }
