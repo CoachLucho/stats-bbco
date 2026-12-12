@@ -411,7 +411,7 @@ function vMatch(id) {
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
-  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-att', 'Attaque · formes de jeu et systèmes', MW, MH, `Attaque ${libMatch(m)}`], ['cv-def', 'Défense · formes de jeu et systèmes', MW, MH, `Defense ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
+  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
   if (tab === 'events') h += `<div id="evzone"></div>`;
   if (tab === 'traiter') h += traiterHtml(m, tr);
   if (tab === 'infos') h += infosHtml(m);
@@ -469,7 +469,7 @@ function extremes(vals, sens) {
 }
 const MIN_TIRS = { 2: 3, 3: 2, lf: 2 }; // tentatives minimum pour être classé au pourcentage
 const pctMin = (m, a, n) => a >= n ? [m / a, a] : null;
-const LEG_EXT = `<p class="mut leg-ext"><span class="xb best">Jaune</span> meilleur (ou forme la plus jouée) · <span class="xb worst">Rouge</span> moins bon (ou la moins jouée). Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF) ; à pourcentage égal, celui qui a le plus tiré. À partir de 3 ex æquo, pas de couleur.</p>`;
+const LEG_EXT = `<p class="mut leg-ext">% poss. : part des possessions du tableau pour une ligne principale, part de sa ligne principale pour une sous-ligne. <span class="xb best">Jaune</span> meilleur (ou forme la plus jouée) · <span class="xb worst">Rouge</span> moins bon (ou la moins jouée). Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF) ; à pourcentage égal, celui qui a le plus tiré. À partir de 3 ex æquo, pas de couleur.</p>`;
 function ligneEquipe(ss) {
   const t = {}; for (const s of ss) for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'pts', 'ev']) t[k] = (t[k] || 0) + (s[k] || 0);
   const sec = ss.some(s => s.sec != null) ? ss.reduce((a, s) => a + (s.sec || 0), 0) : null;
@@ -494,15 +494,15 @@ function formeTable(id, titre, arbre, totalPoss, def, total) {
   const sg = def ? -1 : 1, rp = f => f.poss ? S.ptsOf({ ...f }) / f.poss : 0;
   const M = { poss: [f => f.poss, 1], p2: [f => pctMin(f.m2, f.a2, MIN_TIRS[2]), sg], p3: [f => pctMin(f.m3, f.a3, MIN_TIRS[3]), sg], lf: [f => pctMin(f.lfm, f.lfa, MIN_TIRS.lf), sg], pb: [f => f.to, -sg], fa: [f => f.fautes, sg], pts: [f => S.ptsOf({ ...f }), sg], rp: [rp, sg], pbp: [f => f.poss ? f.to / f.poss : null, -sg] };
   const classe = rows => { const E = {}; for (const k in M) { const [fn, sens] = M[k]; const g = extremes(rows.map(l => fn(l.f)), sens); E[k] = l => g(fn(l.f)); } return E; };
-  const Eh = classe(arbre);
-  const ligne = (l, E, cl, attrs = '', chev = '') => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb(E.poss(l), f.poss, 'fr')}</td><td class="pc">${pct(f.poss, totalPoss)}</td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td class="big">${xb(E.rp(l), n2(r))}</td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
+  const Eh = classe(arbre), totTab = arbre.reduce((t, l) => t + (l.f.poss || 0), 0);
+  const ligne = (l, E, cl, attrs = '', chev = '', ref = totTab) => { const f = l.f, r = rp(f); return `<tr class="${cl}"${attrs}><td class="nom">${chev}${esc(l.k)}</td><td>${xb(E.poss(l), f.poss, 'fr')}</td><td class="pc">${pct(f.poss, ref)}</td><td>${tFrac(f.m2, f.a2, E.p2(l))}</td><td>${tFrac(f.m3, f.a3, E.p3(l))}</td><td>${tFrac(f.lfm, f.lfa, E.lf(l))}</td><td>${xb(E.pb(l), f.to)}</td><td>${xb(E.fa(l), f.fautes)}</td><td class="big">${xb(E.pts(l), S.ptsOf({ ...f }))}</td><td class="big">${xb(E.rp(l), n2(r))}</td><td>${xb(E.pbp(l), n2(f.poss ? f.to / f.poss : 0))}</td></tr>`; };
   const vide = { poss: () => '', p2: () => '', p3: () => '', lf: () => '', pb: () => '', fa: () => '', pts: () => '', rp: () => '', pbp: () => '' };
   let corps = '';
   for (const l of arbre) {
     if (!l.enfants?.length) { corps += ligne(l, Eh, ''); continue; }
     const cle = id + '|' + l.k, o = ouvert.has(cle);
     corps += ligne(l, Eh, 'parent' + (o ? ' ouvert' : ''), ` data-act="deplie" data-g="${esc(cle)}" title="Cliquer pour ${o ? 'replier' : 'déplier'}"`, `<span class="chev">${o ? '▾' : '▸'}</span>`);
-    if (o) { const Ee = classe(l.enfants); l.enfants.forEach((e, i) => { corps += ligne(e, Ee, 'enf' + (i === l.enfants.length - 1 ? ' dernier' : '')); }); }
+    if (o) { const Ee = classe(l.enfants); l.enfants.forEach((e, i) => { corps += ligne(e, Ee, 'enf' + (i === l.enfants.length - 1 ? ' dernier' : ''), '', '', l.f.poss); }); }
   }
   if (total && arbre.length > 1) corps += ligne({ k: 'Total', f: arbre.reduce((t, l) => { for (const x in l.f) t[x] = (t[x] || 0) + (l.f[x] || 0); return t; }, {}) }, vide, 'tot');
   return `<section class="grp" style="margin-bottom:16px"><h4><span>${titre}</span><span>${def ? 'points encaissés' : 'points marqués'}</span></h4><div class="deco plat scroll"><table><thead><tr><th class="g">${def ? 'Forme / défense' : 'Forme / système'}</th><th>Poss.</th><th>% poss.</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>PB</th><th>Fautes</th><th>Pts</th><th>Pts / poss.</th><th>PB / poss.</th></tr></thead><tbody>${corps}</tbody></table></div></section>`;
@@ -614,7 +614,7 @@ async function drawVisuelMatch(id) {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
   const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional'} · ${libCode(m)} · ${frDate(m.date)}` };
   drawMatch(cv.getContext('2d'), d);
-  for (const cote of ['att', 'def']) { const cs = $('#cv-' + cote); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S, cote); }
+  const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S);
   } catch (e) { console.error(e); toast('Visuel impossible à dessiner : ' + (e.message || e)); }
 }
 
