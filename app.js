@@ -31,7 +31,7 @@ const compOf = m => m.competition || 'REG';
 const libCode = m => compOf(m) === 'COUPE' ? `Coupe ${m.code}` : `${m.code} ${m.phase}`;
 const libMatch = m => `${libCode(m)}${m.adversaire ? ' · ' + m.adversaire : ''}`;
 const filtre = ms => st.comp === 'ALL' ? ms : ms.filter(m => compOf(m) === st.comp);
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2800); }
+function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2800); }
 
 // ---------------- Firebase ----------------
 let A = null, U = null, F = null, auth = null, db = null;
@@ -222,8 +222,8 @@ function vImport() {
    <button data-act="analyse" ${f.csv ? '' : 'disabled'}>Analyser</button>
   </div></div>`;
   h += `<div class="card"><h3 style="margin-top:0">Importer plusieurs matchs d’un coup</h3>
-  <p class="mut" style="margin-top:0">Sélectionnez en une fois tous les fichiers : CSV ou Excel de chaque match, résumés et feuilles de match (PDF). Chaque fichier est rangé avec son match grâce au calendrier : le nom du CSV / Excel (« …vs_Adversaire_jj.mm.aa… »), le numéro de rencontre et la date des PDF.</p>
-  <label class="drop"><span class="lab">Tous les fichiers</span><br><b>Choisir les fichiers (.csv, .xlsx, .pdf)</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm,.pdf,application/pdf" multiple data-lotin></label></div>`;
+  <p class="mut" style="margin-top:0">Ajoutez les fichiers en une ou plusieurs fois, depuis un ou plusieurs dossiers : CSV ou Excel de chaque match, résumés et feuilles de match (PDF). Chaque sélection s’ajoute aux précédentes et chaque fichier est rangé avec son match grâce au calendrier : le nom du CSV / Excel (« …vs_Adversaire_jj.mm.aa… »), le numéro de rencontre et la date des PDF.</p>
+  <label class="drop"><span class="lab">${st.lot?.fichiers.length ? `${st.lot.fichiers.length} fichier(s) déjà réunis` : 'Tous les fichiers'}</span><br><b>${st.lot?.fichiers.length ? 'Ajouter des fichiers' : 'Choisir les fichiers'} (.csv, .xlsx, .pdf)</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm,.pdf,application/pdf" multiple data-lotin></label></div>`;
   if (st.busy) h += `<div class="card"><p>${esc(st.busy)}</p></div>`;
   if (st.lot && !st.draft && !st.busy) h += vLot();
   if (st.draft) h += (st.lot ? `<p><button class="ghost mini" data-act="lotRetour">← Retour à l’import groupé</button></p>` : '') + vDraft(st.draft);
@@ -415,24 +415,36 @@ async function analyser() {
 // ---------------- import groupé : plusieurs matchs d'un coup ----------------
 // chaque fichier est relié à un match du calendrier : CSV / Excel par son nom (« vs_Adversaire_jj.mm.aa »),
 // résumé et feuille par leur numéro de rencontre et leur date
-async function analyserLot(files) {
-  st.lot = { items: [], seuls: [] }; st.draft = null; render();
-  const groupes = new Map(), seul = (f, raison) => st.lot.seuls.push({ nom: f.name, raison });
+async function analyserLot(nouveaux) {
+  // les sélections s'accumulent : chaque nouvel envoi s'ajoute aux fichiers déjà choisis (même dossier ou non)
+  const L = st.lot || (st.lot = { fichiers: [], items: [], seuls: [], cache: new Map() });
+  const kf = f => f.name + '|' + f.size;
+  let ajout = 0, doublons = 0;
+  for (const f of nouveaux) { if (L.fichiers.some(x => kf(x) === kf(f))) doublons++; else { L.fichiers.push(f); ajout++; } }
+  st.draft = null;
+  const files = L.fichiers, anciens = L.items, seuls = []; L.seuls = seuls;
+  const groupes = new Map(), seul = (f, raison) => seuls.push({ nom: f.name, raison });
   const cle = (cal, alt) => cal ? cal.id : alt;
   const groupe = k => { if (!groupes.has(k)) groupes.set(k, { k, csv: null, R: null, Fe: null, pdfs: [] }); return groupes.get(k); };
   let n = 0;
   for (const f of files) {
-    n++; st.busy = `Lecture ${n} / ${files.length} : ${f.name}`; render();
+    n++;
     try {
       if (/\.pdf$/i.test(f.name)) {
-        const rows = await readPdf(f); const words = rows.flatMap(r => r.w.map(w => w.text.replace(/ /g, '')));
-        if (words.includes('LOCAUX')) {
-          const R = E.parseResume(rows), kw = S.norm(st.cfg.motCle || 'BEAUVAIS');
+        let lu = L.cache.get(kf(f));
+        if (!lu) {
+          st.busy = `Lecture ${n} / ${files.length} : ${f.name}`; render();
+          const rows = await readPdf(f); const words = rows.flatMap(r => r.w.map(w => w.text.replace(/ /g, '')));
+          lu = words.includes('LOCAUX') ? { R: E.parseResume(rows) } : words.some(w => /^RÉSULTATS/.test(w)) ? { Fe: E.parseFeuille(rows) } : {};
+          L.cache.set(kf(f), lu);
+        }
+        if (lu.R) {
+          const R = lu.R, kw = S.norm(st.cfg.motCle || 'BEAUVAIS');
           const adv = S.norm(R.equipeB).includes(kw) && !S.norm(R.equipeA).includes(kw) ? R.equipeA : R.equipeB;
           const cal = chercheCal(isoDate(R.date), adv.replace(/\?/g, ''), R.rencontre);
           const g = groupe(cle(cal, 'r' + (R.rencontre || R.date))); if (g.R) { seul(f, 'deuxième résumé pour le même match'); continue; } g.R = R; g.pdfs.push(f); g.cal = g.cal || cal;
-        } else if (words.some(w => /^RÉSULTATS/.test(w))) {
-          const Fe = E.parseFeuille(rows), cal = chercheCal(Fe.date ? isoDate(Fe.date) : '', '', Fe.rencontre);
+        } else if (lu.Fe) {
+          const Fe = lu.Fe, cal = chercheCal(Fe.date ? isoDate(Fe.date) : '', '', Fe.rencontre);
           const g = groupe(cle(cal, 'r' + (Fe.rencontre || Fe.date))); if (g.Fe) { seul(f, 'deuxième feuille pour le même match'); continue; } g.Fe = Fe; g.pdfs.push(f); g.cal = g.cal || cal;
         } else seul(f, 'PDF non reconnu (ni résumé, ni feuille de match)');
       } else if (/\.(csv|xlsx|xlsm)$/i.test(f.name)) {
@@ -447,29 +459,40 @@ async function analyserLot(files) {
     const rc = g.R?.rencontre || g.Fe?.rencontre, cible = [...groupes.values()].find(x => x !== g && x.cal && (x.R?.rencontre === rc || x.Fe?.rencontre === rc || String(x.cal.rencontre || '') === String(rc)));
     if (cible) { cible.R = cible.R || g.R; cible.Fe = cible.Fe || g.Fe; cible.pdfs.push(...g.pdfs); groupes.delete(g.k); }
   }
+  // un match dont les fichiers n'ont pas changé garde son analyse (corrections, case cochée, « Enregistré »)
+  const sig = (csv, pdfs) => [csv, ...pdfs].map(kf).sort().join('/');
+  const items = [];
   for (const g of groupes.values()) {
-    if (!g.csv) { for (const p of g.pdfs) seul(p, `pas de CSV / Excel pour ${g.cal ? libCal(g.cal) : 'ce match'}`); continue; }
+    if (!g.csv) { for (const p of g.pdfs) seul(p, `en attente du CSV / Excel de ${g.cal ? libCal(g.cal) : 'ce match'}`); continue; }
+    const s = sig(g.csv, g.pdfs), avant = anciens.find(it => it.sig === s);
+    if (avant) { items.push(avant); continue; }
+    const deja = anciens.find(it => it.m.calId && it.m.calId === g.cal?.id);
     st.busy = `Analyse : ${g.cal ? libCal(g.cal) : g.csv.name}`; render();
-    try { const m = await construireMatch(g.csv, g.R, g.Fe); m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); st.lot.items.push({ m, csv: g.csv, pdfs: g.pdfs, R: !!g.R, Fe: !!g.Fe, ok: true }); }
-    catch (e) { console.error(e); seul(g.csv, 'analyse impossible : ' + (e.message || e)); }
+    try {
+      const m = await construireMatch(g.csv, g.R, g.Fe); m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m);
+      const ex = st.matchs.find(x => x.id === m.id), etat = ex ? (ex.source === 'excel' ? 'complète le match du suivi annuel' : 'remplace le match déjà importé') : 'nouveau';
+      items.push({ m, sig: s, csv: g.csv, pdfs: g.pdfs, R: !!g.R, Fe: !!g.Fe, ok: true, etat: deja ? etat + ' · complété par les nouveaux fichiers' : etat });
+    } catch (e) { console.error(e); seul(g.csv, 'analyse impossible : ' + (e.message || e)); }
   }
-  st.lot.items.sort((a, b) => S.tri(a.m, b.m));
+  L.items = items.sort((a, b) => S.tri(a.m, b.m));
   st.busy = null; render();
+  if (nouveaux.length) toast(`${ajout} fichier(s) ajouté(s)${doublons ? ` · ${doublons} déjà présent(s)` : ''} · ${files.length} au total`);
 }
 const libCal = c => `${c.competition === 'COUPE' ? 'Coupe ' + c.code : c.code + ' ' + c.phase} · ${c.adversaire || ''}`;
 function vLot() {
   const L = st.lot; if (!L) return '';
   const lignes = L.items.map((it, i) => {
-    const m = it.m, e = m.stats.equipe, o = m.officiel || {}, ex = st.matchs.find(x => x.id === m.id);
+    const m = it.m, e = m.stats.equipe, o = m.officiel || {};
     const nT = aTraiter(m).length, score = o.ptsNous != null ? `${e.ptsTags}-${e.ptsAdvTags} <span class="mut">(feuille ${o.ptsNous}-${o.ptsEux})</span>` : `${e.ptsTags}-${e.ptsAdvTags}`;
     const okScore = o.ptsNous == null || (e.ptsTags === o.ptsNous && e.ptsAdvTags === o.ptsEux);
-    return `<tr class="${it.saved ? 'tot' : ''}"><td><input type="checkbox" data-lot="${i}" ${it.ok && !it.saved ? 'checked' : ''} ${it.saved ? 'disabled' : ''}></td><td class="nom">${esc(libMatch(m))}<small>${frDate(m.date)}${ex ? (ex.source === 'excel' ? ' · complète le match du suivi annuel' : ' · remplace le match déjà importé') : ' · nouveau'}</small></td>
+    return `<tr class="${it.saved ? 'tot' : ''}"><td><input type="checkbox" data-lot="${i}" ${it.ok && !it.saved ? 'checked' : ''} ${it.saved ? 'disabled' : ''}></td><td class="nom">${esc(libMatch(m))}<small>${frDate(m.date)} · ${esc(it.etat)}</small></td>
     <td>${[['CSV', true], ['Résumé', it.R], ['Feuille', it.Fe]].map(([l, v]) => `<span class="pill ${v ? '' : 'mut'}" style="${v ? '' : 'opacity:.45'}">${v ? '✓' : '–'} ${l}</span>`).join(' ')}</td>
     <td style="color:${okScore ? 'inherit' : 'var(--rouge)'}">${score}</td><td>${nT ? `<b style="color:var(--rouge)">${nT}</b>` : '0'}</td>
     <td>${it.saved ? '<b>Enregistré</b>' : `<button class="mini ghost" data-act="lotVoir" data-i="${i}">Voir / corriger</button>`}</td></tr>`;
   }).join('');
   const nSel = L.items.filter(it => it.ok && !it.saved).length;
-  return `<div class="card"><h3 style="margin-top:0">Résultat de l’import groupé</h3>
+  return `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0" class="grow">Résultat de l’import groupé</h3><span class="mut">${L.fichiers.length} fichier(s) réunis</span><button class="mini ghost" data-act="lotVider">Vider la liste</button></div>
+  <p class="mut" style="margin:6px 0 12px">Vous pouvez ajouter d’autres fichiers (d’un autre dossier) avec « Ajouter des fichiers » : ils s’ajoutent à cette liste et chaque fichier rejoint son match.</p>
   ${L.items.length ? `<div class="deco scroll"><table style="font:500 15px 'Sans'"><thead><tr><th></th><th class="g">Match</th><th>Fichiers trouvés</th><th>Score (tags)</th><th>À traiter</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div>
   <div class="row" style="margin-top:12px"><button data-act="lotSave" ${nSel ? '' : 'disabled'}>Enregistrer les ${nSel} match(s) coché(s)</button><span class="mut grow">Les points « À traiter » (écart de score, tirs en double, pertes sans type, minutes…) restent à régler ensuite dans chaque match, onglet « À traiter ».</span></div>` : '<p class="mut">Aucun match complet trouvé.</p>'}
   ${L.seuls.length ? `<h4 style="margin:16px 0 6px">Fichiers non utilisés</h4><ul class="mut" style="margin:0">${L.seuls.map(s => `<li><b>${esc(s.nom)}</b> : ${esc(s.raison)}</li>`).join('')}</ul>` : ''}</div>`;
@@ -1137,6 +1160,7 @@ document.addEventListener('click', async ev => {
     }
     case 'lotVoir': { const it = st.lot.items[+d.i]; st.draft = it.m; st.files = { csv: it.csv, pdfs: it.pdfs }; render(); scrollTo(0, 0); break; }
     case 'lotRetour': st.draft = null; render(); break;
+    case 'lotVider': if (confirm('Vider la liste de l’import groupé ? (les matchs déjà enregistrés restent enregistrés)')) { st.lot = null; st.draft = null; render(); } break;
     case 'lotSave': {
       let n = 0;
       for (const it of st.lot.items) if (it.ok && !it.saved) { const m = it.m; delete m.autoFix; delete m.fusion; if (m.calId && !st.cal.some(c => c.id === m.calId)) delete m.calId; saveMatch(m); it.saved = true; n++; }
