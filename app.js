@@ -591,7 +591,7 @@ function vMatch(id) {
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
   const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
-  let h = `<p><a href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? "Coupe de l'Oise" : 'Championnat régional')} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
@@ -1422,7 +1422,7 @@ function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
   const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || (p.k !== 'SAISON' && p.ms.some(m => m.absences?.[id])));
   const tout = S.aggJoueur(filtre(st.matchs), id);
-  let h = `<p><a href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid #fff;margin-right:14px">` : `<span class="av av-n" style="width:72px;height:72px;font-size:34px;margin-right:14px">${esc(j.num ?? '?')}</span>`}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
+  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc">${j.photo ? `<img src="${esc(j.photo)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid #fff;margin-right:14px">` : `<span class="av av-n" style="width:72px;height:72px;font-size:34px;margin-right:14px">${esc(j.num ?? '?')}</span>`}<div class="grow"><span class="lab" style="color:#e9bd6c">#${esc(j.num ?? '')} · ${libComp()}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
    ${tout.n ? `<div class="score" style="text-align:right">${n1(tout.pts)}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">pts par match · ${tout.n} MJ · éval ${n1(tout.ev)}</small></div>` : ''}</div>`;
   if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
@@ -1603,7 +1603,7 @@ app.addEventListener('change', async ev => {
     const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
     saveJoueur(j);
-  } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; saveJoueur(j); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
+  } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; const i = st.joueurs.findIndex(x => x.id === j.id); if (i >= 0) st.joueurs[i] = j; saveJoueur(j); t.value = ''; t.blur(); st.pending = false; render(); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
   else if (d.logo && t.files[0]) { try { st.cfg.logos = { ...(st.cfg.logos || {}), [d.logo]: await compresse(t.files[0], 600, 'image/png') }; saveCfg(); toast('Logo enregistré'); render(); } catch (e) { toast('Image illisible'); } }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
   else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
