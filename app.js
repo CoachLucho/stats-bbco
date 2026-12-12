@@ -1452,7 +1452,8 @@ function vBilans() {
   return `<div class="tabs">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="bilans" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
   <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp()}</span><h3>Fiches · ${esc(cur.lab)}</h3></div></div>
   ${paquet('#cards canvas', `Fiches ${cur.lab}`, 'Toutes les fiches en une fois')}
-  ${!st.cfg.logos?.ligue ? `<div class="issue">Ajoutez le logo de la Ligue dans Réglages pour des fiches complètes${canEdit() ? '' : ''}.</div>` : ''}
+  ${(() => { const nJ = matchsJoues(cur), m = nJ - cur.ms.length; return m > 0 ? `<div class="issue bad"><b>Données manquantes</b> : ${nJ} match(s) joué(s) d’après le calendrier, ${cur.ms.length} importé(s). Les fiches l’indiquent ; importez les matchs manquants pour les compléter.</div>` : ''; })()}
+  ${!st.cfg.logos?.ligue ? `<div class="issue">Ajoutez le logo de la Ligue dans Réglages pour des fiches complètes.</div>` : ''}
   <div class="cards" id="cards"></div>`;
 }
 const imgCache = {};
@@ -1460,6 +1461,13 @@ function img(src) { if (!src) return Promise.resolve(null); if (!imgCache[src]) 
 async function polices() { try { await Promise.all(['40px Cond', 'bold 30px Sans', '24px Narrow', 'bold 24px Narrow'].map(f => document.fonts.load(f))); } catch (e) { } }
 async function chargeLogos() { const L = st.cfg.logos || {}; return { bbco: await img(L.bbco || 'img/bbco.png'), u18: await img(L.u18 || 'img/u18.png'), ligue: await img(L.ligue) }; }
 let tourBilans = 0;
+// nombre de matchs de la période déjà joués d'après le calendrier (date du jour)
+function matchsJoues(p) {
+  const auj = new Date().toLocaleDateString('fr-CA');
+  const cal = st.cal.filter(c => (st.comp === 'ALL' || (c.competition || 'REG') === st.comp) && c.date && c.date < auj
+    && (p.k === 'SAISON' || (p.k === 'COUPE' ? (c.competition || 'REG') === 'COUPE' : (c.competition || 'REG') === 'REG' && c.phase === p.k)));
+  return cal.length;
+}
 async function drawBilans() {
   const tour = ++tourBilans;
   await polices(); const logos = await chargeLogos(); const fond = await img('img/fond-carte.jpg');
@@ -1467,8 +1475,10 @@ async function drawBilans() {
   const z = $('#cards'); if (!z) return;
   const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
   const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'COUPE' ? 'COUPE' : cur.k} ${st.cfg.saison}`;
-  const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond }) }];
-  for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: st.cfg, periode, fond }) }); }
+  // matchs réellement joués d'après le calendrier (date passée), et ceux dont on a les données
+  const nJ = matchsJoues(cur), manque = Math.max(0, nJ - cur.ms.length), info = { nJ: Math.max(nJ, cur.ms.length), nImp: cur.ms.length, manque };
+  const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond, ...info }) }];
+  for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: st.cfg, periode, fond, ...info }) }); }
   if (tour !== tourBilans || $('#cards') !== z) return; z.innerHTML = '';
   items.forEach((it, k) => {
     const fig = document.createElement('figure'); fig.style.margin = '0';

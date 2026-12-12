@@ -70,22 +70,12 @@ function trame(c, x, y, cols, rows, pas, r, dx, dy, alpha = .9) {
   }
   c.restore();
 }
-// trois griffes aux bords déchirés (rouge, ombre brune), qui descendent vers la gauche ; (x, y) : haut de la première
-function griffe(c, L, W0, seed) {
-  const N = 22, g = [], d = [];
-  for (let k = 0; k <= N; k++) {
-    const t = k / N, cx = -0.18 * L * t * t, cy = L * t, w = W0 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), .8) * (1 - .35 * t);
-    const j = ((k * 7 + seed * 3) % 5) / 5 - .4, dent = k % 2 ? 1 + .35 * j : 1 - .25 * j; // dents irrégulières
-    g.push([cx - w * dent, cy]); d.push([cx + w * (k % 3 ? 1 : .7), cy + 3]);
-  }
-  c.beginPath(); c.moveTo(g[0][0], g[0][1]); g.forEach(p_ => c.lineTo(p_[0], p_[1])); d.reverse().forEach(p_ => c.lineTo(p_[0], p_[1])); c.closePath();
-}
-function griffes(c, x, y, s = 1, a = .6) {
-  c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s);
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 3; i++) {
-    c.save(); c.translate(i * 62, i * 26 + (i === 1 ? -10 : 0)); if (pass === 0) c.translate(9, 6);
-    griffe(c, 300 - i * 22, 19 - i * 1.5, i + 1); c.fillStyle = pass === 0 ? BROWN : RED; c.fill(); c.restore();
-  }
+// griffes reprises du bandeau de l'appli (img/entete.svg) : trois entailles sombres et translucides
+const GRIFFES = ["M339.6 141.0 L342.0 139.1 L344.2 137.0 L346.4 135.0 L349.4 133.4 L350.7 130.8 L353.3 129.0 L355.6 127.0 L358.0 125.1 L359.5 122.7 L361.7 120.6 L363.5 118.4 L364.8 115.8 L366.6 113.5 L369.0 111.6 L370.2 109.0 L372.6 107.1 L374.3 104.7 L375.6 102.2 L379.5 101.1 L379.3 97.6 L382.4 96.2 L381.8 92.5 L382.6 89.6 L383.8 87.0 L385.2 84.5 L386.3 81.8 L387.9 79.4 L390.9 77.9 L392.1 75.3 L391.8 71.8 L391.9 68.5 L392.3 65.4 L393.1 62.6 L393.9 59.7 L395.0 57.1 L396.6 54.6 L395.9 50.9 L396.4 47.9 L396.9 44.9 L397.0 41.6 L397.0 41.6 L395.1 43.9 L393.6 46.3 L392.2 48.8 L390.8 51.3 L389.6 53.9 L388.1 56.4 L386.8 59.0 L384.4 60.9 L383.7 63.8 L383.2 66.8 L381.5 69.1 L380.3 71.8 L379.2 74.4 L376.6 76.3 L376.9 79.7 L375.6 82.3 L374.1 84.7 L372.1 86.9 L371.6 89.9 L369.3 91.9 L368.3 94.6 L367.3 97.4 L365.7 99.7 L364.5 102.4 L361.6 104.0 L361.2 107.1 L360.0 109.7 L358.4 112.1 L357.0 114.6 L355.4 117.0 L353.3 119.1 L351.5 121.4 L350.6 124.2 L348.6 126.4 L346.9 128.6 L345.5 131.1 L344.2 133.7 L342.6 136.1 L341.0 138.5 L339.6 141.0Z", "M361.5 145.0 L364.5 142.6 L367.2 140.1 L369.9 137.5 L372.7 135.0 L375.6 132.6 L377.9 129.7 L380.5 127.1 L383.0 124.4 L385.5 121.8 L388.0 119.1 L391.4 116.9 L395.2 115.0 L395.0 110.8 L397.5 108.1 L402.2 106.7 L402.1 102.5 L404.9 100.0 L408.8 98.2 L408.4 93.8 L410.4 90.9 L411.4 87.3 L413.7 84.5 L415.1 81.2 L416.8 78.1 L418.7 75.1 L421.1 72.3 L424.3 70.1 L423.6 65.5 L423.5 61.4 L426.2 58.8 L426.0 54.6 L427.9 51.5 L428.5 47.8 L430.0 44.5 L429.9 40.4 L432.2 37.5 L431.5 33.0 L432.2 29.3 L432.7 25.5 L432.9 21.5 L432.9 21.5 L430.6 24.3 L428.7 27.3 L427.0 30.4 L424.4 33.1 L422.2 35.9 L422.1 39.9 L420.0 42.9 L418.6 46.2 L417.3 49.6 L415.3 52.5 L412.6 55.1 L412.6 59.2 L409.0 61.2 L409.2 65.4 L407.7 68.7 L406.3 72.0 L403.9 74.8 L403.0 78.4 L401.4 81.5 L399.4 84.5 L397.9 87.8 L394.9 90.1 L394.2 93.9 L390.8 96.0 L390.8 100.1 L388.7 103.1 L385.6 105.4 L383.6 108.3 L383.2 112.2 L380.1 114.6 L378.7 117.8 L377.4 121.2 L375.4 124.2 L372.9 126.9 L371.2 130.0 L369.3 133.0 L367.3 136.0 L365.3 138.9 L363.3 141.9 L361.5 145.0Z", "M379.7 155.5 L382.4 153.3 L384.9 150.9 L387.4 148.5 L389.8 146.1 L392.5 143.9 L394.8 141.4 L396.9 138.9 L399.5 136.6 L401.6 134.0 L403.8 131.4 L406.9 129.4 L408.2 126.3 L411.5 124.5 L413.5 121.8 L414.6 118.6 L417.7 116.7 L419.0 113.6 L420.2 110.5 L423.1 108.4 L423.9 105.0 L425.3 102.1 L426.9 99.2 L429.0 96.6 L430.9 93.9 L432.8 91.2 L432.8 87.4 L434.1 84.3 L436.4 81.9 L436.6 78.2 L437.8 75.1 L438.9 71.9 L440.6 69.1 L442.4 66.4 L443.2 63.0 L443.5 59.4 L443.4 55.5 L444.1 52.1 L444.7 48.7 L445.3 45.2 L445.5 41.6 L445.5 41.6 L443.5 44.2 L441.8 47.0 L440.3 49.9 L438.7 52.8 L437.3 55.8 L435.7 58.7 L433.1 61.0 L432.7 64.5 L431.5 67.7 L429.4 70.2 L428.7 73.6 L426.6 76.2 L425.8 79.5 L423.8 82.2 L422.9 85.5 L421.4 88.4 L419.7 91.2 L418.4 94.3 L415.4 96.4 L415.2 100.0 L412.1 102.0 L411.7 105.6 L408.5 107.6 L408.7 111.4 L407.0 114.3 L405.3 117.1 L403.2 119.7 L401.8 122.7 L399.2 124.9 L398.2 128.2 L396.2 130.9 L394.2 133.5 L392.3 136.2 L390.8 139.1 L388.9 141.8 L387.0 144.5 L385.1 147.2 L383.2 149.9 L381.4 152.7 L379.7 155.5Z"].map(d => new Path2D(d)); // repère : x 340-446, y 22-156
+function griffes(c, x, y, k = 2.4, alpha = .5) {
+  c.save(); c.translate(x, y); c.scale(k, k); c.translate(-340, -22);
+  try { c.filter = 'blur(0.9px)'; } catch (e) { }
+  c.fillStyle = '#3a0006'; c.globalAlpha = alpha; GRIFFES.forEach(p => c.fill(p));
   c.restore();
 }
 function cadre(c, d, titre) {
@@ -98,6 +88,11 @@ function cadre(c, d, titre) {
   c.save(); c.translate(118, 1838); c.rotate(-Math.PI / 2); txt(c, d.periode, 0, 0, `110px ${CO}`, '#fff', 'left', 1000); c.restore();
   c.fillStyle = NOIR; c.fillRect(0, 1868, W, 132);
   txt(c, `${d.e.v}V - ${d.e.d}D`, 1555, 1925, `62px ${CO}`, '#fff', 'right');
+  if (d.manque > 0) { // données manquantes : on le dit, sans rien inventer
+    c.fillStyle = '#e9bd6c'; rr(c, 690, 1893, 520, 82, 14); c.fill();
+    txt(c, '⚠ DONNÉES MANQUANTES', 950, 1928, `bold 30px ${SA}`, NOIR, 'center', 490, 2);
+    txt(c, `${d.nImp} MATCH${d.nImp > 1 ? 'S' : ''} IMPORTÉ${d.nImp > 1 ? 'S' : ''} SUR ${d.nJ} JOUÉS`, 950, 1964, `bold 24px ${SA}`, NOIR, 'center', 490, 1);
+  }
   txt(c, (d.cfg.equipe || '').toUpperCase(), 1555, 1980, `bold 34px ${SA}`, '#e9bd6c', 'right', 640, 4);
 }
 function badge(c, s, x, y) { c.font = `bold 34px ${SA}`; c.letterSpacing = '3px'; const w = c.measureText(s).width + 40; c.fillStyle = RED; rr(c, x - w, y - 44, w, 58, 10); c.fill(); txt(c, s, x - 20, y, `bold 34px ${SA}`, '#fff', 'right', 0, 3); return w; }
@@ -118,9 +113,9 @@ export function drawTeam(c, d) {
   cadre(c, d, 'TEAM STATS');
   c.fillStyle = '#fff'; rr(c, 160, 230, 1280, 1610, 40); c.fill();
   fit(c, logos.u18, 230, 280, 250, 400); fit(c, logos.bbco, 560, 265, 440, 560); fit(c, logos.ligue, 1010, 270, 400, 340);
-  griffes(c, 320, 680, 1, .5);
+
   txt(c, cfg.categorieEquipe || 'U18', 1215, 770, `120px ${CO}`, RED, 'center', 400);
-  badge(c, nbm(e.n), 1410, 880);
+  badge(c, nbm(d.nJ ?? e.n), 1410, 880);
   grid(c, 190, 1440, 5, teamCells(e, false));
   txt(c, 'ÉQUIPE', 40, 1968, `86px ${CO}`, '#fff', 'left');
 }
@@ -129,10 +124,11 @@ export function drawPlayer(c, d) {
   cadre(c, d, 'PLAYER STATS');
   c.fillStyle = '#fff'; rr(c, 160, 222, 606, 1618, 40); c.fill(); rr(c, 835, 230, 605, 1610, 40); c.fill();
   cover(c, photo, 160, 222, 608, 610, 40);
-  griffes(c, 320, 650, 1, .5);
-  fit(c, logos.bbco, 875, 255, 290, 360); txt(c, cfg.categorie || 'U18', 1300, 480, `130px ${CO}`, RED, 'center', 260);
-  fit(c, logos.u18, 930, 630, 170, 265); fit(c, logos.ligue, 1130, 600, 290, 240);
-  badge(c, nbm(a.n), 750, 905); badge(c, 'ÉQUIPE · ' + nbm(e.n), 1420, 905);
+  griffes(c, 175, 500, 2.4, .5);
+  // logo du club à gauche, logo du championnat en grand à droite ; logo de la Ligue (ou la catégorie) en dessous
+  fit(c, logos.bbco, 865, 250, 300, 370); fit(c, logos.u18, 1190, 250, 225, 370);
+  if (logos.ligue) fit(c, logos.ligue, 930, 645, 440, 190); else txt(c, cfg.categorie || 'U18', 1137, 790, `120px ${CO}`, RED, 'center', 520);
+  badge(c, nbm(a.n), 750, 905); badge(c, 'ÉQUIPE · ' + nbm(d.nJ ?? e.n), 1420, 905);
   grid(c, 160, 765, 3, [
     ['v', mmss(a.sec), 'MIN'], ['v', f1(a.pts), 'PTS'], ['f', a.avg.lfm, a.avg.lfa, 'LF'],
     ['f', a.avg.m2, a.avg.a2, '2 PTS'], ['f', a.avg.m3, a.avg.a3, '3 PTS'], ['v', f1(a.ev), 'ÉVAL'],
