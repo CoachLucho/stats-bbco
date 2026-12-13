@@ -37,6 +37,9 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+html.vue-fiches #app table tbody tr>.fc-titre{width:auto!important;max-width:none!important;min-width:0!important}@media(max-width:600px){.fj-b{flex-wrap:wrap}.fj-b>.grow{flex:1 1 0;min-width:0}.fj-b h2{font-size:26px;line-height:1.05}.fj-k{flex:1 0 100%;flex-direction:row;align-items:baseline;justify-content:space-between;text-align:left;border-top:1px solid #333;padding-top:10px}.fj-mj b{font-size:46px}.fj-s{gap:12px}.fj-s b{font-size:24px}}
+html.vue-fiches #app table{min-width:0!important;table-layout:auto!important}
+tr.abs-r td{background:repeating-linear-gradient(135deg,#faf6f6 0 8px,#f4eeee 8px 16px)}tr.abs-r td.nom a{color:var(--mut);text-decoration:none}tr.abs-r td.nom a:hover{text-decoration:underline}td.abs-c{text-align:left!important;font:500 14px "Sans";color:var(--texte);padding-left:16px!important}td.abs-c .abs-t{margin-right:14px}td.abs-c .abs-manq{color:var(--rouge);font-weight:700}td.abs-c .abs-sel{font:600 13px "Sans";padding:4px 8px;min-height:0;height:30px;width:auto}html.vue-fiches #app td.abs-c::before{content:none}html.vue-fiches #app td.abs-c{grid-column:1/-1}
 html:not(.vue-fiches) #app .deco{overflow-x:auto;-webkit-overflow-scrolling:touch}.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}html:not(.vue-fiches) #app .stk-d{box-shadow:5px 0 6px -4px rgba(0,0,0,.28)}
 .rg-ph .ph-n{width:34px;text-align:center;font:400 22px "Cond";color:var(--rouge)}.rg-ph .ph-u{white-space:nowrap;font:600 13.5px "Sans"}.rg-ph .ph-u small{display:block;color:var(--mut);font-weight:500}.rg-ph .ph-a{white-space:nowrap;width:1%}.rg-ph .ph-a button{margin-left:4px}.rg-ph .ph-a .mini{min-height:32px;width:34px;padding:0;font-size:17px}.rg-ph .ph-u{text-align:left}
 .rg-ph{width:100%}.rg-ph td{padding:6px 8px}.rg-ph td:first-child{white-space:nowrap}.rg-ph input{width:100%;font:600 15px "Sans"}.rg-ph td:nth-child(3){width:140px}
@@ -226,7 +229,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.8.3</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.8.4</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

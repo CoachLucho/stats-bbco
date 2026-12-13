@@ -1510,7 +1510,7 @@ function vJoueurs() {
 }
 function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
-  const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || (p.k !== 'SAISON' && p.ms.some(m => m.absences?.[id])));
+  const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || p.ms.some(m => m.absences?.[id]));
   const tout = S.aggJoueur(filtre(st.matchs), id);
   let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(st.cfg.saison || '')}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
    ${tout.n ? `<div class="fj-k"><div class="fj-mj"><b>${tout.n}</b><span>match${tout.n > 1 ? 's' : ''} joué${tout.n > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${n1(tout.pts)}</b> pts / match</span><span><b>${n1(tout.ev)}</b> éval</span></div></div>` : ''}</div>`;
@@ -1518,7 +1518,13 @@ function vJoueur(id) {
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
   h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${p.k}">${p.lab}</button>`).join('')}</div>`;
   const a = S.aggJoueur(cur.ms, id), regPs = ps.filter(p => S.PHASES.includes(p.k)), prevP = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null, pa = prevP ? S.aggJoueur(prevP.ms, id) : null;
-  if (a.n) {
+  // matchs de la période où il n'a pas joué : une ligne chacun, avec le motif d'absence
+  const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && (m.absences?.[id] || j.actif !== false));
+  const ligAbs = m => { const ab = m.absences?.[id] || {}, ed = canEdit();
+    const txt = ab.raison ? `<b>Absent</b> · ${esc(ab.raison)}${ab.note ? ' · ' + esc(ab.note) : ''}` : `<b class="abs-manq">Pas joué · absence manquante</b>`;
+    const choix = ed ? `<select class="abs-sel" data-abs="${esc(m.id)}|${esc(id)}" aria-label="Motif d’absence"><option value="">${ab.raison ? 'Changer le motif…' : 'Indiquer le motif…'}</option>${RAISONS.map(r => `<option ${ab.raison === r ? 'selected' : ''}>${r}</option>`).join('')}</select>` : '';
+    return `<tr class="abs-r"><td class="nom"><a href="#m-${esc(m.id)}">${esc(libCode(m))} · ${esc(m.adversaire || '')}</a><small>${esc(frDate(m.date))}</small></td><td colspan="14" class="abs-c"><span class="abs-t">${txt}</span>${choix}</td></tr>`; };
+  if (a.n || nonJ.length) {
     const L = a.lignes.slice().sort((x, y) => S.tri(x.m, y.m));
     const col = (f, sg = 1) => { const g = extremes(L.map(f), sg); return x => g(f(x)); };
     const C = { min: col(x => x.s.sec), pts: col(x => S.ptsOf(x.s)), p2: col(x => pctMin(x.s.m2, x.s.a2, MIN_TIRS[2])), p3: col(x => pctMin(x.s.m3, x.s.a3, MIN_TIRS[3])), lf: col(x => pctMin(x.s.lfm, x.s.lfa, MIN_TIRS.lf)), ro: col(x => x.s.ro), rd: col(x => x.s.rd), bg: col(x => x.s.bg), pb: col(x => x.s.pb, -1), fp: col(x => x.s.fp), ev: col(x => x.s.ev) };
@@ -1527,11 +1533,9 @@ function vJoueur(id) {
     const t = a.tot, moy = `<tr class="tot"><td class="nom">Moyenne<small>${a.n} match(s) joué(s)</small></td><td>${mmss(a.sec)}</td><td class="big">${n1(a.pts)}</td>${tirD(a.avg.m2, a.avg.a2, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m2, t.a2)}</td>`)}${tirD(a.avg.m3, a.avg.a3, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m3, t.a3)}</td>`)}${tirD(a.avg.lfm, a.avg.lfa, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.lfm, t.lfa)}</td>`)}<td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td class="big">${n1(a.ev)}</td></tr>`;
     const totL = `<tr class="tot"><td class="nom">Total</td><td>${a.sec != null ? Math.round(a.sec * a.nMin / 60) + ' min' : '–'}</td><td class="big">${Math.round(a.pts * a.n)}</td><td>${t.m2}/${t.a2}</td><td class="pc2">${pctT(t.m2, t.a2)}</td><td>${t.m3}/${t.a3}</td><td class="pc2">${pctT(t.m3, t.a3)}</td><td>${t.lfm}/${t.lfa}</td><td class="pc2">${pctT(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${Math.round((a.ev ?? 0) * (a.nEv ?? a.n))}</td></tr>`;
     const evo = pa?.n ? (() => { const A = valsC(pa, false), B = valsC(a, false); return `<tr class="evo-r"><td class="nom">Évolution vs ${esc(prevP.k)}<small>moyennes</small></td>${COLS_J.filter(c => c[0] !== 'n').map(c => evoC(A, B, c)).join('')}</tr>`; })() : '';
-    h += `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px"><colgroup><col style="width:190px"><col style="width:76px"><col style="width:66px"><col style="width:84px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:66px"></colgroup><thead><tr><th class="g">Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${L.map(lig).join('')}${moy}${totL}${evo}</tbody></table></div>
-    <p class="mut leg-ext"><span class="xb best">Jaune</span> son meilleur match · <span class="xb worst">Rouge</span> son moins bon, colonne par colonne. Touchez un match pour l’ouvrir.${evo ? ' Évolution : moyennes de cette phase comparées à la phase précédente (vert progrès, rouge recul).' : ''}</p>`;
+    h += `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px"><colgroup><col style="width:190px"><col style="width:76px"><col style="width:66px"><col style="width:84px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:66px"></colgroup><thead><tr><th class="g">Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${[...L.map(x => ({ m: x.m, h: lig(x) })), ...nonJ.map(m => ({ m, h: ligAbs(m) }))].sort((x, y) => S.tri(x.m, y.m)).map(x => x.h).join('')}${a.n ? moy + totL + evo : ''}</tbody></table></div>
+    <p class="mut leg-ext"><span class="xb best">Jaune</span> son meilleur match · <span class="xb worst">Rouge</span> son moins bon, colonne par colonne. Touchez un match pour l’ouvrir. Les matchs non joués figurent avec leur motif d’absence.${evo ? ' Évolution : moyennes de cette phase comparées à la phase précédente (vert progrès, rouge recul).' : ''}</p>`;
   } else h += '<p class="mut">Aucun match joué sur cette période.</p>';
-  const absP = ['SAISON', 'CHAMP'].includes(cur.k) ? [] : cur.ms.filter(m => m.absences?.[id]);
-  if (absP.length) h += `<section class="grp" style="margin-top:14px"><h4><span>Absences</span><span>${absP.length} match(s)</span></h4><div style="padding:6px 14px 10px">${absP.map(m => `<div class="row" style="align-items:center;gap:10px"><span class="mut" style="min-width:170px">${esc(libMatch(m))} · ${esc(frDate(m.date))}</span><span class="grow">${absLine(m.id, id, m.absences[id])}</span></div>`).join('')}</div></section>`;
   return h;
 }
 
@@ -1865,7 +1869,7 @@ app.addEventListener('change', async ev => {
   } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
   else if (d.abs !== undefined || d.absnote !== undefined) {
     const [mid, id] = (d.abs ?? d.absnote).split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
-    m.absences[id] = { ...m.absences[id], [d.abs !== undefined ? 'raison' : 'note']: t.value }; saveMatch(m); toast('Absence mise à jour');
+    m.absences = m.absences || {}; m.absences[id] = { ...m.absences[id], [d.abs !== undefined ? 'raison' : 'note']: t.value }; saveMatch(m); toast('Absence mise à jour');
   } else if (d.jf) {
     const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
