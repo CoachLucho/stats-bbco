@@ -29,9 +29,15 @@ const n1 = x => (x == null || isNaN(x)) ? '–' : (Math.round(x * 10) / 10).toLo
 const pct = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
 const pc1 = x => x == null ? '–' : Math.round(100 * x) + ' %';
 const clone = o => JSON.parse(JSON.stringify(o));
+// ---------------- saisons ----------------
+// Les données sans champ « saison » appartiennent à la saison 2026-2027 (première saison de l'appli).
+// Les joueurs sont communs à toutes les saisons : j.saisons = saisons où il est dans l'effectif,
+// j.nums / j.actifs = numéro et statut actif propres à une saison (sinon j.num / j.actif).
+const SAISON_1 = '2026-2027';
+const saisonDe = x => x.saison || SAISON_1;
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 
-const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: 'ALL', tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts', evo: true }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
+const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: 'ALL', saison: LS.get('saison', null), all: { j: [], m: [], c: [] }, tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts', evo: true }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
 const canEdit = () => st.role === 'proprio';
 const nomJ = j => j ? `${j.prenom || ''} ${j.nom || ''}`.trim() : 'Joueur inconnu';
 const jById = id => st.joueurs.find(j => j.id === id);
@@ -40,11 +46,11 @@ const frDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); retur
 const compOf = m => m.competition || 'REG';
 // noms des phases et compétitions : modifiables dans Réglages › Phases (nom complet + acronyme)
 const PH_DEF = { P1: ['Phase 1 Régional', 'P1R'], P2: ['Phase 2 Régional 2', 'P2R2'], P3: ['Phase 3 Régional 3', 'P3R3'], PF: ['Phase finale', 'PF'], COUPE: ["Coupe de l'Oise", 'Coupe'], CHAMP: ['Championnat', 'Champ.'] };
-const phN = k => (st.cfg.phases?.[k]?.nom || '').trim() || PH_DEF[k]?.[0] || 'Phase ' + (k || '?');
-const phA = k => (st.cfg.phases?.[k]?.acr || '').trim() || PH_DEF[k]?.[1] || k || '?';
+const phN = k => (cfgS().phases?.[k]?.nom || '').trim() || PH_DEF[k]?.[0] || 'Phase ' + (k || '?');
+const phA = k => (cfgS().phases?.[k]?.acr || '').trim() || PH_DEF[k]?.[1] || k || '?';
 // liste des phases du championnat, dans l'ordre : modifiable (ajout, suppression, ordre) dans Réglages › Phases
 const PH_LISTE = ['P1', 'P2', 'P3', 'PF'];
-function syncPhases() { const L = Array.isArray(st.cfg.phasesListe) && st.cfg.phasesListe.length ? st.cfg.phasesListe : PH_LISTE; if (L.join() !== S.PHASES.join()) S.PHASES.splice(0, S.PHASES.length, ...L); }
+function syncPhases() { const cs = cfgS(); const L = Array.isArray(cs.phasesListe) && cs.phasesListe.length ? cs.phasesListe : PH_LISTE; if (L.join() !== S.PHASES.join()) S.PHASES.splice(0, S.PHASES.length, ...L); }
 const usagePh = k => ({ m: st.matchs.filter(m => compOf(m) === 'REG' && m.phase === k).length, c: st.cal.filter(c => (c.competition || 'REG') === 'REG' && c.phase === k).length });
 const optsPh = v => S.PHASES.map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${esc(phA(x))} · ${esc(phN(x))}</option>`).join('');
 const libCode = m => compOf(m) === 'COUPE' ? `${phA('COUPE')} ${m.code}` : `${m.code} ${phA(m.phase)}`;
@@ -67,14 +73,26 @@ async function initFirebase() {
   U.onAuthStateChanged(auth, u => { st.user = u; if (u) demarrer(u); else { st.role = null; render(); } });
 }
 let subs = [];
+function saisonsConnues() { const L = new Set([SAISON_1, ...(st.cfg.saisons || []), ...st.all.m.map(saisonDe), ...st.all.c.map(saisonDe)]); if (st.cfg.saison) L.add(st.cfg.saison); return [...L].sort().reverse(); }
+const saisonActive = () => st.saison && saisonsConnues().includes(st.saison) ? st.saison : (st.cfg.saison || SAISON_1);
+const dansSaison = (j, s) => (j.saisons && j.saisons.length ? j.saisons : [SAISON_1]).includes(s);
+function filtrerSaison() {
+  const s = saisonActive();
+  st.matchs = st.all.m.filter(m => saisonDe(m) === s).sort(S.tri);
+  st.cal = st.all.c.filter(c => saisonDe(c) === s).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  st.joueurs = st.all.j.filter(j => dansSaison(j, s)).map(j => ({ ...j, num: j.nums?.[s] ?? j.num, actif: j.actifs?.[s] ?? j.actif })).sort((a, b) => (a.num ?? 99) - (b.num ?? 99));
+}
+// réglages propres à une saison (phases et leurs noms) : à la racine pour 2026-2027, dans parSaison pour les autres
+function cfgS(ecr) { const s = saisonActive(); if (s === SAISON_1) return st.cfg; if (!st.cfg.parSaison) st.cfg.parSaison = {}; if (!st.cfg.parSaison[s] && ecr) st.cfg.parSaison[s] = {}; return st.cfg.parSaison[s] || {}; }
+function changerSaison(s) { st.saison = s; LS.set('saison', s); st.cmp.A = []; st.cmp.B = []; st.tab = {}; filtrerSaison(); st.menuS = false; render(); toast('Saison ' + s); }
 function demarrer(u) {
   subs.forEach(f => f()); subs = [];
   st.role = (u.email || '').toLowerCase() === PROPRIO ? 'proprio' : 'lecteur';
   const err = e => { if (e.code === 'permission-denied') { st.role = 'refuse'; render(); } else console.warn(e); };
-  subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.num ?? 99) - (b.num ?? 99)); st.loaded.j = 1; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }).sort(S.tri); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.cal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (a.date || '').localeCompare(b.date || '')); st.loaded.c = 1; sched(); }, err));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; filtrerSaison(); sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.all.j = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.j = 1; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.all.m = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
+  subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.all.c = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.c = 1; sched(); }, err));
   if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
   render();
 }
@@ -130,7 +148,8 @@ function vCompte() {
   <div class="row"><span class="grow"></span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
 }
 // écritures : on n'attend pas le serveur (hors ligne, elles partent plus tard)
-function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/'); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
+function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/');
+  if ((c === 'matchs' || c === 'calendrier') && data && !data.saison) data.saison = saisonActive(); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
 function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
 function saveMatch(m) {
   if (m.source === 'feuille') { m.minutesOK = minutesOK(m); m.stats = statsFeuille(m); }
@@ -138,7 +157,16 @@ function saveMatch(m) {
   const i = st.matchs.findIndex(x => x.id === m.id); if (i >= 0) st.matchs[i] = m; else st.matchs.push(m); st.matchs.sort(S.tri);
   ecrire('matchs/' + m.id, m);
 }
-const saveJoueur = j => ecrire('joueurs/' + j.id, j);
+function saveJoueur(j) {
+  const s = saisonActive(), base = st.all.j.find(x => x.id === j.id), d = { ...j };
+  d.saisons = [...new Set([...(base?.saisons?.length ? base.saisons : base ? [SAISON_1] : []), s])];
+  if (s !== SAISON_1) { // numéro et statut de cette saison, sans toucher à ceux des autres saisons
+    d.nums = { ...(base?.nums || {}), [s]: j.num ?? null }; d.actifs = { ...(base?.actifs || {}), [s]: j.actif !== false };
+    d.num = base ? base.num ?? null : j.num ?? null; d.actif = base ? base.actif : j.actif;
+  }
+  const i = st.all.j.findIndex(x => x.id === j.id); if (i >= 0) st.all.j[i] = d; else st.all.j.push(d);
+  ecrire('joueurs/' + j.id, d);
+}
 const saveCfg = () => ecrire('config/main', st.cfg);
 
 // ---------------- rendu ----------------
@@ -158,7 +186,7 @@ function render() {
   document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.hasAttribute('data-edit') && !canEdit(); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
   const nb = canEdit() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
   const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
-  $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="pill noir">Saison ${esc(st.cfg.saison)}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
+  $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="sais-w"><button class="pill noir sais-b" data-act="saisonMenu" title="Changer de saison">Saison ${esc(saisonActive())} ▾</button>${st.menuS ? `<span class="sais-m">${saisonsConnues().map(x => `<button class="${x === saisonActive() ? 'on' : ''}" data-act="saisonGo" data-k="${x}">Saison ${x}${x === (st.cfg.saison || SAISON_1) ? ' <small>en cours</small>' : ''}</button>`).join('')}${canEdit() ? '<button class="sais-n" data-act="saisonNew">+ Nouvelle saison</button>' : ''}</span>` : ''}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
   $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
   if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
   if (!st.user) { let mail = ''; try { mail = localStorage.getItem('bbco-mail') || ''; } catch (e) { }
@@ -243,7 +271,7 @@ function vMatchs() {
     if (m) {
       const e = m.stats?.equipe || {}; const res = e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N';
       const t = ed ? aTraiter(m).length : 0;
-      return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'">${titre}<td>${lieu}</td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : 'CSV + feuille'}${c ? '' : ' · hors calendrier'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
+      return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'">${titre}<td>${lieu}</td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : m.source === 'feuille' ? 'Résumé + feuille (sans CSV)' : 'CSV + feuille'}${c ? '' : ' · hors calendrier'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     }
     if (l.date && l.date < auj) {
       nManq++;
@@ -434,7 +462,7 @@ function chercheCal(date, adv, renc) {
   }
   return sc >= 3 ? best : null;
 }
-const matchId = (comp, phase, code) => (comp === 'COUPE' ? 'coupe-' + code : phase + '-' + code).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const matchId = (comp, phase, code) => (saisonActive() === SAISON_1 ? '' : 's' + saisonActive().replace(/\D/g, '').replace(/^20(\d\d)20(\d\d)$/, '$1$2') + '-') + (comp === 'COUPE' ? 'coupe-' + code : phase + '-' + code).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 // nom de fichier « …vs_Boves_21.11.26… » → adversaire et date
 function depuisNom(nom) {
   const r = /vs[\s_-]+(.+?)[\s_-]+(\d{1,2})[._-](\d{1,2})[._-](\d{2,4})/i.exec(nom || ''); if (!r) return null;
@@ -1003,7 +1031,7 @@ async function drawVisuelMatch(id) {
   const m = st.matchs.find(x => x.id === id); const cv = $('#cv-match'); if (!m || !cv) return;
   try {
   const joueurs = Object.entries(m.stats.joueurs).map(([jid, s]) => { const j = jById(jid); return { j, s, nom: j ? `${(j.prenom || '').split(' ')[0]} ${j.nom || ''}`.trim() : jid }; });
-  const d = { m, joueurs, logos, cfg: st.cfg, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase)} · ${libCode(m)} · ${frDate(m.date)}` };
+  const d = { m, joueurs, logos, cfg: { ...st.cfg, saison: saisonActive() }, adv: m.adversaire, fondMatch, sousTitre: `${compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase)} · ${libCode(m)} · ${frDate(m.date)}` };
   d.objectifs = objectifsMatch(m); d.qtOff = qtObj('off'); d.qtDef = qtObj('def'); d.cibles = Object.fromEntries(OBJ_DEF.map(o => [o[1], [o[3], cibleObj(o[1])]]));
   drawMatch(cv.getContext('2d'), d);
   const cs = $('#cv-sys'); if (cs) drawSystemes(cs.getContext('2d'), { ...d, groupes: groupesSys() }, S);
@@ -1199,7 +1227,7 @@ function statParMatch(ms, rep = false) {
   const cumul = vs => { const ok = vs.filter(v => v != null); if (!ok.length) return { t: null, m: null };
     if (typ === 'pct') { const t = ok.reduce((a, v) => [a[0] + v[0], a[1] + v[1]], [0, 0]); return { t, m: t }; }
     const t = ok.reduce((a, v) => a + v, 0); return { t, m: t / ok.length }; };
-  const joueurs = st.joueurs.filter(j => retenu(j.id) && L.some(m => m.stats?.joueurs?.[j.id] || m.absences?.[j.id])).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+  const joueurs = st.joueurs.filter(j => retenu(j.id) && L.some(m => m.stats?.joueurs?.[j.id])).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
   if (!joueurs.length) return '<p class="mut">Aucun joueur sur cette période.</p>';
   let lignes = joueurs.map(j => { const vs = L.map(m => val(m.stats?.joueurs?.[j.id])); return { j, vs, ...cumul(vs) }; });
   if (rep) return repParMatch(L, lignes, lab, sens, aff);
@@ -1588,7 +1616,7 @@ function vJoueurs() {
   const L = st.joueurs.slice().sort((x, y) => (x.actif === false) - (y.actif === false) || (x.num ?? 999) - (y.num ?? 999));
   const nA = L.filter(j => j.actif !== false).length, ed = canEdit();
   const av = j => j.photo ? `<img class="av" src="${esc(j.photo)}" alt="">` : `<span class="av av-n">${esc(j.num ?? '?')}</span>`;
-  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || 'BBCO')} · saison ${esc(st.cfg.saison || '')}</span><h2>Effectif</h2></div><div class="score" style="font-size:44px;text-align:right">${nA}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">joueurs actifs${L.length > nA ? ` · ${L.length - nA} inactif(s)` : ''}</small></div></div>`;
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || 'BBCO')} · saison ${esc(saisonActive())}</span><h2>Effectif</h2></div><div class="score" style="font-size:44px;text-align:right">${nA}<small style="display:block;font:500 13px 'Sans';letter-spacing:.06em;color:#ccc">joueurs actifs${L.length > nA ? ` · ${L.length - nA} inactif(s)` : ''}</small></div></div>`;
   if (!ed) return h + `<div class="eff-g">${L.filter(j => j.actif !== false).map(j => `<a class="eff-c" href="#j-${esc(j.id)}">${av(j)}<span class="eff-n"><b>${esc(j.prenom || '')}</b> ${esc(j.nom || '')}</span><span class="num">${esc(j.num ?? '')}</span></a>`).join('')}</div>`;
   h += `<div class="row barre-c"><span class="mut grow">Touchez un champ pour le modifier : c’est enregistré aussitôt. « Noms dans Donkidunk » : le nom du bouton joueur dans le CSV (plusieurs possibles, séparés par des virgules). Un joueur inactif n’est plus compté absent.</span><button data-act="addJ">Ajouter un joueur</button></div>
   <div class="deco scroll eff"><table><colgroup><col style="width:70px"><col style="width:76px"><col style="width:18%"><col style="width:20%"><col><col style="width:90px"><col style="width:130px"></colgroup><thead><tr><th>N°</th><th>Photo</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Noms dans Donkidunk</th><th>Actif</th><th></th></tr></thead><tbody>${L.map(j => `<tr class="${j.actif === false ? 'inactif' : ''}">
@@ -1605,14 +1633,14 @@ function vJoueur(id) {
   const j = jById(id); if (!j) return `<p>Joueur introuvable. <a href="#joueurs">Retour</a></p>`;
   const ps = periodes().filter(p => S.aggJoueur(p.ms, id).n || p.ms.some(m => m.absences?.[id]));
   const tout = S.aggJoueur(filtre(st.matchs), id);
-  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(st.cfg.saison || '')}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
+  let h = `<p><a class="retour" href="#joueurs">← Effectif</a></p><div class="bloc fj-b"><span class="fj-num">${esc(j.num ?? '?')}</span>${j.photo ? `<img class="fj-ph" src="${esc(j.photo)}" alt="">` : ''}<div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(saisonActive())}</span><h2>${esc(j.prenom || '')} ${esc(j.nom || '')}</h2></div>
    ${tout.n ? `<div class="fj-k"><div class="fj-mj"><b>${tout.n}</b><span>match${tout.n > 1 ? 's' : ''} joué${tout.n > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${n1(tout.pts)}</b> pts / match</span><span><b>${n1(tout.ev)}</b> éval</span></div></div>` : ''}</div>`;
   if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
   h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${p.k}">${p.lab}</button>`).join('')}</div>`;
   const a = S.aggJoueur(cur.ms, id), regPs = ps.filter(p => S.PHASES.includes(p.k)), prevP = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null, pa = prevP ? S.aggJoueur(prevP.ms, id) : null;
   // matchs de la période où il n'a pas joué : une ligne chacun, avec le motif d'absence
-  const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && (m.absences?.[id] || j.actif !== false));
+  const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && m.absences?.[id]);
   const ligAbs = m => { const ab = m.absences?.[id] || {}, ed = canEdit();
     const bl = estBlessure(ab.raison);
     const txt = ab.raison ? `<b>Absent</b> · ${esc(ab.raison)}${bl ? (ab.blessure ? ' · ' + esc(ab.blessure) : ' · <b class="abs-manq">blessure à préciser</b>') : ''}${ab.note ? ' · ' + esc(ab.note) : ''}` : `<b class="abs-manq">Pas joué · absence manquante</b>`;
@@ -1622,8 +1650,8 @@ function vJoueur(id) {
     const L = a.lignes.slice().sort((x, y) => S.tri(x.m, y.m));
     const col = (f, sg = 1) => { const g = extremes(L.map(f), sg); return x => g(f(x)); };
     const C = { min: col(x => x.s.sec), pts: col(x => S.ptsOf(x.s)), p2: col(x => pctMin(x.s.m2, x.s.a2, MIN_TIRS[2])), p3: col(x => pctMin(x.s.m3, x.s.a3, MIN_TIRS[3])), lf: col(x => pctMin(x.s.lfm, x.s.lfa, MIN_TIRS.lf)), ro: col(x => x.s.ro), rd: col(x => x.s.rd), bg: col(x => x.s.bg), pb: col(x => x.s.pb, -1), fp: col(x => x.s.fp), ev: col(x => x.s.ev) };
-    const tirD = (m, a_, cl = '', f = x => x) => `<td>${xb('', `${f(m)}/${f(a_)}`, 'fr')}</td><td class="pc2">${xb(cl, pctT(m, a_), 'fr')}</td>`;
-    const lig = ({ m, s }) => { const x = { m, s }; return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))} · ${esc(m.adversaire || '')}<small>${esc(frDate(m.date))}</small></td><td>${xb(C.min(x), mmss(s.sec))}</td><td class="big">${xb(C.pts(x), S.ptsOf(s))}</td>${tirD(s.m2, s.a2, C.p2(x))}${tirD(s.m3, s.a3, C.p3(x))}${tirD(s.lfm, s.lfa, C.lf(x))}<td>${xb(C.ro(x), s.ro)}</td><td>${xb(C.rd(x), s.rd)}</td><td>${xb(C.bg(x), s.bg)}</td><td>${xb(C.pb(x), s.pb)}</td><td>${xb(C.fp(x), s.fp)}</td><td class="big">${xb(C.ev(x), s.ev)}</td></tr>`; };
+    const tirD = (m, a_, cl = '', f = x => x) => `<td>${xb('', a_ == null ? (m == null ? '–' : `${f(m)} réussi${m > 1 ? 's' : ''}`) : `${f(m)}/${f(a_)}`, 'fr')}</td><td class="pc2">${xb(cl, pctT(m, a_), 'fr')}</td>`;
+    const lig = ({ m, s }) => { const x = { m, s }; return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))} · ${esc(m.adversaire || '')}<small>${esc(frDate(m.date))}</small></td><td>${xb(C.min(x), mmss(s.sec))}</td><td class="big">${xb(C.pts(x), s.pts ?? S.ptsOf(s))}</td>${tirD(s.m2, s.a2, C.p2(x))}${tirD(s.m3, s.a3, C.p3(x))}${tirD(s.lfm, s.lfa, C.lf(x))}${['ro', 'rd', 'bg', 'pb', 'fp'].map(k => `<td>${s[k] == null ? '–' : xb(C[k](x), s[k])}</td>`).join('')}<td class="big">${s.ev == null ? '–' : xb(C.ev(x), s.ev)}</td></tr>`; };
     const t = a.tot, moy = `<tr class="tot"><td class="nom">Moyenne<small>${a.n} match(s) joué(s)</small></td><td>${mmss(a.sec)}</td><td class="big">${n1(a.pts)}</td>${tirD(a.avg.m2, a.avg.a2, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m2, t.a2)}</td>`)}${tirD(a.avg.m3, a.avg.a3, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m3, t.a3)}</td>`)}${tirD(a.avg.lfm, a.avg.lfa, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.lfm, t.lfa)}</td>`)}<td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td class="big">${n1(a.ev)}</td></tr>`;
     const totL = `<tr class="tot"><td class="nom">Total</td><td>${a.sec != null ? Math.round(a.sec * a.nMin / 60) + ' min' : '–'}</td><td class="big">${Math.round(a.pts * a.n)}</td><td>${t.m2}/${t.a2}</td><td class="pc2">${pctT(t.m2, t.a2)}</td><td>${t.m3}/${t.a3}</td><td class="pc2">${pctT(t.m3, t.a3)}</td><td>${t.lfm}/${t.lfa}</td><td class="pc2">${pctT(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${Math.round((a.ev ?? 0) * (a.nEv ?? a.n))}</td></tr>`;
     const evo = pa?.n ? (() => { const A = valsC(pa, false), B = valsC(a, false); return `<tr class="evo-r"><td class="nom">Évolution vs ${esc(prevP.k)}<small>moyennes</small></td>${COLS_J.filter(c => c[0] !== 'n').map(c => evoC(A, B, c)).join('')}</tr>`; })() : '';
@@ -1662,11 +1690,11 @@ async function drawBilans() {
   if (tour !== tourBilans) return;
   const z = $('#cards'); if (!z) return;
   const ps = periodes(); const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
-  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'CHAMP' ? phN('CHAMP').toUpperCase() : phA(cur.k).toUpperCase()} ${st.cfg.saison}`;
+  const e = S.aggEquipe(cur.ms); const periode = `${cur.k === 'SAISON' ? 'SAISON' : cur.k === 'CHAMP' ? phN('CHAMP').toUpperCase() : phA(cur.k).toUpperCase()} ${saisonActive()}`;
   // matchs réellement joués d'après le calendrier (date passée), et ceux dont on a les données
   const nJ = matchsJoues(cur), manque = Math.max(0, nJ - cur.ms.length), info = { nJ: Math.max(nJ, cur.ms.length), nImp: cur.ms.length, manque };
-  const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: st.cfg, periode, fond, ...info }) }];
-  for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: st.cfg, periode, fond, ...info }) }); }
+  const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) }];
+  for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) }); }
   if (tour !== tourBilans || $('#cards') !== z) return; z.innerHTML = '';
   items.forEach((it, k) => {
     const fig = document.createElement('figure'); fig.style.margin = '0';
@@ -1806,7 +1834,7 @@ async function dessinerOrga() {
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
   const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${fhm(o.min)} de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
   const libs = st.tab.orgaP.map(g => phN(g).toUpperCase()).join(' + ');
-  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${st.cfg.saison || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
+  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
 // temps de trajet : salle trouvée sur la carte (Nominatim / OpenStreetMap), puis itinéraire en voiture (OSRM)
 async function geo(q) {
@@ -1841,7 +1869,7 @@ function vCalendrier() {
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
   const lie = c => st.matchs.find(x => x.calId === c.id || (x.id === matchId(c.competition || 'REG', c.phase, c.code)));
   const joues = rows.filter(c => c.date && c.date < auj).length;
-  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(st.cfg.saison || '')}</span><h2>Calendrier</h2></div>
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(st.cfg.equipe || '')} · saison ${esc(saisonActive())}</span><h2>Calendrier</h2></div>
    <div class="fj-k"><div class="fj-mj"><b>${rows.length}</b><span>match${rows.length > 1 ? 's' : ''}</span></div><div class="fj-s"><span><b>${joues}</b> joué${joues > 1 ? 's' : ''}</span><span><b>${rows.length - joues}</b> à venir</span></div></div></div>`;
   const cv = st.tab.calV === 'orga' ? 'orga' : 'cal';
   h += `<div class="row barre-c"><span class="seg2">${[['cal', 'Calendrier'], ['orga', 'Organisation (parents)']].map(([k, l]) => `<button class="${cv === k ? 'on' : ''}" data-act="ptab" data-v="calV" data-k="${k}">${l}</button>`).join('')}</span><span class="grow"></span>${ed && cv === 'cal' ? `<button onclick="location.hash='import'">Importer un calendrier (PDF)</button><button class="ghost" data-act="calForm">${st.tab.calForm ? 'Fermer' : 'Ajouter un match'}</button>` : ''}</div>`;
@@ -1991,7 +2019,7 @@ app.addEventListener('change', async ev => {
       saveCfg(); t.value = ''; t.blur(); st.pending = false; render(); toast('Logo enregistré');
     } catch (e) { console.error(e); toast('Image illisible'); }
   }
-  else if (d.ph) { const P = { ...(st.cfg.phases || {}) }; P[d.ph] = { ...(P[d.ph] || {}), [d.f]: t.value.trim() }; st.cfg.phases = P; saveCfg(); if (!t.value.trim()) t.value = d.f === 'nom' ? phN(d.ph) : phA(d.ph); }
+  else if (d.ph) { const P = { ...(cfgS(true).phases || {}) }; P[d.ph] = { ...(P[d.ph] || {}), [d.f]: t.value.trim() }; cfgS(true).phases = P; saveCfg(); if (!t.value.trim()) t.value = d.f === 'nom' ? phN(d.ph) : phA(d.ph); }
   else if (d.statpm !== undefined) { st.tab.statPM = t.value; t.blur(); st.pending = false; render(); }
   else if (d.raison !== undefined) {
     const L = [...raisons()], i = +d.raison, ancien = L[i], v = t.value.trim();
@@ -2020,13 +2048,19 @@ function restaurer(file) {
   file.text().then(txt => {
     const d = JSON.parse(txt); let n = 0;
     if (d.config) { st.cfg = { ...DEF_CFG, ...d.config }; saveCfg(); n++; }
-    for (const j of d.joueurs || []) { ecrire('joueurs/' + j.id, j); n++; }
-    for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); ecrire('matchs/' + m.id, m); n++; }
-    for (const c of d.calendrier || []) { ecrire('calendrier/' + c.id, c); n++; }
+    if (d.configSaison) { // ajout d'une saison : réglages de cette saison seulement
+      st.cfg.parSaison = { ...(st.cfg.parSaison || {}), ...d.configSaison }; st.cfg.saisons = [...new Set([...(st.cfg.saisons || []), ...Object.keys(d.configSaison)])]; saveCfg(); }
+    for (const j of d.joueurs || []) {
+      const ex = d.fusion && st.all.j.find(x => x.id === j.id);
+      const out = ex ? { ...ex, saisons: [...new Set([...(ex.saisons?.length ? ex.saisons : [SAISON_1]), ...(j.saisons || [])])], nums: { ...(ex.nums || {}), ...(j.nums || {}) }, actifs: { ...(ex.actifs || {}), ...(j.actifs || {}) }, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j;
+      ecrire('joueurs/' + j.id, out); n++; }
+    for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); m.saison = m.saison || SAISON_1; ecrire('matchs/' + m.id, m); n++; }
+    for (const c of d.calendrier || []) { c.saison = c.saison || SAISON_1; ecrire('calendrier/' + c.id, c); n++; }
     toast(`${n} élément(s) restauré(s)`);
   }).catch(() => toast('Fichier de sauvegarde illisible'));
 }
 document.addEventListener('click', async ev => {
+  if (st.menuS && !ev.target.closest('.sais-w')) { st.menuS = false; render(); }
   const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
   const row = ev.target.closest('#app tr[data-ev]');
   if (row) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
@@ -2066,17 +2100,22 @@ document.addEventListener('click', async ev => {
       toast(`${n} match(s) enregistré(s)`); render(); break;
     }
     case 'tab': st.tab[d.id] = d.k; render(); break;
+    case 'saisonMenu': st.menuS = !st.menuS; render(); break;
+    case 'saisonGo': changerSaison(d.k); break;
+    case 'saisonNew': { const L = saisonsConnues(), der = L[0], a0 = +(der || SAISON_1).slice(0, 4) + 1, n = `${a0}-${a0 + 1}`;
+      if (!confirm(`Créer la saison ${n} ? Elle commencera vide (calendrier, matchs) ; les joueurs se rajoutent depuis l’onglet Joueurs.`)) break;
+      st.cfg.saisons = [...new Set([...(st.cfg.saisons || []), ...L, n])]; saveCfg(); changerSaison(n); break; }
     case 'ptab': st.tab[d.v] = d.k; render(); break;
     case 'phAdd': { const L = [...S.PHASES]; let n = 1; while (L.includes('P' + n) || st.matchs.some(m => m.phase === 'P' + n) || st.cal.some(c => c.phase === 'P' + n)) n++;
       const k = 'P' + n, iF = L.indexOf('PF'); if (iF >= 0) L.splice(iF, 0, k); else L.push(k);
-      st.cfg.phasesListe = L; st.cfg.phases = { ...(st.cfg.phases || {}), [k]: { nom: 'Phase ' + n, acr: 'P' + n } }; saveCfg(); render(); toast(`« Phase ${n} » ajoutée : renommez-la si besoin`); break; }
+      cfgS(true).phasesListe = L; cfgS(true).phases = { ...(cfgS(true).phases || {}), [k]: { nom: 'Phase ' + n, acr: 'P' + n } }; saveCfg(); render(); toast(`« Phase ${n} » ajoutée : renommez-la si besoin`); break; }
     case 'phDel': { const u = usagePh(d.k); if (u.m || u.c) { toast(`Impossible : ${u.m} match(s) et ${u.c} date(s) du calendrier sont dans « ${phN(d.k)} »`); break; }
       if (S.PHASES.length <= 1) { toast('Il faut garder au moins une phase'); break; }
-      const nom = phN(d.k); st.cfg.phasesListe = S.PHASES.filter(x => x !== d.k); const P = { ...(st.cfg.phases || {}) }; delete P[d.k]; st.cfg.phases = P; saveCfg(); render(); toast(`« ${nom} » supprimée`); break; }
+      const nom = phN(d.k); cfgS(true).phasesListe = S.PHASES.filter(x => x !== d.k); const P = { ...(cfgS(true).phases || {}) }; delete P[d.k]; cfgS(true).phases = P; saveCfg(); render(); toast(`« ${nom} » supprimée`); break; }
     case 'raiAdd': { const v = ($('#rai-new')?.value || '').trim(); if (!v) { toast('Écrivez le motif à ajouter'); break; } if (raisons().includes(v)) { toast(`« ${v} » existe déjà`); break; } st.cfg.raisons = [...raisons(), v]; saveCfg(); render(); toast(`« ${v} » ajouté`); break; }
     case 'raiDel': { const L = [...raisons()], r = L[+d.i]; if (L.length <= 1) { toast('Il faut garder au moins un motif'); break; } L.splice(+d.i, 1); st.cfg.raisons = L; saveCfg(); render(); toast(`« ${r} » retiré du menu`); break; }
     case 'raiMv': { const L = [...raisons()], i = +d.i, j2 = i + +d.d; if (j2 < 0 || j2 >= L.length) break; [L[i], L[j2]] = [L[j2], L[i]]; st.cfg.raisons = L; saveCfg(); render(); break; }
-    case 'phMv': { const L = [...S.PHASES], i = L.indexOf(d.k), j = i + +d.d; if (i < 0 || j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; st.cfg.phasesListe = L; saveCfg(); render(); break; }
+    case 'phMv': { const L = [...S.PHASES], i = L.indexOf(d.k), j = i + +d.d; if (i < 0 || j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; cfgS(true).phasesListe = L; saveCfg(); render(); break; }
     case 'selJ': if (!d.id) selJ.clear(); else if (selJ.has(d.id)) selJ.delete(d.id); else selJ.add(d.id); garderSelJ(); render(); break;
     case 'cmode': { const C = st.cmp;
       // le mode Victoires / Défaites remplit A et B lui-même : on garde de côté les sélections faites à la main
@@ -2149,7 +2188,7 @@ document.addEventListener('click', async ev => {
     case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
     case 'lectDel': effacer('lecteurs/' + d.e); break;
     case 'backup': {
-      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.joueurs, matchs: st.matchs, calendrier: st.cal };
+      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c };
       const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;
     }
   }
