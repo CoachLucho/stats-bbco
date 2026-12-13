@@ -37,8 +37,8 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
-#hp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sais-w{display:inline-flex}.sais-b{line-height:inherit}
-.sais-w{position:relative;display:inline-block}.sais-b{cursor:pointer;border:0;font:inherit}.sais-b:hover{background:#000}.sais-m{position:absolute;left:0;top:calc(100% + 6px);z-index:50;min-width:220px;background:#fff;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.3);padding:6px;display:flex;flex-direction:column;gap:2px}.sais-m button{all:unset;cursor:pointer;padding:9px 12px;border-radius:7px;font:700 13px "Sans";color:var(--texte);letter-spacing:.04em}.sais-m button:hover{background:#f6eeee}.sais-m button.on{background:var(--noir);color:#fff}.sais-m small{font:600 10px "Sans";color:var(--rouge);text-transform:uppercase;letter-spacing:.1em;margin-left:6px}.sais-m button.on small{color:#e9bd6c}.sais-m .sais-n{color:var(--rouge);border-top:1px solid #eee;margin-top:4px;padding-top:11px}
+.sais-w{display:inline-block}
+.sais-w{position:relative;display:inline-block}.sais-b{cursor:pointer}.sais-b:hover{background:#000}.sais-f{font-style:normal;font-size:.8em;margin-left:2px;opacity:.8}.sais-m{position:absolute;left:0;top:calc(100% + 6px);z-index:50;min-width:220px;background:#fff;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.3);padding:6px;display:flex;flex-direction:column;gap:2px}.sais-m button{all:unset;cursor:pointer;padding:9px 12px;border-radius:7px;font:700 13px "Sans";color:var(--texte);letter-spacing:.04em}.sais-m button:hover{background:#f6eeee}.sais-m button.on{background:var(--noir);color:#fff}.sais-m small{font:600 10px "Sans";color:var(--rouge);text-transform:uppercase;letter-spacing:.1em;margin-left:6px}.sais-m button.on small{color:#e9bd6c}.sais-m .sais-n{color:var(--rouge);border-top:1px solid #eee;margin-top:4px;padding-top:11px}
 .vd-l{display:flex;flex-wrap:wrap;gap:6px}.vd-m{display:inline-block;padding:5px 10px;border:1px solid var(--bord);border-radius:999px;background:#fff;font:600 13px "Sans";color:var(--texte);text-decoration:none}.vd-m b{margin-left:4px;font-family:"Cond";font-size:15px}.vd-v .vd-m b{color:#1d7a3a}.vd-d .vd-m b{color:var(--rouge)}
 td.abs-c .abs-bl{margin-left:8px;border-color:var(--rouge)}
 .pm-ch{margin-left:auto}
@@ -235,7 +235,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.8.11</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v0.8.12</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
