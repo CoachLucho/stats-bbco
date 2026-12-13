@@ -874,8 +874,21 @@ function formesSaison(ms) {
   return sel + `<p class="mut" style="margin:0 0 8px">${A.n} match(s) analysé(s)${manq ? ` sur ${ms.length} : ${manq} match(s) sans le détail des événements (importez leur Excel pour les ajouter)` : ''}.</p>` + tab + LEG_EXT.replace('</p>', NOTE_DEPLIE + '</p>');
 }
 // bascule « Moyennes par match / Totaux » des sous-onglets de la saison
-const modeMT = () => st.tab.saisonM === 'tot' ? 'tot' : 'moy';
-const segMT = () => `<span class="seg2">${[['moy', 'Moyennes par match'], ['tot', 'Totaux']].map(([k, l]) => `<button class="${modeMT() === k ? 'on' : ''}" data-act="ptab" data-v="saisonM" data-k="${k}">${l}</button>`).join('')}</span>`;
+// moyennes par match, totaux, ou (tableau des joueurs seulement) efficacité : stats rapportées au temps de jeu
+const modeMT = eff => st.tab.saisonM === 'tot' ? 'tot' : eff && st.tab.saisonM === 'eff' ? 'eff' : 'moy';
+const baseEff = () => [10, 20, 40].includes(+st.tab.effBase) ? +st.tab.effBase : 20;
+const segMT = eff => `<span class="seg2">${[['moy', 'Moyennes par match'], ['tot', 'Totaux'], ...(eff ? [['eff', 'Efficacité']] : [])].map(([k, l]) => `<button class="${modeMT(eff) === k ? 'on' : ''}" data-act="ptab" data-v="saisonM" data-k="${k}">${l}</button>`).join('')}</span>${eff && modeMT(eff) === 'eff' ? `<span class="seg2 eff-b">${[10, 20, 40].map(b => `<button class="${baseEff() === b ? 'on' : ''}" data-act="ptab" data-v="effBase" data-k="${b}">/ ${b} min</button>`).join('')}</span>` : ''}`;
+// efficacité d'un joueur : chaque stat divisée par le temps de jeu des matchs où elle est connue ET où ses minutes sont connues, ramenée à « base » minutes
+const PAIRE_E = { m2: 'a2', m3: 'a3', lfm: 'lfa' };
+function effJoueur(ms, id, base) {
+  const num = {}, den = {}; let sec = 0, n = 0;
+  const add = (k, v, t) => { num[k] = (num[k] || 0) + v; den[k] = (den[k] || 0) + t; };
+  for (const m of ms) { const s = m.stats?.joueurs?.[id]; if (!s || !(s.sec > 0)) continue;
+    n++; sec += s.sec;
+    for (const k of S.SUMK) if (s[k] != null && s[PAIRE_E[k] || k] != null) add(k, s[k], s.sec);
+    add('pts', s.pts ?? S.ptsOf(s), s.sec); if (s.ev != null) add('ev', s.ev, s.sec); }
+  return { n, sec, v: k => den[k] ? num[k] / den[k] * base * 60 : null, num, den };
+}
 const basculeMT = (txt = '') => `<div class="row" style="align-items:center;margin:0 0 12px"><span class="mut grow">${txt}</span>${segMT()}</div>`;
 function formesHtml(m) {
   const Fm = m.stats.formes, e = m.stats.equipe, gs = groupesSys();
@@ -1116,27 +1129,27 @@ function synthSaison(ms, e, prev) {
   return h;
 }
 function tableJoueursSaison(ms, msPrev) {
-  const tot = modeMT() === 'tot';
-  const rows = st.joueurs.filter(j => retenu(j.id)).map(j => ({ j, id: j.id, a: S.aggJoueur(ms, j.id), p: msPrev ? S.aggJoueur(msPrev, j.id) : null })).filter(r => r.a.n).sort((x, y) => (x.j.num ?? 999) - (y.j.num ?? 999));
-  // V : valeur affichée et classée (moyenne par match joué, ou total de la période)
-  const V = (r, k) => k === 'pts' ? (tot ? r.a.pts * r.a.n : r.a.pts) : k === 'ev' ? (tot ? (r.a.ev ?? 0) * (r.a.nEv ?? r.a.n) : r.a.ev) : k === 'sec' ? (r.a.sec == null ? null : tot ? r.a.sec * r.a.nMin : r.a.sec) : tot ? r.a.tot[k] : r.a.avg[k];
+  const mode = modeMT(true), tot = mode === 'tot', eff = mode === 'eff', base = baseEff(), MIN_EFF = 40 * 60; // classé en efficacité à partir de 40 min jouées
+  const rows = st.joueurs.filter(j => retenu(j.id)).map(j => ({ j, id: j.id, a: S.aggJoueur(ms, j.id), p: msPrev ? S.aggJoueur(msPrev, j.id) : null, e: eff ? effJoueur(ms, j.id, base) : null })).filter(r => r.a.n).sort((x, y) => (x.j.num ?? 999) - (y.j.num ?? 999));
+  // V : valeur affichée et classée (moyenne par match joué, total de la période, ou stat pour « base » minutes de jeu)
+  const V = (r, k) => eff ? (k === 'sec' ? r.e.sec : r.e.v(k)) : k === 'pts' ? (tot ? r.a.pts * r.a.n : r.a.pts) : k === 'ev' ? (tot ? (r.a.ev ?? 0) * (r.a.nEv ?? r.a.n) : r.a.ev) : k === 'sec' ? (r.a.sec == null ? null : tot ? r.a.sec * r.a.nMin : r.a.sec) : tot ? r.a.tot[k] : r.a.avg[k];
   const nb = x => tot ? (x == null ? '–' : Math.round(x)) : n1(x);
   const mini = (r, k) => MIN_TIRS[k] * Math.max(1, Math.ceil(r.a.n / 2)); // tentatives minimum sur la période pour être classé au pourcentage
   const pc = (r, m, a, k) => pctMin(r.a.tot[m], r.a.tot[a], mini(r, k));
-  const col = (f, sens) => { const g = extremes(rows.map(f), sens); return r => g(f(r)); };
-  const C = { mj: col(r => r.a.n, 1), min: col(r => V(r, 'sec'), 1), pts: col(r => V(r, 'pts'), 1), p2: col(r => pc(r, 'm2', 'a2', 2), 1), p3: col(r => pc(r, 'm3', 'a3', 3), 1), lf: col(r => pc(r, 'lfm', 'lfa', 'lf'), 1),
+  const col = (f, sens) => { const cl = r => eff && r.e.sec < MIN_EFF ? null : f(r); const g = extremes(rows.map(cl), sens); return r => g(cl(r)); };
+  const C = { mj: col(r => r.a.n, 1), min: eff ? () => '' : col(r => V(r, 'sec'), 1), pts: col(r => V(r, 'pts'), 1), p2: col(r => pc(r, 'm2', 'a2', 2), 1), p3: col(r => pc(r, 'm3', 'a3', 3), 1), lf: col(r => pc(r, 'lfm', 'lfa', 'lf'), 1),
     ro: col(r => V(r, 'ro'), 1), rd: col(r => V(r, 'rd'), 1), bg: col(r => V(r, 'bg'), 1), pb: col(r => V(r, 'pb'), -1), fp: col(r => V(r, 'fp'), 1), ev: col(r => V(r, 'ev'), 1) };
   const evo = (a, b) => { const p = S.progression(a, b); return p == null ? '' : `<small class="${p > 0 ? 'ok' : 'bad'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</small>`; };
   const tir = (r, m, a, cl) => `<td>${xb('', `${nb(V(r, m))}/${nb(V(r, a))}`, 'fr')}</td><td class="pc2">${xb(cl, pctT(r.a.tot[m], r.a.tot[a]), 'fr')}</td>`;
-  const e = S.aggEquipe(ms), t = e.tot, EQ = k => tot ? t[k] : e.avg[k];
+  const e = S.aggEquipe(ms), t = e.tot, EQ = k => tot ? t[k] : eff ? (e.avg[k] == null ? null : e.avg[k] * base / 40) : e.avg[k];
   // pastilles d'objectifs : toujours jugées sur la moyenne par match, et reportées telles quelles en totaux
-  const oc = k => objCls(k, { off: e.pts, lfa: e.avg.lfa, lfp: t.lfa ? 100 * t.lfm / t.lfa : null, bg: e.avg.bg, pb: e.avg.pb, fp: e.avg.fp }[k]);
+  const oc = k => eff ? '' : objCls(k, { off: e.pts, lfa: e.avg.lfa, lfp: t.lfa ? 100 * t.lfm / t.lfa : null, bg: e.avg.bg, pb: e.avg.pb, fp: e.avg.fp }[k]);
   const tirE = (m, a) => `<td>${xb('', `${nb(EQ(m))}/${nb(EQ(a))}`, 'fr')}</td><td class="pc2">${xb('', pctT(t[m], t[a]), 'fr')}</td>`;
-  const ptsE = tot ? e.pts * e.n : e.pts, evE = tot ? (e.ev ?? 0) * (e.nEv ?? e.n) : e.ev;
+  const ptsE = tot ? e.pts * e.n : eff ? e.pts * base / 40 : e.pts, evE = tot ? (e.ev ?? 0) * (e.nEv ?? e.n) : eff ? (e.ev == null ? null : e.ev * base / 40) : e.ev;
   const equipe = `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${e.n}</td><td>–</td><td class="big">${xb(oc('off'), nb(ptsE))}</td>${tirE('m2', 'a2')}${tirE('m3', 'a3')}<td>${xb(oc('lfa'), `${nb(EQ('lfm'))}/${nb(EQ('lfa'))}`, 'fr')}</td><td class="pc2">${xb(oc('lfp'), pctT(t.lfm, t.lfa), 'fr')}</td><td>${nb(EQ('ro'))}</td><td>${nb(EQ('rd'))}</td><td>${xb(oc('bg'), nb(EQ('bg')))}</td><td>${xb(oc('pb'), nb(EQ('pb')))}</td><td>${xb(oc('fp'), nb(EQ('fp')))}</td><td class="big">${nb(evE)}</td></tr>`;
-  const mins = r => { const v = V(r, 'sec'); return v == null ? '–' : tot ? Math.round(v / 60) + ' min' : mmss(v); };
-  return `<div class="deco scroll serre sai"><table class="fixe"><colgroup><col style="width:46px"><col><col style="width:46px"><col style="width:78px"><col style="width:72px"><col style="width:86px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:68px"></colgroup><thead><tr><th>#</th><th class="g">Joueur</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(r => { const { j, id, a, p } = r; return `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.mj(r), a.n)}</td><td>${xb(C.min(r), mins(r))}</td><td class="big">${xb(C.pts(r), nb(V(r, 'pts')))}${!tot && p?.n ? evo(p.pts, a.pts) : ''}</td>${tir(r, 'm2', 'a2', C.p2(r))}${tir(r, 'm3', 'a3', C.p3(r))}${tir(r, 'lfm', 'lfa', C.lf(r))}<td>${xb(C.ro(r), nb(V(r, 'ro')))}</td><td>${xb(C.rd(r), nb(V(r, 'rd')))}</td><td>${xb(C.bg(r), nb(V(r, 'bg')))}</td><td>${xb(C.pb(r), nb(V(r, 'pb')))}</td><td>${xb(C.fp(r), nb(V(r, 'fp')))}</td><td class="big">${xb(C.ev(r), nb(V(r, 'ev')))}${!tot && p?.n ? evo(p.ev, a.ev) : ''}</td></tr>`; }).join('')}${equipe}</tbody></table></div>
-  ${LEG_EXT.replace('Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF)', `${tot ? 'Totaux de la période' : 'Moyennes par match joué (MJ)'} ; pourcentages calculés sur le total de la période, classés à partir d’un minimum de tentatives (3 à 2 pts, 2 à 3 pts et aux LF, par tranche de 2 matchs joués)`).replace('</p>', `${!tot && msPrev ? ' Sous les points et l’éval : évolution par rapport à la phase précédente.' : ''} Ligne Équipe : <span class="xb obok">bleu</span> la moyenne par match atteint l’objectif du match, <span class="xb obko">orange</span> non (même couleur en totaux). Touchez un nom pour ouvrir la fiche du joueur.</p>`)}`;
+  const mins = r => { const v = V(r, 'sec'); return v == null ? '–' : tot || eff ? Math.round(v / 60) + ' min' : mmss(v); };
+  return `<div class="deco scroll serre sai"><table class="fixe"><colgroup><col style="width:46px"><col><col style="width:46px"><col style="width:78px"><col style="width:72px"><col style="width:86px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:68px"></colgroup><thead><tr><th>#</th><th class="g">Joueur</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(r => { const { j, id, a, p } = r; return `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.mj(r), a.n)}</td><td>${xb(C.min(r), mins(r))}</td><td class="big">${xb(C.pts(r), nb(V(r, 'pts')))}${!tot && !eff && p?.n ? evo(p.pts, a.pts) : ''}</td>${tir(r, 'm2', 'a2', C.p2(r))}${tir(r, 'm3', 'a3', C.p3(r))}${tir(r, 'lfm', 'lfa', C.lf(r))}<td>${xb(C.ro(r), nb(V(r, 'ro')))}</td><td>${xb(C.rd(r), nb(V(r, 'rd')))}</td><td>${xb(C.bg(r), nb(V(r, 'bg')))}</td><td>${xb(C.pb(r), nb(V(r, 'pb')))}</td><td>${xb(C.fp(r), nb(V(r, 'fp')))}</td><td class="big">${xb(C.ev(r), nb(V(r, 'ev')))}${!tot && !eff && p?.n ? evo(p.ev, a.ev) : ''}</td></tr>`; }).join('')}${equipe}</tbody></table></div>
+  ${LEG_EXT.replace('Tirs classés au pourcentage (3 tentatives minimum à 2 pts, 2 à 3 pts et aux LF)', `${eff ? `Efficacité : chaque stat ramenée à ${base} minutes de jeu (total de la stat ÷ minutes jouées × ${base}), sur les matchs où ses minutes sont connues. Colonne Min : minutes prises en compte. Classement (jaune / rouge) à partir de 40 min jouées. Ligne Équipe : stats de l’équipe pour ${base} minutes de match, sans pastilles d’objectifs` : tot ? 'Totaux de la période' : 'Moyennes par match joué (MJ)'} ; pourcentages calculés sur le total de la période, classés à partir d’un minimum de tentatives (3 à 2 pts, 2 à 3 pts et aux LF, par tranche de 2 matchs joués)`).replace('</p>', `${!tot && msPrev ? ' Sous les points et l’éval : évolution par rapport à la phase précédente.' : ''}${eff ? '' : ' Ligne Équipe : <span class="xb obok">bleu</span> la moyenne par match atteint l’objectif du match, <span class="xb obko">orange</span> non (même couleur en totaux).'} Touchez un nom pour ouvrir la fiche du joueur.</p>`)}`;
 }
 // joueurs retenus pour la comparaison (mémorisés sur l'appareil) ; vide = tous
 let selJ = (() => { try { return new Set(JSON.parse(localStorage.getItem('bbco-selJ') || '[]')); } catch (e) { return new Set(); } })();
@@ -1149,8 +1162,8 @@ function barreSelJ(ms) {
 function joueursSaison(ms, msPrev) {
   const v = st.tab.saisonJ === 'rep' ? 'rep' : 'tab', une = statPM(v === 'rep');
   const txt = v === 'rep' ? (une ? `Part de chaque joueur dans le total de l’équipe, match par match : ${esc(une[1].toLowerCase())}.` : 'Part de chaque joueur dans le total, comme la feuille « Répartition » du suivi annuel.')
-    : une ? `${esc(une[1])} : une colonne par match, puis le total et la moyenne de la période.` : modeMT() === 'tot' ? 'Totaux de la période.' : 'Moyennes par match joué.';
-  const bar = `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap"><span class="seg2">${[['tab', 'Statistiques'], ['rep', 'Répartition']].map(([k, l]) => `<button class="${k === v ? 'on' : ''}" data-act="ptab" data-v="saisonJ" data-k="${k}">${l}</button>`).join('')}</span><span class="mut grow">${txt}</span>${v === 'tab' && !une ? segMT() : ''}${choixStatPM(v === 'rep')}</div>`;
+    : une ? `${esc(une[1])} : une colonne par match, puis le total et la moyenne de la période.` : modeMT(true) === 'tot' ? 'Totaux de la période.' : modeMT(true) === 'eff' ? '' : 'Moyennes par match joué.';
+  const bar = `<div class="row" style="align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap"><span class="seg2">${[['tab', 'Statistiques'], ['rep', 'Répartition']].map(([k, l]) => `<button class="${k === v ? 'on' : ''}" data-act="ptab" data-v="saisonJ" data-k="${k}">${l}</button>`).join('')}</span><span class="mut grow">${txt}</span>${v === 'tab' && !une ? segMT(true) : ''}${choixStatPM(v === 'rep')}</div>`;
   return bar + barreSelJ(ms) + (une ? statParMatch(ms, v === 'rep') : v === 'rep' ? repartition(ms) : tableJoueursSaison(ms, msPrev));
 }
 // ===== Une stat, tous les joueurs, une colonne par match (+ total et moyenne)
