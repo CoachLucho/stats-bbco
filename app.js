@@ -124,7 +124,8 @@ function vCompte() {
 function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/'); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
 function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
 function saveMatch(m) {
-  if (m.source !== 'excel') { m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); }
+  if (m.source === 'feuille') { m.minutesOK = minutesOK(m); m.stats = statsFeuille(m); }
+  else if (m.source !== 'excel') { m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); }
   const i = st.matchs.findIndex(x => x.id === m.id); if (i >= 0) st.matchs[i] = m; else st.matchs.push(m); st.matchs.sort(S.tri);
   ecrire('matchs/' + m.id, m);
 }
@@ -181,11 +182,15 @@ function minutesOK(m) {
 
 // ---------------- à traiter ----------------
 // tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
-const TYPES_TACHE = { score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
+const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
 const ORDRE_TACHE = Object.keys(TYPES_TACHE);
 const ignoree = (m, x) => !!(st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] || m.ignores?.[x.key]);
 function aTraiter(m, tout = false) {
   const out = [];
+  if (m.source === 'feuille') {
+    out.push({ k: 'csv', key: 'csv', msg: 'Stats tirées de la feuille de match et du résumé seulement (points, tirs réussis, minutes, fautes provoquées par l’équipe). Importez le CSV Donkidunk pour avoir toutes les stats : il remplacera ces données.' });
+    if (!m.minutesChoix && m.minutes && Object.keys(m.minutes).length && !minutesOK(m)) out.push({ k: 'minutes', key: 'minutes', msg: `Temps de jeu hors bornes : total ${mmss(m.minutesTotal)} (attendu entre ${mmss(bornes(m)[0])} et ${mmss(bornes(m)[1])})` });
+  }
   if (m.source !== 'excel' && m.events) {
     for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
     const e = m.stats?.equipe, o = m.officiel || {};
@@ -251,7 +256,7 @@ function vImport() {
   const cib = f.cible && st.cal.find(x => x.id === f.cible);
   let h = `<h2 style="margin-bottom:12px">Importer</h2>${cib ? `<div class="bloc"><span class="lab" style="color:#fff">Match à importer</span><span class="pill">${esc(libCal(cib))} · ${esc(frDate(cib.date))}</span><span class="grow"></span><button class="mini ghost" data-act="cibleX" style="background:transparent;color:#fff;border-color:#fff">Autre match</button></div>` : ''}`;
   h += `<div class="card"><h3 style="margin-top:0">Importer un match</h3>
-  <p class="mut" style="margin-top:0">Un ou plusieurs matchs, en une ou plusieurs fois, depuis un ou plusieurs dossiers : CSV Donkidunk ou Excel de chaque match, résumés et feuilles de match (PDF). Chaque sélection s’ajoute aux précédentes et chaque fichier est rangé avec son match grâce au calendrier : le nom du CSV / Excel (« …vs_Adversaire_jj.mm.aa… »), le numéro de rencontre et la date des PDF.${cib ? ` Ici, un CSV / Excel sans date dans son nom ira sur ${esc(libCal(cib))}.` : ''}</p>
+  <p class="mut" style="margin-top:0">Un ou plusieurs matchs, en une ou plusieurs fois, depuis un ou plusieurs dossiers : CSV Donkidunk ou Excel de chaque match, résumés et feuilles de match (PDF). Chaque sélection s’ajoute aux précédentes et chaque fichier est rangé avec son match grâce au calendrier : le nom du CSV / Excel (« …vs_Adversaire_jj.mm.aa… »), le numéro de rencontre et la date des PDF. Sans CSV, le résumé (avec ou sans la feuille) suffit pour un premier jeu de stats : points, tirs réussis, minutes, score par quart-temps. Le CSV, s’il arrive plus tard, les remplace.${cib ? ` Ici, un CSV / Excel sans date dans son nom ira sur ${esc(libCal(cib))}.` : ''}</p>
   <label class="drop"><span class="lab">${nb ? `${nb} fichier(s) déjà réunis` : 'Fichiers du match'}</span><br><b>${nb ? 'Ajouter des fichiers' : 'Choisir les fichiers'} (.csv, .xlsx, .pdf)</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm,.pdf,application/pdf" multiple data-lotin></label></div>`;
   if (st.busy) h += `<div class="card"><p>${esc(st.busy)}</p></div>`;
   if (st.lot && !st.draft && !st.busy) h += vLot();
@@ -318,7 +323,29 @@ function enregistrerCalendrier() {
   st.cfg.nomsEquipes = { ...(st.cfg.nomsEquipes || {}), ...I.noms }; saveCfg();
   st.calImp = null; render(); toast(`Calendrier : ${n} match(s) ajouté(s)${maj ? `, ${maj} mis à jour` : ''}`);
 }
+function vDraftFeuille(m) {
+  m.minutesTotal = Object.values(m.minutes || {}).reduce((a, b) => a + (b || 0), 0);
+  m.minutesOK = minutesOK(m); m.stats = statsFeuille(m);
+  const o = m.officiel || {}, exist = st.matchs.find(x => x.id === m.id), [b1, b2] = bornes(m), inB = m.minutesTotal >= b1 && m.minutesTotal <= b2;
+  const jOpts = st.joueurs.map(j => `<option value="${j.id}">${esc(nomJ(j))}</option>`).join('');
+  let h = `<div class="bloc"><div class="grow"><h3>${esc(libCode(m))} · ${esc(m.adversaire || 'adversaire ?')}</h3><span class="lab" style="color:#ddd">${esc(frDate(m.date))} · feuille de match et résumé, sans CSV</span></div><div class="score">${o.ptsNous ?? '?'}<span style="opacity:.6"> - </span>${o.ptsEux ?? '?'}</div></div>
+  <div class="card row"><label class="grow">Adversaire<br><input id="d-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="d-date" type="date" value="${esc(m.date || '')}"></label></div>
+  <h3 style="margin:18px 0 8px">Contrôles</h3>
+  <div class="issue"><b>Pas de CSV Donkidunk pour ce match.</b> Les stats viennent de la feuille de match et du résumé : score, score par quart-temps, les fautes provoquées par l’équipe (fautes adverses), et par joueur les points, les tirs réussis (2 pts, 3 pts, lancers francs) et le temps de jeu. Les tirs tentés, rebonds, ballons perdus et gagnés, fautes provoquées par joueur, formes de jeu et l’évaluation resteront vides : ils ne comptent pas dans les moyennes de la saison. <b>Si vous importez le CSV plus tard, il remplacera ces données.</b></div>`;
+  h += `<div class="issue ok"><b>Score</b> : ${o.ptsNous ?? '?'} - ${o.ptsEux ?? '?'}${(o.qt || []).some(Boolean) ? ` · ${(o.qt || []).map((q, i) => `QT${i + 1} ${q ? q.n + '-' + q.e : '?'}`).join(' · ')}` : ' · score par quart-temps inconnu (feuille de match absente)'}</div>`;
+  h += `<div class="issue ${inB ? 'ok' : 'bad'}"><b>Temps de jeu</b> : total ${mmss(m.minutesTotal)}. ${inB ? 'Dans les bornes : retenu.' : `Hors bornes (${mmss(b1)} à ${mmss(b2)}). À vous de décider :`}
+   ${inB ? '' : `<div class="row" style="margin-top:8px">${[['compter', 'Compter quand même'], ['ignorer', 'Ne pas compter']].map(([k, l]) => `<button class="mini ${m.minutesChoix === k ? '' : 'ghost'}" data-act="minChoix" data-k="${k}">${l}</button>`).join('')}</div>`}</div>`;
+  const nonMap = (o.joueurs || []).filter(p => !p.id);
+  if (nonMap.length) h += `<div class="issue bad"><b>Joueurs du résumé non reconnus</b>${nonMap.map(p => `<div class="row" style="margin-top:6px"><span class="grow">n°${p.num} ${esc(p.nom)}</span><select data-map="${p.num}"><option value="">Pas dans l’effectif</option>${jOpts}</select></div>`).join('')}</div>`;
+  h += `<div class="deco scroll" style="margin:10px 0"><table class="serre"><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>3 pts</th><th>LF</th><th>Fautes</th></tr></thead><tbody>${(o.joueurs || []).map(p => `<tr><td>${p.num ?? ''}</td><td class="nom">${p.id ? esc(nomJ(jById(p.id))) : `<span class="mut">${esc(p.nom)}</span>`}</td><td>${p.sec != null ? mmss(p.sec) : '–'}</td><td><b>${p.pts ?? '–'}</b></td><td>${(p.p2i || 0) + (p.p2e || 0)}</td><td>${p.p3 ?? 0}</td><td>${p.lf ?? 0}</td><td>${p.fautes ?? '–'}</td></tr>`).join('')}</tbody></table></div>`;
+  const abs = Object.keys(m.absences || {});
+  if (abs.length) h += `<div class="issue"><b>Absents</b> : ${abs.map(id => esc(nomJ(jById(id)))).join(', ')}. Raisons à préciser plus tard.</div>`;
+  if (exist) h += `<div class="issue bad">Ce match existe déjà (${esc(libMatch(exist))}) : il sera remplacé.</div>`;
+  h += `<div class="row" style="margin:16px 0"><button data-act="saveDraft">Enregistrer le match</button></div>`;
+  return h;
+}
 function vDraft(m) {
+  if (m.source === 'feuille') return vDraftFeuille(m);
   m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m);
   const e = m.stats.equipe, o = m.officiel || {};
   const exist = st.matchs.find(x => x.id === m.id);
@@ -491,6 +518,46 @@ async function construireMatch(csvFile, R, Fe, def = {}) {
   }
   return m;
 }
+// ---------------- match sans CSV : stats tirées du résumé (et de la feuille) ----------------
+// Le résumé donne, par joueur : points, tirs réussis (3 pts, 2 pts int. / ext.), lancers francs réussis, fautes commises, temps de jeu.
+// Les fautes provoquées par joueur ne sont pas connues ; pour l'équipe, ce sont les fautes de l'adversaire.
+// Les tentatives, rebonds, ballons perdus / gagnés ne sont pas connus : ils restent vides (null) et ne comptent pas
+// dans les moyennes de la saison. Si le CSV arrive plus tard, il remplace ces données (règles habituelles).
+const ligneF = p => ({ m2: (p.p2i || 0) + (p.p2e || 0), a2: null, m3: p.p3 || 0, a3: null, lfm: p.lf || 0, lfa: null, bg: null, pb: null, rd: null, ro: null, fp: null });
+function statsFeuille(m) {
+  const o = m.officiel || {}, joueurs = {};
+  for (const p of o.joueurs || []) if (p.id) joueurs[p.id] = { ...ligneF(p), pts: p.pts ?? null, ev: null, sec: m.minutesOK && m.minutes ? (m.minutes[p.id] ?? null) : null };
+  for (const id of m.presents || []) if (!joueurs[id]) joueurs[id] = { ...ligneF({}), pts: 0, ev: null, sec: null };
+  const t = o.nous || {}, eq = { ...ligneF(t), fp: o.fautesAdv ?? null }; // fautes provoquées = fautes de l'adversaire
+  const equipe = { ...eq, pts: o.ptsNous ?? t.pts ?? null, ptsAdv: o.ptsEux ?? null, ptsTags: o.ptsNous ?? null, ptsAdvTags: o.ptsEux ?? null, ptsJR: null, pts2c: null, poss: null, possDef: null, rdPct: null, roPct: null, ev: null, fpTags: null };
+  return { joueurs, equipe };
+}
+function construireFeuille(R, Fe, def = {}) {
+  const kw = S.norm(st.cfg.motCle || 'BEAUVAIS');
+  const side = S.norm(R.equipeB).includes(kw) && !S.norm(R.equipeA).includes(kw) ? 'B' : 'A';
+  const nous = side === 'A' ? R.locaux : R.visiteurs, eux = side === 'A' ? R.visiteurs : R.locaux;
+  const m = { competition: def.comp || 'REG', phase: def.comp === 'COUPE' ? 'COUPE' : (def.phase || 'P2'), code: def.code || 'A1', source: 'feuille', presents: [], absences: {} };
+  m.adversaire = (side === 'A' ? R.equipeB : R.equipeA).replace(/\?/g, '').replace(/\s+/g, ' ').trim();
+  m.date = isoDate(R.date); m.rencontre = R.rencontre; m.domicile = side === 'A';
+  const js = nous.joueurs.map(p => ({ ...p, id: matchNom(p.nom) }));
+  const prol = (nous.prol || 0) + (eux.prol || 0) > 0 || (Fe?.prol && (Fe.prol.a || Fe.prol.b));
+  m.minutesAttendu = (prol ? 225 : 200) * 60;
+  m.minutes = {}; js.forEach(p => { if (p.id && p.sec != null) m.minutes[p.id] = p.sec; });
+  m.minutesTotal = Object.values(m.minutes).reduce((a, b) => a + b, 0);
+  const T = nous.total || {};
+  m.officiel = { ptsNous: T.pts ?? null, ptsEux: eux.total?.pts ?? null, fautesAdv: eux.total?.fautes ?? null, nous: { pts: T.pts, p3: T.p3, p2i: T.p2i, p2e: T.p2e, lf: T.lf, fautes: T.fautes },
+    joueurs: js.map(({ num, nom, id, pts, sec, fautes, p3, p2i, p2e, lf }) => ({ num, nom, id, pts, sec, fautes, p3, p2i, p2e, lf })) };
+  if (Fe) m.officiel.qt = Fe.qt.map(q => q && q.a != null ? (side === 'B' ? { n: q.b, e: q.a } : { n: q.a, e: q.b }) : null);
+  m.presents = js.filter(p => p.id).map(p => p.id);
+  const c = chercheCal(m.date, m.adversaire, m.rencontre) || (def.cible ? st.cal.find(x => x.id === def.cible) : null);
+  if (c) { m.calId = c.id; m.competition = c.competition || 'REG'; m.phase = m.competition === 'COUPE' ? 'COUPE' : c.phase; m.code = c.code; m.adversaire = c.adversaire || m.adversaire; if (!m.date) m.date = c.date; }
+  m.id = matchId(m.competition, m.phase, m.code);
+  const ex = st.matchs.find(x => x.id === m.id);
+  for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: ex?.absences?.[j.id]?.raison || '' };
+  if (ex?.ignTypes) m.ignTypes = { ...ex.ignTypes };
+  m.minutesOK = minutesOK(m); m.stats = statsFeuille(m);
+  return m;
+}
 async function lirePdfs(files) {
   let R = null, Fe = null;
   for (const p of files || []) {
@@ -557,17 +624,28 @@ async function analyserLot(nouveaux) {
     if (cible) { cible.R = cible.R || g.R; cible.Fe = cible.Fe || g.Fe; cible.pdfs.push(...g.pdfs); groupes.delete(g.k); }
   }
   // un match dont les fichiers n'ont pas changé garde son analyse (corrections, case cochée, « Enregistré »)
-  const sig = (csv, pdfs) => [csv, ...pdfs].map(kf).sort().join('/');
+  const sig = (csv, pdfs) => [csv, ...pdfs].filter(Boolean).map(kf).sort().join('/');
   const items = [];
   for (const g of groupes.values()) {
-    if (!g.csv) { for (const p of g.pdfs) seul(p, `en attente du CSV / Excel de ${g.cal ? libCal(g.cal) : 'ce match'}`); continue; }
+    if (!g.csv) {
+      // pas de CSV : si le résumé est là, on fait les stats avec le résumé et la feuille ; le CSV, s'il arrive plus tard, les remplacera
+      if (!g.R) { for (const p of g.pdfs) seul(p, `en attente du résumé ou du CSV / Excel de ${g.cal ? libCal(g.cal) : 'ce match'}`); continue; }
+      const sF = sig(null, g.pdfs), avF = anciens.find(it => it.sig === sF); if (avF) { items.push(avF); continue; }
+      try {
+        const m = construireFeuille(g.R, g.Fe, g.cal ? { comp: g.cal.competition || 'REG', phase: g.cal.phase, code: g.cal.code, cible: g.cal.id } : {});
+        const ex = st.matchs.find(x => x.id === m.id);
+        if (ex && ex.source !== 'feuille') { for (const p of g.pdfs) seul(p, `${libMatch(ex)} a déjà ses stats complètes (${ex.source === 'excel' ? 'suivi annuel' : 'CSV'}) : feuille et résumé seuls ne les remplacent pas`); continue; }
+        items.push({ m, sig: sF, csv: null, pdfs: g.pdfs, R: true, Fe: !!g.Fe, ok: true, feuille: true, etat: (ex ? 'remplace le match déjà importé' : 'nouveau') + ' · sans CSV : stats de la feuille' });
+      } catch (e) { console.error(e); seul(g.pdfs[0], 'analyse impossible : ' + (e.message || e)); }
+      continue;
+    }
     const s = sig(g.csv, g.pdfs), avant = anciens.find(it => it.sig === s);
     if (avant) { items.push(avant); continue; }
     const deja = anciens.find(it => it.m.calId && it.m.calId === g.cal?.id);
     st.busy = `Analyse : ${g.cal ? libCal(g.cal) : g.csv.name}`; render();
     try {
       const m = await construireMatch(g.csv, g.R, g.Fe, g.cal ? { comp: g.cal.competition || 'REG', phase: g.cal.phase, code: g.cal.code, cible: g.cal.id } : {}); m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m);
-      const ex = st.matchs.find(x => x.id === m.id), etat = ex ? (ex.source === 'excel' ? 'complète le match du suivi annuel' : 'remplace le match déjà importé') : 'nouveau';
+      const ex = st.matchs.find(x => x.id === m.id), etat = ex ? (ex.source === 'excel' ? 'complète le match du suivi annuel' : ex.source === 'feuille' ? 'remplace les stats de la feuille par celles du CSV' : 'remplace le match déjà importé') : 'nouveau';
       items.push({ m, sig: s, csv: g.csv, pdfs: g.pdfs, R: !!g.R, Fe: !!g.Fe, ok: true, etat: deja ? etat + ' · complété par les nouveaux fichiers' : etat });
     } catch (e) { console.error(e); seul(g.csv, 'analyse impossible : ' + (e.message || e)); }
   }
@@ -583,7 +661,7 @@ function vLot() {
     const nT = aTraiter(m).length, score = o.ptsNous != null ? `${e.ptsTags}-${e.ptsAdvTags} <span class="mut">(feuille ${o.ptsNous}-${o.ptsEux})</span>` : `${e.ptsTags}-${e.ptsAdvTags}`;
     const okScore = o.ptsNous == null || (e.ptsTags === o.ptsNous && e.ptsAdvTags === o.ptsEux);
     return `<tr class="${it.saved ? 'tot' : ''}"><td><input type="checkbox" data-lot="${i}" ${it.ok && !it.saved ? 'checked' : ''} ${it.saved ? 'disabled' : ''}></td><td class="nom">${esc(libMatch(m))}<small>${frDate(m.date)} · ${esc(it.etat)}</small></td>
-    <td>${[['CSV', true], ['Résumé', it.R], ['Feuille', it.Fe]].map(([l, v]) => `<span class="pill ${v ? '' : 'mut'}" style="${v ? '' : 'opacity:.45'}">${v ? '✓' : '–'} ${l}</span>`).join(' ')}</td>
+    <td>${[['CSV', !it.feuille], ['Résumé', it.R], ['Feuille', it.Fe]].map(([l, v]) => `<span class="pill ${v ? '' : 'mut'}" style="${v ? '' : 'opacity:.45'}">${v ? '✓' : '–'} ${l}</span>`).join(' ')}</td>
     <td style="color:${okScore ? 'inherit' : 'var(--rouge)'}">${score}</td><td>${nT ? `<b style="color:var(--rouge)">${nT}</b>` : '0'}</td>
     <td>${it.saved ? '<b>Enregistré</b>' : `<button class="mini ghost" data-act="lotVoir" data-i="${i}">Voir / corriger</button>`}</td></tr>`;
   }).join('');
@@ -600,7 +678,7 @@ function vMatch(id) {
   const tab = st.tab[id] || 'synthese';
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
-  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
+  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' || m.source === 'feuille' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
   let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
@@ -609,7 +687,7 @@ function vMatch(id) {
   if (tab === 'joueurs') h += tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
-  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
+  if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' || m.source === 'feuille' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
   if (tab === 'events') h += `<div id="evzone"></div>`;
   if (tab === 'traiter') h += traiterHtml(m);
   if (tab === 'infos') h += infosHtml(m);
@@ -633,12 +711,12 @@ function synthBlocs(d, f, nt = {}, ob = {}) {
     <div class="donts">${dontM}${dont('encaissés sur jeu rapide', d.ptsJR, 'ptsJR', 'jrd')}${dont('encaissés en 2e chance', d.pts2c, 'pts2c')}</div>`, ob.total || '');
   const tir = ([lab, m, a, p, oa, op]) => `<div class="li"><div class="grow"><div class="row" style="align-items:baseline"><span class="lb grow">${lab}</span><span class="frac">${f(m)}<em>/${f(a)}</em></span></div>${barre(p)}${oa || op ? `<div class="oms">${O(oa)}${O(op)}</div>` : ''}</div><b class="vl">${p == null ? '–' : Math.round(100 * p) + ' %'}</b></div>`;
   const tirs = grp('Tirs', d.tirs.map(tir).join(''), 'réussis / tentés');
-  const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct) + O('rd')) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct) + O('ro')), `Total ${f(d.rd + d.ro)}`);
+  const reb = grp('Rebonds', li('Rebonds défensifs', f(d.rd), d.rdPct != null ? `${Math.round(100 * d.rdPct)} % des rebonds défensifs pris` : '', barre(d.rdPct) + O('rd')) + li('Rebonds offensifs', f(d.ro), d.roPct != null ? `${Math.round(100 * d.roPct)} % des tirs ratés repris` : '', barre(d.roPct) + O('ro')), `Total ${d.rd == null ? '–' : f(d.rd + d.ro)}`);
   const rend = grp('Possessions et rendements', li('Possessions', f(d.poss), nt.poss || '') +
     li('Rendement offensif', n2(d.rendOff), 'points marqués par possession' + (nt.rendOff ? ' · ' + nt.rendOff : '')) +
     li('Rendement défensif', n2(d.rendDef), 'points encaissés par possession adverse' + (nt.rendDef ? ' · ' + nt.rendDef : '')));
   const tot = (d.bg || 0) + (d.pb || 0);
-  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div><div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div>${ob.bg || ob.pb ? `<div class="row oms" style="justify-content:space-between">${O('bg')}${O('pb')}</div>` : ''}</div>` +
+  const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div>${d.bg == null ? '' : `<div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div>`}${ob.bg || ob.pb ? `<div class="row oms" style="justify-content:space-between">${O('bg')}${O('pb')}</div>` : ''}</div>` +
     li('Rendement BG / PB', n2(d.bgPb), 'ballons gagnés pour 1 balle perdue' + (nt.bgPb ? ' · ' + nt.bgPb : '')) +
     li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
   const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '', O('fp')) + li('Éval', f(d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')));
@@ -1041,7 +1119,7 @@ function tableJoueursSaison(ms, msPrev) {
   const tot = modeMT() === 'tot';
   const rows = st.joueurs.filter(j => retenu(j.id)).map(j => ({ j, id: j.id, a: S.aggJoueur(ms, j.id), p: msPrev ? S.aggJoueur(msPrev, j.id) : null })).filter(r => r.a.n).sort((x, y) => (x.j.num ?? 999) - (y.j.num ?? 999));
   // V : valeur affichée et classée (moyenne par match joué, ou total de la période)
-  const V = (r, k) => k === 'pts' ? (tot ? r.a.pts * r.a.n : r.a.pts) : k === 'ev' ? (tot ? r.a.ev * r.a.n : r.a.ev) : k === 'sec' ? (r.a.sec == null ? null : tot ? r.a.sec * r.a.nMin : r.a.sec) : tot ? r.a.tot[k] : r.a.avg[k];
+  const V = (r, k) => k === 'pts' ? (tot ? r.a.pts * r.a.n : r.a.pts) : k === 'ev' ? (tot ? (r.a.ev ?? 0) * (r.a.nEv ?? r.a.n) : r.a.ev) : k === 'sec' ? (r.a.sec == null ? null : tot ? r.a.sec * r.a.nMin : r.a.sec) : tot ? r.a.tot[k] : r.a.avg[k];
   const nb = x => tot ? (x == null ? '–' : Math.round(x)) : n1(x);
   const mini = (r, k) => MIN_TIRS[k] * Math.max(1, Math.ceil(r.a.n / 2)); // tentatives minimum sur la période pour être classé au pourcentage
   const pc = (r, m, a, k) => pctMin(r.a.tot[m], r.a.tot[a], mini(r, k));
@@ -1054,7 +1132,7 @@ function tableJoueursSaison(ms, msPrev) {
   // pastilles d'objectifs : toujours jugées sur la moyenne par match, et reportées telles quelles en totaux
   const oc = k => objCls(k, { off: e.pts, lfa: e.avg.lfa, lfp: t.lfa ? 100 * t.lfm / t.lfa : null, bg: e.avg.bg, pb: e.avg.pb, fp: e.avg.fp }[k]);
   const tirE = (m, a) => `<td>${xb('', `${nb(EQ(m))}/${nb(EQ(a))}`, 'fr')}</td><td class="pc2">${xb('', pctT(t[m], t[a]), 'fr')}</td>`;
-  const ptsE = tot ? e.pts * e.n : e.pts, evE = tot ? e.ev * e.n : e.ev;
+  const ptsE = tot ? e.pts * e.n : e.pts, evE = tot ? (e.ev ?? 0) * (e.nEv ?? e.n) : e.ev;
   const equipe = `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${e.n}</td><td>–</td><td class="big">${xb(oc('off'), nb(ptsE))}</td>${tirE('m2', 'a2')}${tirE('m3', 'a3')}<td>${xb(oc('lfa'), `${nb(EQ('lfm'))}/${nb(EQ('lfa'))}`, 'fr')}</td><td class="pc2">${xb(oc('lfp'), pctT(t.lfm, t.lfa), 'fr')}</td><td>${nb(EQ('ro'))}</td><td>${nb(EQ('rd'))}</td><td>${xb(oc('bg'), nb(EQ('bg')))}</td><td>${xb(oc('pb'), nb(EQ('pb')))}</td><td>${xb(oc('fp'), nb(EQ('fp')))}</td><td class="big">${nb(evE)}</td></tr>`;
   const mins = r => { const v = V(r, 'sec'); return v == null ? '–' : tot ? Math.round(v / 60) + ' min' : mmss(v); };
   return `<div class="deco scroll serre sai"><table class="fixe"><colgroup><col style="width:46px"><col><col style="width:46px"><col style="width:78px"><col style="width:72px"><col style="width:86px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:80px"><col style="width:68px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:68px"></colgroup><thead><tr><th>#</th><th class="g">Joueur</th><th>MJ</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(r => { const { j, id, a, p } = r; return `<tr><td><span class="num">${esc(j.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.mj(r), a.n)}</td><td>${xb(C.min(r), mins(r))}</td><td class="big">${xb(C.pts(r), nb(V(r, 'pts')))}${!tot && p?.n ? evo(p.pts, a.pts) : ''}</td>${tir(r, 'm2', 'a2', C.p2(r))}${tir(r, 'm3', 'a3', C.p3(r))}${tir(r, 'lfm', 'lfa', C.lf(r))}<td>${xb(C.ro(r), nb(V(r, 'ro')))}</td><td>${xb(C.rd(r), nb(V(r, 'rd')))}</td><td>${xb(C.bg(r), nb(V(r, 'bg')))}</td><td>${xb(C.pb(r), nb(V(r, 'pb')))}</td><td>${xb(C.fp(r), nb(V(r, 'fp')))}</td><td class="big">${xb(C.ev(r), nb(V(r, 'ev')))}${!tot && p?.n ? evo(p.ev, a.ev) : ''}</td></tr>`; }).join('')}${equipe}</tbody></table></div>
@@ -1080,7 +1158,7 @@ function repartition(ms) {
   tous.forEach((x, i) => { x.col = PAL_J[i % PAL_J.length]; x.prenom = (x.j.prenom || nomJ(x.j)).split(' ')[0]; x.lab = `${x.j.num ?? ''} ${x.prenom}`.trim(); }); // couleur fixe par joueur
   const J = tous.filter(x => retenu(x.j.id));
   if (!J.length) return '<p class="mut">Aucun joueur sur cette période.</p>';
-  const T = x => { const t = x.a.tot; return { sec: x.a.sec != null ? x.a.sec * x.a.nMin : 0, m2: t.m2, a2: t.a2, m3: t.m3, a3: t.a3, mt: t.m2 + t.m3, at: t.a2 + t.a3, lfm: t.lfm, lfa: t.lfa, bg: t.bg, pb: t.pb, rd: t.rd, ro: t.ro, rb: t.rd + t.ro, fp: t.fp, pts: x.a.pts * x.a.n, ev: x.a.ev * x.a.n }; };
+  const T = x => { const t = x.a.tot; return { sec: x.a.sec != null ? x.a.sec * x.a.nMin : 0, m2: t.m2, a2: t.a2, m3: t.m3, a3: t.a3, mt: t.m2 + t.m3, at: t.a2 + t.a3, lfm: t.lfm, lfa: t.lfa, bg: t.bg, pb: t.pb, rd: t.rd, ro: t.ro, rb: t.rd + t.ro, fp: t.fp, pts: x.a.pts * x.a.n, ev: (x.a.ev ?? 0) * (x.a.nEv ?? x.a.n) }; };
   J.forEach(x => x.t = T(x));
   const S0 = {}; for (const k of Object.keys(J[0].t)) S0[k] = J.reduce((s, x) => s + Math.max(0, x.t[k] || 0), 0);
   const part = (x, k) => S0[k] ? Math.max(0, x.t[k] || 0) / S0[k] : null;
@@ -1147,7 +1225,7 @@ const barreC = () => `<span class="seg2">${[['moy', 'Moyennes'], ['tot', 'Totaux
 function valsC(a, tot) {
   const n = a.n || 0, t = a.tot, V = { n };
   for (const k of S.SUMK) V[k] = tot ? t[k] : a.avg[k];
-  V.pts = tot ? a.pts * n : a.pts; V.ev = tot ? a.ev * n : a.ev; if (a.ptsAdv != null) V.ptsAdv = tot ? a.ptsAdv * n : a.ptsAdv;
+  V.pts = tot ? a.pts * n : a.pts; V.ev = tot ? (a.ev ?? 0) * (a.nEv ?? n) : a.ev; if (a.ptsAdv != null) V.ptsAdv = tot ? a.ptsAdv * n : a.ptsAdv;
   V.sec = a.sec == null ? null : tot ? a.sec * (a.nMin || 0) : a.sec;
   V.p2 = t.a2 ? t.m2 / t.a2 : null; V.p3 = t.a3 ? t.m3 / t.a3 : null; V.plf = t.lfa ? t.lfm / t.lfa : null; V.rend = a.rendOff ?? null;
   return V;
@@ -1447,7 +1525,7 @@ function vJoueur(id) {
     const tirD = (m, a_, cl = '', f = x => x) => `<td>${xb('', `${f(m)}/${f(a_)}`, 'fr')}</td><td class="pc2">${xb(cl, pctT(m, a_), 'fr')}</td>`;
     const lig = ({ m, s }) => { const x = { m, s }; return `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'"><td class="nom">${esc(libCode(m))} · ${esc(m.adversaire || '')}<small>${esc(frDate(m.date))}</small></td><td>${xb(C.min(x), mmss(s.sec))}</td><td class="big">${xb(C.pts(x), S.ptsOf(s))}</td>${tirD(s.m2, s.a2, C.p2(x))}${tirD(s.m3, s.a3, C.p3(x))}${tirD(s.lfm, s.lfa, C.lf(x))}<td>${xb(C.ro(x), s.ro)}</td><td>${xb(C.rd(x), s.rd)}</td><td>${xb(C.bg(x), s.bg)}</td><td>${xb(C.pb(x), s.pb)}</td><td>${xb(C.fp(x), s.fp)}</td><td class="big">${xb(C.ev(x), s.ev)}</td></tr>`; };
     const t = a.tot, moy = `<tr class="tot"><td class="nom">Moyenne<small>${a.n} match(s) joué(s)</small></td><td>${mmss(a.sec)}</td><td class="big">${n1(a.pts)}</td>${tirD(a.avg.m2, a.avg.a2, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m2, t.a2)}</td>`)}${tirD(a.avg.m3, a.avg.a3, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.m3, t.a3)}</td>`)}${tirD(a.avg.lfm, a.avg.lfa, '', n1).replace(/<td class="pc2">.*?<\/td>/, `<td class="pc2">${pctT(t.lfm, t.lfa)}</td>`)}<td>${n1(a.avg.ro)}</td><td>${n1(a.avg.rd)}</td><td>${n1(a.avg.bg)}</td><td>${n1(a.avg.pb)}</td><td>${n1(a.avg.fp)}</td><td class="big">${n1(a.ev)}</td></tr>`;
-    const totL = `<tr class="tot"><td class="nom">Total</td><td>${a.sec != null ? Math.round(a.sec * a.nMin / 60) + ' min' : '–'}</td><td class="big">${Math.round(a.pts * a.n)}</td><td>${t.m2}/${t.a2}</td><td class="pc2">${pctT(t.m2, t.a2)}</td><td>${t.m3}/${t.a3}</td><td class="pc2">${pctT(t.m3, t.a3)}</td><td>${t.lfm}/${t.lfa}</td><td class="pc2">${pctT(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${Math.round(a.ev * a.n)}</td></tr>`;
+    const totL = `<tr class="tot"><td class="nom">Total</td><td>${a.sec != null ? Math.round(a.sec * a.nMin / 60) + ' min' : '–'}</td><td class="big">${Math.round(a.pts * a.n)}</td><td>${t.m2}/${t.a2}</td><td class="pc2">${pctT(t.m2, t.a2)}</td><td>${t.m3}/${t.a3}</td><td class="pc2">${pctT(t.m3, t.a3)}</td><td>${t.lfm}/${t.lfa}</td><td class="pc2">${pctT(t.lfm, t.lfa)}</td><td>${t.ro}</td><td>${t.rd}</td><td>${t.bg}</td><td>${t.pb}</td><td>${t.fp}</td><td class="big">${Math.round((a.ev ?? 0) * (a.nEv ?? a.n))}</td></tr>`;
     const evo = pa?.n ? (() => { const A = valsC(pa, false), B = valsC(a, false); return `<tr class="evo-r"><td class="nom">Évolution vs ${esc(prevP.k)}<small>moyennes</small></td>${COLS_J.filter(c => c[0] !== 'n').map(c => evoC(A, B, c)).join('')}</tr>`; })() : '';
     h += `<div class="deco scroll serre sai"><table class="fixe" style="min-width:1100px"><colgroup><col style="width:190px"><col style="width:76px"><col style="width:66px"><col style="width:84px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:80px"><col style="width:66px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:54px"><col style="width:66px"></colgroup><thead><tr><th class="g">Match</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${L.map(lig).join('')}${moy}${totL}${evo}</tbody></table></div>
     <p class="mut leg-ext"><span class="xb best">Jaune</span> son meilleur match · <span class="xb worst">Rouge</span> son moins bon, colonne par colonne. Touchez un match pour l’ouvrir.${evo ? ' Évolution : moyennes de cette phase comparées à la phase précédente (vert progrès, rouge recul).' : ''}</p>`;

@@ -147,34 +147,45 @@ function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
 
 // ---------- saison ----------
 export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro', 'fp'];
+// une valeur compte si elle est connue ; un tir réussi ne compte que si les tentatives sont connues (sinon les % seraient faussés).
+// Les matchs « feuille » (sans CSV) n'ont que les tirs réussis : leurs points comptent, pas leurs tirs.
+const PAIRE = { m2: 'a2', m3: 'a3', lfm: 'lfa' };
+const connu = (s, k) => s[PAIRE[k] || k] != null && s[k] != null;
+const complet = s => s.a2 != null && s.rd != null && s.pb != null;
 export function aggJoueur(matchs, id) {
-  const tot = Z(); let n = 0, nMin = 0, sec = 0; const lignes = [];
+  const tot = Z(), nk = Z(), evT = Z(); let n = 0, nMin = 0, sec = 0, pts = 0, nEv = 0; const lignes = [];
   for (const m of matchs) {
     const s = m.stats && m.stats.joueurs && m.stats.joueurs[id];
     if (!s) continue;
-    n++; SUMK.forEach(k => tot[k] += s[k] || 0);
+    n++; SUMK.forEach(k => { if (connu(s, k)) { tot[k] += s[k] || 0; nk[k]++; } });
+    pts += s.pts ?? ptsOf(s);
+    if (complet(s)) { nEv++; SUMK.forEach(k => evT[k] += s[k] || 0); }
     if (s.sec != null) { nMin++; sec += s.sec; }
     lignes.push({ m, s });
   }
-  const avg = {}; SUMK.forEach(k => avg[k] = n ? tot[k] / n : 0);
-  return { n, tot, avg, pts: n ? ptsOf(tot) / n : 0, ev: n ? evalOf(tot) / n : 0, sec: nMin ? sec / nMin : null, nMin, lignes };
+  const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
+  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? evalOf(evT) / nEv : (n ? null : 0), nEv, sec: nMin ? sec / nMin : null, nMin, lignes };
 }
 export function aggEquipe(matchs) {
-  const n = matchs.length; const tot = Z(); let pts = 0, ptsAdv = 0, ptsJR = 0, poss = 0, possDef = 0, v = 0, d = 0, ev = 0;
+  const n = matchs.length; const tot = Z(), nk = Z(); let pts = 0, ptsAdv = 0, ptsP = 0, ptsAdvP = 0, poss = 0, possDef = 0, nPoss = 0, v = 0, d = 0, ev = 0, nEv = 0;
   const rd = [], ro = [], jr = [], c2 = [];
   for (const m of matchs) {
-    const e = m.stats.equipe; SUMK.forEach(k => tot[k] += e[k] || 0);
-    pts += e.pts; ptsAdv += e.ptsAdv; ptsJR += e.ptsJR || 0; poss += e.poss || 0; possDef += e.possDef || e.poss || 0; ev += e.ev || 0;
+    const e = m.stats.equipe; SUMK.forEach(k => { if (connu(e, k)) { tot[k] += e[k] || 0; nk[k]++; } });
+    pts += e.pts; ptsAdv += e.ptsAdv;
+    if (e.poss != null) { nPoss++; ptsP += e.pts; ptsAdvP += e.ptsAdv; poss += e.poss || 0; possDef += e.possDef || e.poss || 0; }
+    if (e.ev != null) { nEv++; ev += e.ev; }
     if (e.rdPct != null) rd.push(e.rdPct); if (e.roPct != null) ro.push(e.roPct); if (e.ptsJR != null) jr.push(e.ptsJR); if (e.pts2c != null) c2.push(e.pts2c);
     if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
   }
-  const avg = {}; SUMK.forEach(k => avg[k] = n ? tot[k] / n : 0);
+  const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  // pertes par possession : seulement sur les matchs où les deux sont connus
+  let pbP = 0; for (const m of matchs) { const e = m.stats.equipe; if (e.poss != null && e.pb != null) pbP += e.pb; }
   return {
-    n, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: n ? poss / n : 0,
-    rendOff: poss ? pts / poss : null, rendDef: possDef ? ptsAdv / possDef : null,
-    pbPoss: poss ? tot.pb / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
-    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: n ? ev / n : 0
+    n, nk, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: nPoss ? poss / nPoss : (n ? null : 0),
+    rendOff: poss ? ptsP / poss : null, rendDef: possDef ? ptsAdvP / possDef : null,
+    pbPoss: poss ? pbP / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
+    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv
   };
 }
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
