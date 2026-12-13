@@ -1425,10 +1425,14 @@ const evoListe = (L, fa, fb) => { const out = []; let c = ''; for (const x of L)
 const evoItem = (st_, a, b, lab) => ({ lab: lab || esc(st_.lab), a, b, sg: st_.sg, pct: st_.ty === 'pct' });
 function vComparer() {
   const ms = filtre(st.matchs), C = st.cmp;
-  let h = `<div class="tabs">${[['sel', 'Deux sélections'], ['adv', 'Face à un même adversaire']].map(([k, l]) => `<button class="${C.mode === k ? 'on' : ''}" data-act="cmode" data-k="${k}">${l}</button>`).join('')}</div>`;
+  let h = `<div class="tabs">${[['sel', 'Deux sélections'], ['vd', 'Victoires / Défaites'], ['adv', 'Face à un même adversaire']].map(([k, l]) => `<button class="${C.mode === k ? 'on' : ''}" data-act="cmode" data-k="${k}">${l}</button>`).join('')}</div>`;
   if (C.mode === 'adv') return h + vCmpAdv(ms);
-  const ps = periodes(), advs = adversaires(ms);
-  const nomSel = side => { const ids = C[side]; if (!ids.length) return 'aucun match'; const eq = L => L.length === ids.length && L.every(id => ids.includes(id));
+  const ps = periodes(), advs = adversaires(ms), vd = C.mode === 'vd';
+  // Victoires / Défaites : A = matchs gagnés, B = matchs perdus, sur la période choisie
+  const pVD = ps.find(x => x.k === st.tab.cmpVD) || ps[ps.length - 1];
+  const gagne = m => m.stats?.equipe && m.stats.equipe.pts > m.stats.equipe.ptsAdv, perdu = m => m.stats?.equipe && m.stats.equipe.pts < m.stats.equipe.ptsAdv;
+  if (vd) { C.A = (pVD?.ms || []).filter(gagne).map(m => m.id); C.B = (pVD?.ms || []).filter(perdu).map(m => m.id); }
+  const nomSel = side => { if (vd) return side === 'A' ? 'Victoires' : 'Défaites'; const ids = C[side]; if (!ids.length) return 'aucun match'; const eq = L => L.length === ids.length && L.every(id => ids.includes(id));
     const p = ps.find(x => eq(x.ms.map(m => m.id))); if (p) return p.lab; const a = advs.find(([k]) => eq(ms.filter(m => m.adversaire && advNorm(m.adversaire) === k).map(m => m.id))); if (a) return 'vs ' + a[1];
     return ids.length === 1 ? libMatch(ms.find(m => m.id === ids[0]) || { code: '?' }) : ids.length + ' matchs choisis'; };
   const pick = side => `<section class="grp cmp-sel"><h4><span>Sélection ${side}</span><span>${esc(nomSel(side))} · ${C[side].length} match(s)</span></h4><div class="cmp-in">
@@ -1437,9 +1441,16 @@ function vComparer() {
      <label class="grow">Adversaire<br><select data-cadvsel="${side}"><option value="">—</option>${advs.map(([k, l]) => `<option value="${esc(k)}" ${nomSel(side) === 'vs ' + l ? 'selected' : ''}>vs ${esc(l)}</option>`).join('')}</select></label>
      <div class="grow"><span class="lab-f">Matchs</span><details class="dd" ${C.ouvert === side ? 'open' : ''}><summary data-act="cdd" data-s="${side}">${C[side].length ? `${C[side].length} match(s) choisi(s)` : 'Choisir des matchs'}</summary><div class="dd-l">${ms.map(m => `<label><input type="checkbox" data-cm="${side}|${esc(m.id)}" ${C[side].includes(m.id) ? 'checked' : ''}> <b>${esc(libCode(m))}</b> ${esc(m.adversaire || '')} <span class="mut">${esc(frDate(m.date))}</span></label>`).join('')}</div></details></div>
      <button class="mini ghost" data-act="cclr" data-s="${side}" style="align-self:flex-end">Vider</button></div></div></section>`;
-  h += `<div class="grid2 cmp-g">${pick('A')}${pick('B')}</div>`;
+  if (vd) {
+    const nul = (pVD?.ms || []).length - C.A.length - C.B.length;
+    const liste = ids => ids.map(id => ms.find(m => m.id === id)).filter(Boolean).sort(S.tri).map(m => `<a class="vd-m" href="#m-${esc(m.id)}">${esc(libCode(m))} · ${esc(m.adversaire || '')} <b>${m.stats.equipe.pts}-${m.stats.equipe.ptsAdv}</b></a>`).join('') || '<span class="mut">aucun</span>';
+    h += `<div class="tabs per" style="margin-top:4px">${ps.map(p => `<button class="${p.k === pVD?.k ? 'on' : ''}" data-act="ptab" data-v="cmpVD" data-k="${p.k}">${esc(p.lab)}</button>`).join('')}</div>
+    <div class="grid2 cmp-g"><section class="grp cmp-sel vd-v"><h4><span>A · Victoires</span><span>${C.A.length} match(s)</span></h4><div class="cmp-in vd-l">${liste(C.A)}</div></section><section class="grp cmp-sel vd-d"><h4><span>B · Défaites</span><span>${C.B.length} match(s)</span></h4><div class="cmp-in vd-l">${liste(C.B)}</div></section></div>
+    ${nul > 0 ? `<p class="mut">${nul} match(s) nul(s) ou sans score, laissé(s) de côté.</p>` : ''}
+    ${C.A.length && C.B.length && Math.min(C.A.length, C.B.length) < 3 ? `<div class="issue">Attention : ${Math.min(C.A.length, C.B.length) === C.A.length ? 'les victoires' : 'les défaites'} ne reposent que sur ${Math.min(C.A.length, C.B.length)} match(s). La comparaison sera plus parlante avec davantage de matchs.</div>` : ''}`;
+  } else h += `<div class="grid2 cmp-g">${pick('A')}${pick('B')}</div>`;
   const mA = ms.filter(m => C.A.includes(m.id)), mB = ms.filter(m => C.B.includes(m.id));
-  if (!mA.length || !mB.length) return h + `<p class="mut">Choisissez au moins un match dans chaque sélection : une phase, un adversaire ou des matchs précis.</p>`;
+  if (!mA.length || !mB.length) return h + (vd ? `<p class="mut">Il faut au moins une victoire et une défaite sur cette période pour comparer.</p>` : `<p class="mut">Choisissez au moins un match dans chaque sélection : une phase, un adversaire ou des matchs précis.</p>`);
   const vue = C.vue === 'j' ? 'j' : 'e';
   const tete = (t1) => `<thead><tr><th class="g">${t1}</th><th>A<small class="th2">${esc(nomSel('A'))}</small></th><th>B<small class="th2">${esc(nomSel('B'))}</small></th><th>Évolution</th></tr></thead>`;
   const evo = (a, b, inv) => { if (a != null && b != null && a <= 0) { const d = b - a; return `<td><b class="evo ${Math.abs(d) < .05 ? '' : (inv ? d < 0 : d > 0) ? 'ok' : 'bad'}">${d > 0 ? '+' : ''}${n1(d)}</b></td>`; } const p = S.progression(a, b); if (p == null) return '<td class="mut">–</td>'; const bon = Math.abs(p) < .005 ? '' : (inv ? p < 0 : p > 0) ? 'ok' : 'bad'; return `<td><b class="evo ${bon}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</b></td>`; };
@@ -2067,7 +2078,11 @@ document.addEventListener('click', async ev => {
     case 'raiMv': { const L = [...raisons()], i = +d.i, j2 = i + +d.d; if (j2 < 0 || j2 >= L.length) break; [L[i], L[j2]] = [L[j2], L[i]]; st.cfg.raisons = L; saveCfg(); render(); break; }
     case 'phMv': { const L = [...S.PHASES], i = L.indexOf(d.k), j = i + +d.d; if (i < 0 || j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; st.cfg.phasesListe = L; saveCfg(); render(); break; }
     case 'selJ': if (!d.id) selJ.clear(); else if (selJ.has(d.id)) selJ.delete(d.id); else selJ.add(d.id); garderSelJ(); render(); break;
-    case 'cmode': st.cmp.mode = d.k; render(); break;
+    case 'cmode': { const C = st.cmp;
+      // le mode Victoires / Défaites remplit A et B lui-même : on garde de côté les sélections faites à la main
+      if (C.mode !== 'vd' && d.k === 'vd') { C.selA = C.A; C.selB = C.B; }
+      if (C.mode === 'vd' && d.k !== 'vd') { C.A = C.selA || []; C.B = C.selB || []; }
+      C.mode = d.k; render(); break; }
     case 'cpre': { const p = periodes().find(x => x.k === d.k); st.cmp[d.s] = p ? p.ms.map(m => m.id) : []; st.cmp.ouvert = ''; render(); break; }
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
