@@ -12,6 +12,10 @@ const PROPRIO = 'llb.fluc@gmail.com';
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const DEF_CFG = { equipe: 'U18MR BBCO', categorie: 'U18', categorieEquipe: 'U18MA', saison: '2026-2027', motCle: 'BEAUVAIS', tolMin: 10, roles: {}, logos: {} };
 const RAISONS = ['Blessure', 'Malade', 'Scolaire', 'Personnel', 'Non convoqué', 'Sélection / autre équipe', 'Autre'];
+// motifs d'absence : modifiables dans Réglages › Motifs d'absence, ou en ajoutant un « nouveau motif » depuis une absence
+const raisons = () => Array.isArray(st.cfg.raisons) && st.cfg.raisons.length ? st.cfg.raisons : RAISONS;
+const optsRaisons = cur => [...raisons(), ...(cur && !raisons().includes(cur) ? [cur] : [])].map(r => `<option value="${esc(r)}" ${cur === r ? 'selected' : ''}>${esc(r)}</option>`).join('') + '<option value="__new">+ Nouveau motif…</option>';
+const usageRaison = r => st.matchs.reduce((n, m) => n + Object.values(m.absences || {}).filter(a => a.raison === r).length, 0);
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -975,7 +979,7 @@ function traiterHtml(m) {
 }
 function absLine(mid, id, a) {
   if (!canEdit()) return `<div class="row" style="margin:6px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><span class="mut">${esc(a.raison || 'raison non précisée')}${a.note ? ' · ' + esc(a.note) : ''}</span></div>`;
-  return `<div class="row" style="margin:8px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><select data-abs="${esc(mid)}|${esc(id)}"><option value="">Raison à préciser</option>${RAISONS.map(r => `<option ${a.raison === r ? 'selected' : ''}>${r}</option>`).join('')}</select><input data-absnote="${esc(mid)}|${esc(id)}" value="${esc(a.note || '')}" placeholder="Précision (facultatif)"></div>`;
+  return `<div class="row" style="margin:8px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><select data-abs="${esc(mid)}|${esc(id)}"><option value="">Raison à préciser</option>${optsRaisons(a.raison)}</select><input data-absnote="${esc(mid)}|${esc(id)}" value="${esc(a.note || '')}" placeholder="Précision (facultatif)"></div>`;
 }
 function infosHtml(m) {
   const c = compOf(m);
@@ -1595,7 +1599,7 @@ function vJoueur(id) {
   const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && (m.absences?.[id] || j.actif !== false));
   const ligAbs = m => { const ab = m.absences?.[id] || {}, ed = canEdit();
     const txt = ab.raison ? `<b>Absent</b> · ${esc(ab.raison)}${ab.note ? ' · ' + esc(ab.note) : ''}` : `<b class="abs-manq">Pas joué · absence manquante</b>`;
-    const choix = ed ? `<select class="abs-sel" data-abs="${esc(m.id)}|${esc(id)}" aria-label="Motif d’absence"><option value="">${ab.raison ? 'Changer le motif…' : 'Indiquer le motif…'}</option>${RAISONS.map(r => `<option ${ab.raison === r ? 'selected' : ''}>${r}</option>`).join('')}</select>` : '';
+    const choix = ed ? `<select class="abs-sel" data-abs="${esc(m.id)}|${esc(id)}" aria-label="Motif d’absence"><option value="">${ab.raison ? 'Changer le motif…' : 'Indiquer le motif…'}</option>${optsRaisons(ab.raison)}</select>` : '';
     return `<tr class="abs-r"><td class="nom"><a href="#m-${esc(m.id)}">${esc(libCode(m))} · ${esc(m.adversaire || '')}</a><small>${esc(frDate(m.date))}</small></td><td colspan="14" class="abs-c"><span class="abs-t">${txt}</span>${choix}</td></tr>`; };
   if (a.n || nonJ.length) {
     const L = a.lignes.slice().sort((x, y) => S.tri(x.m, y.m));
@@ -1876,7 +1880,7 @@ function vReglages() {
   const logo = (k, l, def) => `<div class="rg-logo"><span class="rg-ll">${l}</span><div class="rg-lim">${L[k] || def ? `<img src="${esc(L[k] || def)}" alt="${esc(l)}">` : '<span class="mut">Aucun logo</span>'}</div>${ed ? `<div class="row" style="gap:6px;justify-content:center"><label class="btn-up">${L[k] || def ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-logo="${k}" hidden></label>${L[k] ? `<button class="mini ghost" data-act="logoX" data-k="${k}">Retirer</button>` : ''}</div>` : ''}</div>`;
   const groupes = [...new Set(OBJ_DEF.map(o => o[0]))];
   const ign = Object.keys(c.ignTypes || {}).length;
-  const onglets = [['equipe', 'Équipe et saison'], ['logos', 'Logos des fiches'], ['obj', 'Objectifs du match'], ['phases', 'Phases'], ['partage', 'Partage'], ['sauve', 'Sauvegarde'], ['tags', 'Tags Donkidunk'], ...(ign ? [['ign', 'Tâches ignorées']] : [])];
+  const onglets = [['equipe', 'Équipe et saison'], ['logos', 'Logos'], ['obj', 'Objectifs'], ['phases', 'Phases'], ['motifs', 'Motifs d’absence'], ['partage', 'Partage'], ['sauve', 'Sauvegarde'], ['tags', 'Tags Donkidunk'], ...(ign ? [['ign', 'Tâches ignorées']] : [])];
   const vue = onglets.some(o => o[0] === st.tab.rgV) ? st.tab.rgV : 'equipe';
   let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(c.equipe || '')} · saison ${esc(c.saison || '')}</span><h2>Réglages</h2></div><div style="text-align:right"><span class="lab" style="color:#ccc">Connecté</span><div style="font:600 15px 'Sans';margin-top:4px">${esc(st.user?.email || '')}</div></div></div>
   <div class="tabs rg-tabs">${onglets.map(([k, l]) => `<button class="${k === vue ? 'on' : ''}" data-act="ptab" data-v="rgV" data-k="${k}">${l}</button>`).join('')}<button class="rg-out" data-act="logout" title="Se déconnecter de ${esc(st.user?.email || '')}">⏻ Se déconnecter</button></div>
@@ -1890,6 +1894,7 @@ function vReglages() {
     h += sec('Phases du championnat', `${S.PHASES.length} phase(s) · dans l’ordre de la saison`, `<p class="mut" style="margin:0 0 12px">Le nom complet s’affiche sur les boutons de période, les titres et les en-têtes du calendrier. L’acronyme sert dans les codes de match (« A1 ${esc(phA(S.PHASES[0]))} ») et sur la bande verticale des fiches. Effacer un champ remet le nom par défaut. Une phase qui contient des matchs ne peut pas être supprimée : changez d’abord la phase de ces matchs.</p><div class="deco"><table class="rg-ph"><thead><tr><th>#</th><th class="g">Nom complet</th><th class="g">Acronyme</th><th class="g">Contenu</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${S.PHASES.map((k, i) => ligne(k, i, S.PHASES.length)).join('')}</tbody></table></div>${ed ? `<div class="row" style="margin-top:12px"><button data-act="phAdd">+ Ajouter une phase</button></div>` : ''}`);
     h += sec('Autres noms', 'coupe et regroupement', `<div class="deco"><table class="rg-ph"><thead><tr><th class="g">Élément</th><th class="g">Nom complet</th><th class="g">Acronyme</th></tr></thead><tbody>${autre('COUPE', 'Coupe')}${autre('CHAMP', 'Championnat (toutes phases)')}</tbody></table></div>`);
   }
+  if (vue === 'motifs') h += sec('Motifs d’absence', `${raisons().length} motif(s) · dans l’ordre des menus`, `<p class="mut" style="margin:0 0 12px">Ces motifs sont proposés dans le menu de chaque absence (page du match, onglet « À traiter », fiche joueur). Renommer un motif met aussi à jour les absences déjà notées avec ce motif. Supprimer un motif le retire du menu, sans toucher aux absences déjà notées.</p><div class="deco"><table class="rg-ph"><thead><tr><th>#</th><th class="g">Motif</th><th class="g">Utilisé</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${raisons().map((r, i, L) => { const u = usageRaison(r); return `<tr><td class="ph-n">${i + 1}</td><td><input data-raison="${i}" value="${esc(r)}" ${ed ? '' : 'disabled'}></td><td class="ph-u">${u ? `${u} absence(s)` : '<span class="mut">jamais</span>'}</td>${ed ? `<td class="ph-a"><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="1" ${i < L.length - 1 ? '' : 'disabled'} title="Descendre">↓</button><button class="x-del" data-act="raiDel" data-i="${i}" title="Supprimer ce motif">✕</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>${ed ? `<div class="row" style="margin-top:12px;gap:8px"><input id="rai-new" placeholder="Nouveau motif (ex. Suspendu)" class="grow" style="max-width:360px"><button data-act="raiAdd">+ Ajouter</button></div>` : ''}`);
   if (vue === 'partage') h += sec('Partage en lecture seule', `${st.lecteurs.length} personne(s)`, `<p class="mut" style="margin:0 0 10px">Ajoutez l’adresse d’un autre entraîneur : il pourra tout consulter, sans rien modifier.</p>${st.lecteurs.map(e => `<div class="rg-li"><span class="grow">${esc(e)}</span>${ed ? `<button class="x-del" data-act="lectDel" data-e="${esc(e)}" title="Retirer l’accès">✕</button>` : ''}</div>`).join('') || '<p class="mut">Personne pour l’instant.</p>'}${ed ? `<div class="row" style="margin-top:10px;gap:8px"><input id="lect" type="email" placeholder="adresse@gmail.com" class="grow"><button data-act="lectAdd">Donner l’accès</button></div>` : ''}`);
   if (vue === 'sauve') h += sec('Sauvegarde', 'joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données, à garder de côté ou à restaurer sur un autre compte.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
   if (vue === 'ign') h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
@@ -1942,7 +1947,12 @@ app.addEventListener('change', async ev => {
   } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
   else if (d.abs !== undefined || d.absnote !== undefined) {
     const [mid, id] = (d.abs ?? d.absnote).split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
-    m.absences = m.absences || {}; m.absences[id] = { ...m.absences[id], [d.abs !== undefined ? 'raison' : 'note']: t.value }; saveMatch(m); toast('Absence mise à jour');
+    let v = t.value;
+    if (d.abs !== undefined && v === '__new') {
+      v = (prompt('Nouveau motif d’absence :') || '').trim(); if (!v) { t.blur(); st.pending = false; render(); return; }
+      if (!raisons().includes(v)) { st.cfg.raisons = [...raisons(), v]; saveCfg(); }
+    }
+    m.absences = m.absences || {}; m.absences[id] = { ...m.absences[id], [d.abs !== undefined ? 'raison' : 'note']: v }; saveMatch(m); t.blur(); st.pending = false; render(); toast('Absence mise à jour');
   } else if (d.jf) {
     const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
@@ -1960,6 +1970,15 @@ app.addEventListener('change', async ev => {
   }
   else if (d.ph) { const P = { ...(st.cfg.phases || {}) }; P[d.ph] = { ...(P[d.ph] || {}), [d.f]: t.value.trim() }; st.cfg.phases = P; saveCfg(); if (!t.value.trim()) t.value = d.f === 'nom' ? phN(d.ph) : phA(d.ph); }
   else if (d.statpm !== undefined) { st.tab.statPM = t.value; t.blur(); st.pending = false; render(); }
+  else if (d.raison !== undefined) {
+    const L = [...raisons()], i = +d.raison, ancien = L[i], v = t.value.trim();
+    if (!v) { t.value = ancien; toast('Un motif ne peut pas être vide : utilisez ✕ pour le supprimer'); return; }
+    if (v === ancien) return;
+    if (L.includes(v)) { t.value = ancien; toast(`« ${v} » existe déjà`); return; }
+    L[i] = v; st.cfg.raisons = L; saveCfg();
+    let n = 0; for (const m of st.matchs) { let ch = false; for (const a of Object.values(m.absences || {})) if (a.raison === ancien) { a.raison = v; ch = true; n++; } if (ch) saveMatch(m); }
+    toast(`Motif renommé${n ? ` · ${n} absence(s) mise(s) à jour` : ''}`);
+  }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
   else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
   else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
@@ -2031,6 +2050,9 @@ document.addEventListener('click', async ev => {
     case 'phDel': { const u = usagePh(d.k); if (u.m || u.c) { toast(`Impossible : ${u.m} match(s) et ${u.c} date(s) du calendrier sont dans « ${phN(d.k)} »`); break; }
       if (S.PHASES.length <= 1) { toast('Il faut garder au moins une phase'); break; }
       const nom = phN(d.k); st.cfg.phasesListe = S.PHASES.filter(x => x !== d.k); const P = { ...(st.cfg.phases || {}) }; delete P[d.k]; st.cfg.phases = P; saveCfg(); render(); toast(`« ${nom} » supprimée`); break; }
+    case 'raiAdd': { const v = ($('#rai-new')?.value || '').trim(); if (!v) { toast('Écrivez le motif à ajouter'); break; } if (raisons().includes(v)) { toast(`« ${v} » existe déjà`); break; } st.cfg.raisons = [...raisons(), v]; saveCfg(); render(); toast(`« ${v} » ajouté`); break; }
+    case 'raiDel': { const L = [...raisons()], r = L[+d.i]; if (L.length <= 1) { toast('Il faut garder au moins un motif'); break; } L.splice(+d.i, 1); st.cfg.raisons = L; saveCfg(); render(); toast(`« ${r} » retiré du menu`); break; }
+    case 'raiMv': { const L = [...raisons()], i = +d.i, j2 = i + +d.d; if (j2 < 0 || j2 >= L.length) break; [L[i], L[j2]] = [L[j2], L[i]]; st.cfg.raisons = L; saveCfg(); render(); break; }
     case 'phMv': { const L = [...S.PHASES], i = L.indexOf(d.k), j = i + +d.d; if (i < 0 || j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; st.cfg.phasesListe = L; saveCfg(); render(); break; }
     case 'selJ': if (!d.id) selJ.clear(); else if (selJ.has(d.id)) selJ.delete(d.id); else selJ.add(d.id); garderSelJ(); render(); break;
     case 'cmode': st.cmp.mode = d.k; render(); break;
