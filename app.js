@@ -15,6 +15,11 @@ const RAISONS = ['Blessure', 'Malade', 'Scolaire', 'Personnel', 'Non convoqué',
 // motifs d'absence : modifiables dans Réglages › Motifs d'absence, ou en ajoutant un « nouveau motif » depuis une absence
 const raisons = () => Array.isArray(st.cfg.raisons) && st.cfg.raisons.length ? st.cfg.raisons : RAISONS;
 const optsRaisons = cur => [...raisons(), ...(cur && !raisons().includes(cur) ? [cur] : [])].map(r => `<option value="${esc(r)}" ${cur === r ? 'selected' : ''}>${esc(r)}</option>`).join('') + '<option value="__new">+ Nouveau motif…</option>';
+// blessures : précisées quand le motif est une blessure (liste enrichie avec « + Autre blessure… »)
+const BLESSURES = ['Cheville (entorse)', 'Genou', 'Cuisse / ischio-jambiers', 'Mollet / tendon d’Achille', 'Dos / lombaires', 'Épaule', 'Main / doigt / poignet', 'Commotion / choc à la tête', 'Autre'];
+const blessures = () => Array.isArray(st.cfg.blessures) && st.cfg.blessures.length ? st.cfg.blessures : BLESSURES;
+const estBlessure = r => /bless/i.test(r || '');
+const optsBlessures = cur => [...blessures(), ...(cur && !blessures().includes(cur) ? [cur] : [])].map(b => `<option value="${esc(b)}" ${cur === b ? 'selected' : ''}>${esc(b)}</option>`).join('') + '<option value="__new">+ Autre blessure…</option>';
 const usageRaison = r => st.matchs.reduce((n, m) => n + Object.values(m.absences || {}).filter(a => a.raison === r).length, 0);
 
 const $ = s => document.querySelector(s);
@@ -1598,8 +1603,9 @@ function vJoueur(id) {
   // matchs de la période où il n'a pas joué : une ligne chacun, avec le motif d'absence
   const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && (m.absences?.[id] || j.actif !== false));
   const ligAbs = m => { const ab = m.absences?.[id] || {}, ed = canEdit();
-    const txt = ab.raison ? `<b>Absent</b> · ${esc(ab.raison)}${ab.note ? ' · ' + esc(ab.note) : ''}` : `<b class="abs-manq">Pas joué · absence manquante</b>`;
-    const choix = ed ? `<select class="abs-sel" data-abs="${esc(m.id)}|${esc(id)}" aria-label="Motif d’absence"><option value="">${ab.raison ? 'Changer le motif…' : 'Indiquer le motif…'}</option>${optsRaisons(ab.raison)}</select>` : '';
+    const bl = estBlessure(ab.raison);
+    const txt = ab.raison ? `<b>Absent</b> · ${esc(ab.raison)}${bl ? (ab.blessure ? ' · ' + esc(ab.blessure) : ' · <b class="abs-manq">blessure à préciser</b>') : ''}${ab.note ? ' · ' + esc(ab.note) : ''}` : `<b class="abs-manq">Pas joué · absence manquante</b>`;
+    const choix = ed ? `<select class="abs-sel" data-abs="${esc(m.id)}|${esc(id)}" aria-label="Motif d’absence"><option value="">${ab.raison ? 'Changer le motif…' : 'Indiquer le motif…'}</option>${optsRaisons(ab.raison)}</select>${bl ? `<select class="abs-sel abs-bl" data-bless="${esc(m.id)}|${esc(id)}" aria-label="Quelle blessure"><option value="">${ab.blessure ? 'Changer la blessure…' : 'Quelle blessure ?'}</option>${optsBlessures(ab.blessure)}</select>` : ''}` : '';
     return `<tr class="abs-r"><td class="nom"><a href="#m-${esc(m.id)}">${esc(libCode(m))} · ${esc(m.adversaire || '')}</a><small>${esc(frDate(m.date))}</small></td><td colspan="14" class="abs-c"><span class="abs-t">${txt}</span>${choix}</td></tr>`; };
   if (a.n || nonJ.length) {
     const L = a.lignes.slice().sort((x, y) => S.tri(x.m, y.m));
@@ -1945,6 +1951,12 @@ app.addEventListener('change', async ev => {
     m.presents = m.officiel.joueurs.filter(x => x.id).map(x => x.id); m.minutes = {}; m.officiel.joueurs.forEach(x => { if (x.id) m.minutes[x.id] = x.sec; });
     m.absences = {}; for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: '' }; render();
   } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
+  else if (d.bless !== undefined) {
+    const [mid, id] = d.bless.split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
+    let v = t.value;
+    if (v === '__new') { v = (prompt('Quelle blessure ?') || '').trim(); if (!v) { t.blur(); st.pending = false; render(); return; } if (!blessures().includes(v)) { st.cfg.blessures = [...blessures(), v]; saveCfg(); } }
+    m.absences = m.absences || {}; m.absences[id] = { ...m.absences[id], blessure: v }; saveMatch(m); t.blur(); st.pending = false; render(); toast('Blessure enregistrée');
+  }
   else if (d.abs !== undefined || d.absnote !== undefined) {
     const [mid, id] = (d.abs ?? d.absnote).split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
     let v = t.value;
