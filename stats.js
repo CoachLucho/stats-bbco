@@ -89,7 +89,7 @@ export const TIRS = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa'];
 export function statsMatch(m) {
   const roles = m.roles || {};
   const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
-  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, jpSans = forme(), play = forme(), defInd = {}, defZone = {};
+  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, toJ = {}, jpSans = forme(), play = forme(), defInd = {}, defZone = {};
   const ajoute = (g, rr, foul) => { addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; };
   const jl = id => (J[id] = J[id] || Z());
   for (const e of m.events || []) {
@@ -104,7 +104,7 @@ export function statsMatch(m) {
       // systèmes d'attaque (plays) : seulement les tags de rôle « système d'attaque »
       for (const s of sysA) ajoute(attSys[s] = attSys[s] || forme(), rr, foul);
       if (sysA.length) ajoute(play, rr, foul); else if (e.b === 'Jeu placé') ajoute(jpSans, rr, foul);
-      if (rr.perte) for (const t of tos) toPB[t] = (toPB[t] || 0) + 1;
+      if (rr.perte) for (const t of tos) { toPB[t] = (toPB[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: {}, bg: {} }; o.pb[t] = (o.pb[t] || 0) + 1; } }
     } else if (e.c === 'Défense') {
       possDef++;
       addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
@@ -114,7 +114,7 @@ export function statsMatch(m) {
       for (const s of sysD) ajoute(defSys[s] = defSys[s] || forme(), rr, foul);
       // chaque forme de jeu adverse est séparée en défense de zone (1-3-1…) et individuelle (tout le reste)
       const part = sysD.length ? defZone : defInd; ajoute(part[e.b] = part[e.b] || forme(), rr, foul);
-      if (rr.perte) for (const t of tos) toBG[t] = (toBG[t] || 0) + 1;
+      if (rr.perte) for (const t of tos) { toBG[t] = (toBG[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: {}, bg: {} }; o.bg[t] = (o.bg[t] || 0) + 1; } }
       if (e.b !== 'Jeu placé') ptsJR += ptsOf({ ...Z(), ...countShot(rr) });
     } else if (e.c === 'Rebond') {
       if (e.b === 'Def') { eq.rd++; for (const id of pl) jl(id).rd++; }
@@ -148,7 +148,7 @@ export function statsMatch(m) {
     roPct: ratesNous ? eq.ro / ratesNous : null
   };
   equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
-  return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG } };
+  return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG, j: toJ } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
 

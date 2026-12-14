@@ -968,20 +968,46 @@ function tablePertes(titre, o, types, div = 1, tout = null, moy = false) {
   return `<div class="deco compact"><table><thead><tr><th class="g">${titre}</th><th>${moy || div > 1 ? 'Par match' : 'Nombre'}</th><th>%</th></tr></thead><tbody>${types.map(k => `<tr><td class="nom">${esc(k)}</td><td>${F(o[k] || 0)}</td><td>${pct(o[k] || 0, tot)}</td></tr>`).join('')}<tr class="tot"><td class="nom">Total type connu</td><td>${F(tot)}</td><td>${tout ? `<span title="part des ${titre.toLowerCase()} dont le type est connu">${pct(tot, tout)} du total</span>` : ''}</td></tr></tbody></table></div>`;
 }
 // t : pertes par type ; tout : nombres totaux (tous types, connus ou non) ; div : diviseur (moyenne par match)
-function pertesVue(t, tout, ob, suffixe = '', div = 1, divC = div, moy = false) {
+function pertesVue(t, tout, ob, suffixe = '', div = 1, divC = div, moy = false, qui = '') {
   const ordre = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
   const types = [...new Set([...ordre, ...Object.keys(t.pb), ...Object.keys(t.bg)])].filter(k => t.pb[k] || t.bg[k] || ordre.includes(k));
   const ser = o => types.map(k => ({ lab: k, v: o[k] || 0 }));
   const C = x => divC > 1 ? n1(x / divC) : x;
-  return `<div class="pertes"><div>${camembert('Balles perdues', 'Pertes de BBCO selon leur type' + suffixe, ser(t.pb), types, ob.pb, div, C(tout.pb))}${tablePertes('Balles perdues', t.pb, types, div, tout.pb, moy)}</div>
-  <div>${camembert('Ballons gagnés', 'Pertes adverses provoquées, selon leur type' + suffixe, ser(t.bg), types, ob.bg, div, C(tout.bg))}${tablePertes('Ballons gagnés', t.bg, types, div, tout.bg, moy)}</div></div>`;
+  return `<div class="pertes"><div>${camembert('Balles perdues', (qui ? `Pertes de ${qui} selon leur type` : 'Pertes de BBCO selon leur type') + suffixe, ser(t.pb), types, ob.pb, div, C(tout.pb))}${tablePertes('Balles perdues', t.pb, types, div, tout.pb, moy)}</div>
+  <div>${camembert('Ballons gagnés', (qui ? `Pertes adverses provoquées par ${qui}, selon leur type` : 'Pertes adverses provoquées, selon leur type') + suffixe, ser(t.bg), types, ob.bg, div, C(tout.bg))}${tablePertes('Ballons gagnés', t.bg, types, div, tout.bg, moy)}</div></div>`;
 }
 function pertesHtml(m) {
   const ob = Object.fromEntries(objectifsMatch(m).filter(o => o.k === 'bg' || o.k === 'pb').map(o => [o.k, o]));
   const t = m.stats.to, e = m.stats.equipe, som = o => Object.values(o).reduce((s, x) => s + x, 0);
   const manq = (e.pb || 0) - som(t.pb), manqBG = (e.bg || 0) - som(t.bg);
   const note = manq > 0 || manqBG > 0 ? `<div class="issue">${[manq > 0 ? manq + ' balle(s) perdue(s)' : '', manqBG > 0 ? manqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} sans type : comptés au centre des graphiques, mais pas dans les pourcentages. Précisez le type dans « À traiter ».</div>` : '';
-  return note + pertesVue(t, { pb: e.pb || 0, bg: e.bg || 0 }, ob);
+  if (modePertes() === 'j') {
+    const ids = idsPertes([m]), P = pertesJ([m], ids), mq = P.pb - som(P.t.pb), mqBG = P.bg - som(P.t.bg);
+    const noteJ = mq > 0 || mqBG > 0 ? `<div class="issue">${[mq > 0 ? mq + ' balle(s) perdue(s)' : '', mqBG > 0 ? mqBG + ' ballon(s) gagné(s)' : ''].filter(Boolean).join(' et ')} de ${esc(quiPertes(ids))} sans type : comptés au centre des graphiques, mais pas dans les pourcentages.</div>` : '';
+    return barrePertes([m]) + noteJ + pertesVue(P.t, { pb: P.pb, bg: P.bg }, {}, '', 1, 1, false, esc(quiPertes(ids)));
+  }
+  return barrePertes([m]) + note + pertesVue(t, { pb: e.pb || 0, bg: e.bg || 0 }, ob);
+}
+// pertes par joueur : équipe ou joueurs choisis (même groupe que dans Saison › Joueurs et Comparer ; aucun choisi = tous les joueurs)
+const modePertes = () => st.tab.pertesQ === 'j' ? 'j' : 'eq';
+const idsPertes = ms => st.joueurs.filter(j => retenu(j.id) && ms.some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999)).map(j => j.id);
+const quiPertes = ids => !selJ.size ? 'tous les joueurs' : ids.length <= 3 ? ids.map(id => (jById(id)?.prenom || id).split(' ')[0]).join(', ') : ids.length + ' joueurs choisis';
+function barrePertes(ms) {
+  const j = modePertes() === 'j';
+  return `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${[['eq', 'Équipe'], ['j', 'Par joueur']].map(([k, l]) => `<button class="${modePertes() === k ? 'on' : ''}" data-act="ptab" data-v="pertesQ" data-k="${k}">${l}</button>`).join('')}</span>${j ? '<span class="mut">Un joueur ou un groupe : touchez les noms.</span>' : ''}</div>${j ? barreSelJ(ms, 'Joueurs choisis') : ''}`;
+}
+// types de pertes (matchs avec types saisis) et totaux (tous les matchs où la stat est connue) des joueurs ids
+function pertesJ(ms, ids) {
+  const t = { pb: {}, bg: {} }; let pb = 0, bg = 0, nC = 0, nT = 0;
+  const add = (o, x) => { for (const [k, v] of Object.entries(x || {})) o[k] = (o[k] || 0) + v; };
+  for (const m of ms) {
+    const joue = ids.filter(id => m.stats?.joueurs?.[id]); if (!joue.length) continue;
+    const S_ = joue.map(id => m.stats.joueurs[id]);
+    if (S_.some(s => s.pb != null)) { nC++; for (const s of S_) { pb += s.pb || 0; bg += s.bg || 0; } }
+    const tj = m.source !== 'excel' && m.stats?.to;
+    if (tj && Object.values({ ...tj.pb, ...tj.bg }).some(v => v > 0)) { nT++; for (const id of joue) { add(t.pb, tj.j?.[id]?.pb); add(t.bg, tj.j?.[id]?.bg); } }
+  }
+  return { t, pb, bg, nC, nT };
 }
 function traiterHtml(m) {
   const tout = aTraiter(m, true), actifs = tout.filter(x => !x.ign), ign = tout.filter(x => x.ign);
@@ -1223,9 +1249,9 @@ function tableJoueursSaison(ms, msPrev) {
 let selJ = (() => { try { return new Set(JSON.parse(localStorage.getItem('bbco-selJ') || '[]')); } catch (e) { return new Set(); } })();
 const garderSelJ = () => { try { localStorage.setItem('bbco-selJ', JSON.stringify([...selJ])); } catch (e) { } };
 const retenu = id => !selJ.size || selJ.has(id);
-function barreSelJ(ms) {
+function barreSelJ(ms, titre = 'Joueurs comparés') {
   const J = st.joueurs.filter(j => ms.some(m => m.stats?.joueurs?.[j.id])).sort((x, y) => (x.num ?? 999) - (y.num ?? 999));
-  return `<div class="selj"><span class="lab">Joueurs comparés</span><span class="chips">${J.map(j => `<button class="chip ${selJ.has(j.id) ? 'on' : ''}" data-act="selJ" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="selJ" data-id="" ${selJ.size ? '' : 'disabled'}>Tous</button><span class="mut">${selJ.size ? `${selJ.size} joueur(s) choisi(s)` : 'Tous les joueurs (touchez des noms pour n’en comparer que certains)'}</span></div>`;
+  return `<div class="selj"><span class="lab">${titre}</span><span class="chips">${J.map(j => `<button class="chip ${selJ.has(j.id) ? 'on' : ''}" data-act="selJ" data-id="${esc(j.id)}">${esc(j.num ?? '')} ${esc((j.prenom || nomJ(j)).split(' ')[0])}</button>`).join('')}</span><button class="mini ghost" data-act="selJ" data-id="" ${selJ.size ? '' : 'disabled'}>Tous</button><span class="mut">${selJ.size ? `${selJ.size} joueur(s) choisi(s)` : 'Tous les joueurs (touchez des noms pour n’en comparer que certains)'}</span></div>`;
 }
 function joueursSaison(ms, msPrev) {
   const v = st.tab.saisonJ === 'rep' ? 'rep' : 'tab', une = statPM(v === 'rep');
@@ -1350,7 +1376,12 @@ function pertesSaison(ms, e) {
   const pb = {}, bg = {};
   for (const m of typ) { for (const [k, v] of Object.entries(m.stats.to.pb || {})) pb[k] = (pb[k] || 0) + v; for (const [k, v] of Object.entries(m.stats.to.bg || {})) bg[k] = (bg[k] || 0) + v; }
   const intro = `<p class="mut" style="margin:0 0 10px">Au centre : ${tot ? 'total' : 'moyenne par match'} de toutes les balles perdues / ballons gagnés (${e.n} match(s)), avec l’objectif. Pourcentages et tableaux : types connus, saisis sur ${typ.length} match(s)${typ.length ? ' (' + typ.map(m => esc(libCode(m) + ' ' + (m.adversaire || ''))).join(', ') + ')' : ''}${tot ? '' : ', en moyenne sur ces ' + typ.length + ' match(s) seulement'} ; « du total » : part des pertes de la période dont le type est connu.</p>`;
-  return basculeMT() + intro + pertesVue({ pb, bg }, { pb: e.tot.pb, bg: e.tot.bg }, ob, '', tot ? 1 : Math.max(1, typ.length), tot ? 1 : e.n, !tot);
+  if (modePertes() === 'j') {
+    const ids = idsPertes(ms), P = pertesJ(ms, ids), qui = quiPertes(ids);
+    const introJ = `<p class="mut" style="margin:0 0 10px">${esc(qui.replace(/^./, x => x.toUpperCase()))}. Au centre : ${tot ? 'total' : 'moyenne par match'} de leurs balles perdues / ballons gagnés (${P.nC} match(s) joué(s)). Pourcentages et tableaux : types connus, saisis sur ${P.nT} match(s)${tot ? '' : ', en moyenne sur ces ' + P.nT + ' match(s) seulement'} ; « du total » : part de leurs pertes dont le type est connu.</p>`;
+    return barrePertes(ms) + basculeMT() + introJ + pertesVue(P.t, { pb: P.pb, bg: P.bg }, {}, '', tot ? 1 : Math.max(1, P.nT), tot ? 1 : Math.max(1, P.nC), !tot, esc(qui));
+  }
+  return barrePertes(ms) + basculeMT() + intro + pertesVue({ pb, bg }, { pb: e.tot.pb, bg: e.tot.bg }, ob, '', tot ? 1 : Math.max(1, typ.length), tot ? 1 : e.n, !tot);
 }
 // ---------------- vue : comparer ----------------
 const MET_EQ = [['Points marqués', e => e.pts], ['Points encaissés', e => e.ptsAdv, 1], ['Encaissés jeu rapide', e => e.ptsJR, 1], ['Rendement off.', e => e.rendOff], ['Rendement déf.', e => e.rendDef, 1], ['% 2 pts', e => e.tot.a2 ? e.tot.m2 / e.tot.a2 : null, 0, 1], ['% 3 pts', e => e.tot.a3 ? e.tot.m3 / e.tot.a3 : null, 0, 1], ['% LF', e => e.tot.lfa ? e.tot.lfm / e.tot.lfa : null, 0, 1], ['Rebonds déf.', e => e.avg.rd], ['% rebonds déf.', e => e.rdPct, 0, 1], ['Rebonds off.', e => e.avg.ro], ['% rebonds off.', e => e.roPct, 0, 1], ['Ballons gagnés', e => e.avg.bg], ['Balles perdues', e => e.avg.pb, 1], ['PB par possession', e => e.pbPoss, 1], ['Fautes provoquées', e => e.avg.fp], ['Éval', e => e.ev]];
