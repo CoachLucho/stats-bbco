@@ -85,6 +85,7 @@ function addShot(o, rr) {
   o.lfm += (rr.lf1m || 0) + (rr.lf2m || 0) + (rr.lf3m || 0);
   o.lfa += (rr.lf1m || 0) + (rr.lf2m || 0) + (rr.lf3m || 0) + (rr.lf1r || 0) + (rr.lf2r || 0) + (rr.lf3r || 0);
 }
+export const TIRS = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa'];
 export function statsMatch(m) {
   const roles = m.roles || {};
   const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
@@ -120,6 +121,12 @@ export function statsMatch(m) {
       else if (e.b === 'Off') { eq.ro++; for (const id of pl) jl(id).ro++; }
       else { roAdv++; pts2c += rr.adv1 ? 1 : rr.adv2 ? 2 : rr.adv3 ? 3 : 0; }
     }
+  }
+  // corrections de points et de tirs reprises de l'Excel du match (onglet Récap) : écarts par joueur ;
+  // le total équipe des tirs devient alors la somme des joueurs, comme dans l'Excel
+  if (m.corrTirs) {
+    for (const [id, c] of Object.entries(m.corrTirs)) { const s = jl(id); for (const k of TIRS) if (c[k]) s[k] = Math.max(0, s[k] + c[k]); }
+    for (const k of TIRS) eq[k] = Object.values(J).reduce((a, s) => a + (s[k] || 0), 0);
   }
   const off = m.officiel || {};
   const joueurs = {};

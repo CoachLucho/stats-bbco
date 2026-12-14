@@ -726,7 +726,7 @@ function vMatch(id) {
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
   if (tab === 'synthese') h += synthEquipe(m);
-  if (tab === 'joueurs') h += tableJoueursMatch(m);
+  if (tab === 'joueurs') h += (m.corrTirs ? `<p class="mut" style="margin:0 0 8px">Points et tirs corrigés d’après l’Excel du match : ${Object.keys(m.corrTirs).map(i => esc(jById(i)?.prenom || i)).join(', ')}.</p>` : '') + tableJoueursMatch(m);
   if (tab === 'formes') h += formesHtml(m);
   if (tab === 'pertes') h += pertesHtml(m);
   if (tab === 'visuel') h += paquet('#vis canvas', `Match ${libMatch(m)}`, 'Tout le match en une fois') + '<div id="vis">' + [['cv-match', 'Match', MW, MH, `Match ${libMatch(m)}`], ...(m.source === 'excel' || m.source === 'feuille' ? [] : [['cv-sys', 'Formes de jeu et systèmes (attaque et défense)', MW, MH, `Formes de jeu ${libMatch(m)}`]])].map(([idc, t, w, hh, nom]) => `<div class="card" style="margin-bottom:16px"><h3>${t}</h3><canvas id="${idc}" data-nom="${esc(nom)}" width="${w}" height="${hh}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="${idc}" data-nom="${esc(nom)}">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="${idc}" data-nom="${esc(nom)}">Partager</button></div></div>`).join('') + '</div>';
@@ -2123,6 +2123,10 @@ function restaurer(file) {
       ecrire('joueurs/' + j.id, out); n++; }
     for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); m.saison = m.saison || SAISON_1; ecrire('matchs/' + m.id, m); n++; }
     for (const c of d.calendrier || []) { c.saison = c.saison || SAISON_1; ecrire('calendrier/' + c.id, c); n++; }
+    // fichier de corrections : n'ajoute que les écarts de points et de tirs aux matchs existants, le reste du match est gardé
+    for (const [id, corr] of Object.entries(d.corrTirs || {})) {
+      const m = st.all.m.find(x => x.id === id); if (!m || m.source === 'excel' || m.source === 'feuille') continue;
+      const out = { ...m, corrTirs: corr }; delete out.stats; out.stats = S.statsMatch(out); ecrire('matchs/' + id, out); n++; }
     toast(`${n} élément(s) restauré(s)`);
   }).catch(() => toast('Fichier de sauvegarde illisible'));
 }
