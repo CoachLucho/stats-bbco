@@ -154,6 +154,7 @@ const connu = (s, k) => s[PAIRE[k] || k] != null && s[k] != null;
 const complet = s => s.a2 != null && s.rd != null && s.pb != null;
 export function aggJoueur(matchs, id) {
   const tot = Z(), nk = Z(), evT = Z(); let n = 0, nMin = 0, sec = 0, pts = 0, nEv = 0; const lignes = [];
+  const effN = {}, effD = {}; const addE = (k, v, t) => { effN[k] = (effN[k] || 0) + v; effD[k] = (effD[k] || 0) + t; }; // efficacité : stat ÷ minutes des matchs où les deux sont connues
   for (const m of matchs) {
     const s = m.stats && m.stats.joueurs && m.stats.joueurs[id];
     if (!s) continue;
@@ -161,10 +162,11 @@ export function aggJoueur(matchs, id) {
     pts += s.pts ?? ptsOf(s);
     if (complet(s)) { nEv++; SUMK.forEach(k => evT[k] += s[k] || 0); }
     if (s.sec != null) { nMin++; sec += s.sec; }
+    if (s.sec > 0) { SUMK.forEach(k => { if (connu(s, k)) addE(k, s[k] || 0, s.sec); }); addE('pts', s.pts ?? ptsOf(s), s.sec); if (s.ev != null) addE('ev', s.ev, s.sec); }
     lignes.push({ m, s });
   }
   const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
-  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? evalOf(evT) / nEv : (n ? null : 0), nEv, sec: nMin ? sec / nMin : null, nMin, lignes };
+  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? evalOf(evT) / nEv : (n ? null : 0), nEv, effN, effD, sec: nMin ? sec / nMin : null, nMin, lignes };
 }
 export function aggEquipe(matchs) {
   const n = matchs.length; const tot = Z(), nk = Z(); let pts = 0, ptsAdv = 0, ptsP = 0, ptsAdvP = 0, poss = 0, possDef = 0, nPoss = 0, v = 0, d = 0, ev = 0, nEv = 0;
