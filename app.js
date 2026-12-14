@@ -250,6 +250,15 @@ function aTraiter(m, tout = false) {
   return out.filter(x => !ignoree(m, x));
 }
 
+// documents du match : ceux qu'on a (en gris), ceux qui manquent et les minutes non comptées (pastilles jaunes)
+function docsMatch(m, horsCal) {
+  const o = m.officiel || {}, res = Array.isArray(o.joueurs) && o.joueurs.length > 0, feu = Array.isArray(o.qt) && o.qt.some(Boolean), csv = m.source === 'csv';
+  const ont = m.source === 'excel' ? ['Repris de l’Excel'] : [csv && 'CSV', res && 'résumé', feu && 'feuille'].filter(Boolean);
+  const manque = [m.source !== 'excel' && !csv && 'CSV manquant', !res && 'Résumé manquant', !feu && 'Feuille manquante'].filter(Boolean);
+  if (res && m.minutes && Object.keys(m.minutes).length && !minutesOK(m)) manque.push('Minutes non comptées');
+  const txt = ont.join(' + ').replace(/^./, x => x.toUpperCase()) + (horsCal ? ' · hors calendrier' : '');
+  return `<span class="docs-m">${txt ? `<span>${esc(txt)}</span>` : ''}${manque.map(x => `<span class="doc-a">${esc(x)}</span>`).join('')}</span>`;
+}
 // ---------------- vue : matchs ----------------
 function vMatchs() {
   // tout le calendrier connu (joués et à jouer) + les matchs enregistrés hors calendrier
@@ -276,7 +285,7 @@ function vMatchs() {
     if (m) {
       const e = m.stats?.equipe || {}; const res = e.pts > e.ptsAdv ? 'V' : e.pts < e.ptsAdv ? 'D' : 'N';
       const t = ed ? aTraiter(m).length : 0;
-      return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'">${titre}<td>${lieu}</td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${m.source === 'excel' ? 'Repris de l’Excel' : m.source === 'feuille' ? 'Résumé + feuille (sans CSV)' : 'CSV + feuille'}${!m.minutes || !Object.keys(m.minutes).length ? ' · minutes manquantes' : m.minutesOK ? '' : ' · minutes non comptées'}${c ? '' : ' · hors calendrier'}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
+      return head + `<tr style="cursor:pointer" onclick="location.hash='m-${esc(m.id)}'">${titre}<td>${lieu}</td><td><b class="${res === 'V' ? 'ok' : 'bad'}">${res}</b> ${e.pts ?? '–'} - ${e.ptsAdv ?? '–'}</td><td class="mut">${docsMatch(m, !c)}</td><td>${t ? `<span class="pill">${t} à traiter</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     }
     if (l.date && l.date < auj) {
       nManq++;
