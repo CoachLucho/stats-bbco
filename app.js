@@ -2017,6 +2017,55 @@ function compresse(file, max, type = 'image/jpeg', q = .82) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => { const r = Math.min(1, max / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round(i.width * r); c.height = Math.round(i.height * r); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL(type, q)); URL.revokeObjectURL(i.src); }; i.onerror = rej; i.src = URL.createObjectURL(file); });
 }
 
+// ---------------- recadrage de la photo d'un joueur ----------------
+// même format que le cadre photo du bilan joueur (608 × 610, cards.js)
+const CROP_W = 608, CROP_H = 610;
+function recadrer(file, id) {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => ouvrirCrop(img, id, url); img.onerror = () => { URL.revokeObjectURL(url); toast('Image illisible'); }; img.src = url;
+}
+function ouvrirCrop(img, id, url) {
+  const j0 = jById(id); const F = Math.min(340, innerWidth - 72), FH = Math.round(F * CROP_H / CROP_W);
+  const ov = document.createElement('div'); ov.id = 'crop';
+  ov.innerHTML = `<div class="crop-b"><span class="lab">Photo du bilan</span><h3>${esc(j0 ? nomJ(j0) : '')}</h3><p class="mut">Faites glisser la photo pour placer le joueur dans le cadre. Zoomez avec le curseur, la molette ou deux doigts.</p>
+    <div class="crop-f" style="width:${F}px;height:${FH}px;border-radius:${Math.round(F * 40 / CROP_W)}px"><canvas width="${F * 2}" height="${FH * 2}"></canvas></div>
+    <div class="crop-zr"><span>−</span><input type="range" min="1" max="8" step="0.01" value="1" class="crop-z" aria-label="Zoom"><span>+</span></div>
+    <div class="row crop-a"><button class="ghost" data-c="non">Annuler</button><button data-c="ok">Enregistrer</button></div></div>`;
+  document.body.append(ov);
+  const cv = ov.querySelector('canvas'), ctx = cv.getContext('2d'), z = ov.querySelector('.crop-z'), W = cv.width, H = cv.height;
+  let s = 1, cx = img.width / 2, cy = img.height / 2; // s : zoom ; (cx, cy) : centre du cadre, en pixels de l'image
+  const k = (w, h) => Math.max(w / img.width, h / img.height) * s;
+  const borne = () => { const kk = k(W, H), hw = W / 2 / kk, hh = H / 2 / kk; cx = Math.min(Math.max(cx, hw), img.width - hw); cy = Math.min(Math.max(cy, hh), img.height - hh); };
+  const peint = (c, w, h) => { const kk = k(w, h); c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.imageSmoothingQuality = 'high'; c.drawImage(img, w / 2 - cx * kk, h / 2 - cy * kk, img.width * kk, img.height * kk); };
+  const draw = () => { borne(); peint(ctx, W, H); z.value = s; };
+  const zoom = v => { s = Math.min(8, Math.max(1, v)); draw(); };
+  draw();
+  z.addEventListener('input', () => zoom(+z.value));
+  const fr = ov.querySelector('.crop-f'), pts = new Map(); let d0 = 0, s0 = 1;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  fr.addEventListener('pointerdown', e => { fr.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { d0 = dist(); s0 = s; } fr.classList.add('tient'); });
+  fr.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 1) { const kk = k(W, H) / (W / F); cx -= (e.clientX - p.x) / kk; cy -= (e.clientY - p.y) / kk; }
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 2 && d0) { s = Math.min(8, Math.max(1, s0 * dist() / d0)); }
+    draw();
+  });
+  const lache = e => { pts.delete(e.pointerId); d0 = 0; if (!pts.size) fr.classList.remove('tient'); };
+  fr.addEventListener('pointerup', lache); fr.addEventListener('pointercancel', lache);
+  fr.addEventListener('wheel', e => { e.preventDefault(); zoom(s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  const fermer = () => { ov.remove(); URL.revokeObjectURL(url); document.removeEventListener('keydown', clavier); };
+  const clavier = e => { if (e.key === 'Escape') fermer(); };
+  document.addEventListener('keydown', clavier);
+  ov.addEventListener('click', e => {
+    const c = e.target.closest('[data-c]')?.dataset.c; if (e.target === ov || c === 'non') { fermer(); return; }
+    if (c !== 'ok') return;
+    const oc = document.createElement('canvas'); oc.width = CROP_W; oc.height = CROP_H; peint(oc.getContext('2d'), CROP_W, CROP_H);
+    const j = { ...jById(id), photo: oc.toDataURL('image/jpeg', .85) }; const i = st.joueurs.findIndex(x => x.id === j.id); if (i >= 0) st.joueurs[i] = j;
+    saveJoueur(j); fermer(); st.pending = false; render(); toast('Photo enregistrée');
+  });
+}
+
 // ---------------- interactions ----------------
 
 app.addEventListener('change', async ev => {
@@ -2074,7 +2123,7 @@ app.addEventListener('change', async ev => {
     const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
     saveJoueur(j);
-  } else if (d.photo && t.files[0]) { try { const j = { ...jById(d.photo), photo: await compresse(t.files[0], 520) }; const i = st.joueurs.findIndex(x => x.id === j.id); if (i >= 0) st.joueurs[i] = j; saveJoueur(j); t.value = ''; t.blur(); st.pending = false; render(); toast('Photo enregistrée'); } catch (e) { toast('Image illisible'); } }
+  } else if (d.photo && t.files[0]) { const f = t.files[0]; t.value = ''; t.blur(); recadrer(f, d.photo); }
   else if (d.logo && t.files[0]) {
     try {
       // WebP garde la transparence et pèse bien moins lourd que le PNG ; à défaut, PNG plus petit
