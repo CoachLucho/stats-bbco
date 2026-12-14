@@ -194,7 +194,7 @@ export function aggEquipe(matchs) {
     n, nk, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: nPoss ? poss / nPoss : (n ? null : 0),
     rendOff: poss ? ptsP / poss : null, rendDef: possDef ? ptsAdvP / possDef : null,
     pbPoss: poss ? pbP / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
-    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv
+    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv, nPoss, nJR: jr.length, n2c: c2.length
   };
 }
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
