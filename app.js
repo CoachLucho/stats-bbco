@@ -581,6 +581,17 @@ function statsFeuille(m) {
   for (const id of m.presents || []) if (!joueurs[id]) joueurs[id] = { ...ligneF({}), pts: 0, ev: null, sec: null };
   const t = o.nous || {}, eq = { ...ligneF(t), fp: o.fautesAdv ?? null }; // fautes provoquées = fautes de l'adversaire
   const equipe = { ...eq, pts: o.ptsNous ?? t.pts ?? null, ptsAdv: o.ptsEux ?? null, ptsTags: o.ptsNous ?? null, ptsAdvTags: o.ptsEux ?? null, ptsJR: null, pts2c: null, poss: null, possDef: null, rdPct: null, roPct: null, ev: null, fpTags: null };
+  // balles perdues saisies à la main par joueur et par type (match sans CSV) : la saisie couvre tout le match, un joueur sans ligne = 0
+  if (m.pertesMan) {
+    const to = { pb: {}, bg: {}, j: {} }; let tot = 0;
+    for (const id of Object.keys(joueurs)) joueurs[id].pb = 0;
+    for (const [id, T] of Object.entries(m.pertesMan)) {
+      if (!joueurs[id]) joueurs[id] = { ...ligneF({}), pts: 0, ev: null, sec: null };
+      const n = Object.values(T).reduce((a, v) => a + (+v || 0), 0); joueurs[id].pb = n; tot += n; to.j[id] = { pb: {}, bg: {} };
+      for (const [k, v] of Object.entries(T)) if (+v) { to.pb[k] = (to.pb[k] || 0) + +v; to.j[id].pb[k] = +v; }
+    }
+    equipe.pb = tot; return { joueurs, equipe, to };
+  }
   return { joueurs, equipe };
 }
 function construireFeuille(R, Fe, def = {}) {
@@ -729,7 +740,7 @@ function vMatch(id) {
   const tab = st.tab[id] || 'synthese';
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
-  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' || m.source === 'feuille' ? [] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
+  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : m.source === 'feuille' ? [['pertes', 'Pertes de balle']] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
   let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
@@ -976,7 +987,24 @@ function pertesVue(t, tout, ob, suffixe = '', div = 1, divC = div, moy = false, 
   return `<div class="pertes"><div>${camembert('Balles perdues', (qui ? `Pertes de ${qui} selon leur type` : 'Pertes de BBCO selon leur type') + suffixe, ser(t.pb), types, ob.pb, div, C(tout.pb))}${tablePertes('Balles perdues', t.pb, types, div, tout.pb, moy)}</div>
   <div>${camembert('Ballons gagnés', (qui ? `Pertes adverses provoquées par ${qui}, selon leur type` : 'Pertes adverses provoquées, selon leur type') + suffixe, ser(t.bg), types, ob.bg, div, C(tout.bg))}${tablePertes('Ballons gagnés', t.bg, types, div, tout.bg, moy)}</div></div>`;
 }
+const TYPES_PM = ['Arrêt / Départ', 'Dribble', 'Transmition', 'Autre'];
+function saisiePertes(m) {
+  const P = m.pertesMan || {}, o = m.officiel || {}, numF = id => (o.joueurs || []).find(p => p.id === id)?.num;
+  const ids = [...new Set([...(m.presents || []), ...Object.keys(P)])].sort((a, b) => (numF(a) ?? jById(a)?.num ?? 99) - (numF(b) ?? jById(b)?.num ?? 99));
+  const som = id => TYPES_PM.reduce((a, k) => a + (+(P[id]?.[k]) || 0), 0), col = k => ids.reduce((a, id) => a + (+(P[id]?.[k]) || 0), 0), tot = ids.reduce((a, id) => a + som(id), 0);
+  const ed = canEdit();
+  return `<section class="grp pman-s" style="margin-bottom:16px"><h4><span>Balles perdues saisies à la main</span><span>match sans CSV</span></h4><div class="cmp-in">
+    <p class="mut" style="margin:0 0 8px">Nombre de balles perdues de chaque joueur, par type. Un joueur laissé vide compte pour 0 dès qu’une case est remplie. Les ballons gagnés restent inconnus sur ce match.</p>
+    <div class="deco scroll serre"><table class="pman-t"><thead><tr><th>#</th><th class="g">Joueur</th>${TYPES_PM.map(k => `<th>${esc(k)}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+    ${ids.map(id => `<tr><td><span class="num">${esc(numF(id) ?? jById(id)?.num ?? '')}</span></td><td class="nom">${esc(jById(id) ? nomJ(jById(id)) : id)}</td>${TYPES_PM.map(k => `<td>${ed ? `<input type="number" min="0" step="1" inputmode="numeric" data-pman="${esc(m.id)}|${esc(id)}|${esc(k)}" value="${P[id]?.[k] || ''}">` : (P[id]?.[k] || '')}</td>`).join('')}<td><b data-pmt="${esc(id)}">${Object.keys(P).length ? som(id) : '–'}</b></td></tr>`).join('')}
+    <tr class="tot"><td></td><td class="nom">Total</td>${TYPES_PM.map(k => `<td><b data-pmc="${esc(k)}">${col(k)}</b></td>`).join('')}<td><b data-pmT>${tot}</b></td></tr></tbody></table></div>
+    ${ed && Object.keys(P).length ? `<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="mini ghost" data-act="pmanClr" data-id="${esc(m.id)}">Effacer la saisie</button></div>` : ''}</div></section>`;
+}
 function pertesHtml(m) {
+  if (m.source === 'feuille') return saisiePertes(m) + (m.stats?.to ? pertesHtmlT(m) : '<p class="mut">Les graphiques apparaissent dès que les balles perdues sont saisies.</p>');
+  return pertesHtmlT(m);
+}
+function pertesHtmlT(m) {
   const ob = Object.fromEntries(objectifsMatch(m).filter(o => o.k === 'bg' || o.k === 'pb').map(o => [o.k, o]));
   const t = m.stats.to, e = m.stats.equipe, som = o => Object.values(o).reduce((s, x) => s + x, 0);
   const manq = (e.pb || 0) - som(t.pb), manqBG = (e.bg || 0) - som(t.bg);
@@ -2190,6 +2218,17 @@ app.addEventListener('change', async ev => {
     const [id, k] = d.jf.split('|'); const j = { ...jById(id) };
     j[k] = k === 'num' ? (t.value === '' ? null : +t.value) : k === 'alias' ? t.value.split(',').map(s => s.trim()).filter(Boolean) : k === 'actif' ? t.checked : t.value;
     saveJoueur(j);
+  } else if (d.pman) {
+    const [mid, id, k] = d.pman.split('|'), m = st.matchs.find(x => x.id === mid); if (!m) return;
+    const v = Math.max(0, Math.round(+t.value || 0)); m.pertesMan = m.pertesMan || {};
+    if (!m.pertesMan[id] && v) m.pertesMan[id] = {};
+    if (m.pertesMan[id]) { if (v) m.pertesMan[id][k] = v; else delete m.pertesMan[id][k]; if (!Object.keys(m.pertesMan[id]).length) delete m.pertesMan[id]; }
+    if (!Object.keys(m.pertesMan).length) delete m.pertesMan;
+    saveMatch(m); st.pending = true;
+    const P = m.pertesMan || {}, q = sel => app.querySelector(sel);
+    app.querySelectorAll('[data-pmt]').forEach(b => { b.textContent = Object.keys(P).length ? Object.values(P[b.dataset.pmt] || {}).reduce((a, x) => a + x, 0) : '–'; });
+    app.querySelectorAll('[data-pmc]').forEach(b => { b.textContent = Object.values(P).reduce((a, T) => a + (T[b.dataset.pmc] || 0), 0); });
+    const T = q('[data-pmT]'); if (T) T.textContent = Object.values(P).reduce((a, T_) => a + Object.values(T_).reduce((x, y) => x + y, 0), 0);
   } else if (d.photo && t.files[0]) { const f = t.files[0]; t.value = ''; t.blur(); recadrer(f, d.photo); }
   else if (d.logo && t.files[0]) {
     try {
@@ -2240,6 +2279,9 @@ function restaurer(file) {
     for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); m.saison = m.saison || SAISON_1; ecrire('matchs/' + m.id, m); n++; }
     for (const c of d.calendrier || []) { c.saison = c.saison || SAISON_1; ecrire('calendrier/' + c.id, c); n++; }
     // fichier de corrections : n'ajoute que les écarts de points et de tirs aux matchs existants, le reste du match est gardé
+    for (const [id, pm] of Object.entries(d.pertesMan || {})) {
+      const m = st.all.m.find(x => x.id === id); if (!m || m.source !== 'feuille') continue;
+      const out = { ...m, pertesMan: pm }; out.stats = statsFeuille(out); ecrire('matchs/' + id, out); n++; }
     for (const [id, corr] of Object.entries(d.corrTirs || {})) {
       const m = st.all.m.find(x => x.id === id); if (!m || m.source === 'excel' || m.source === 'feuille') continue;
       const out = { ...m, corrTirs: corr }; delete out.stats; out.stats = S.statsMatch(out); ecrire('matchs/' + id, out); n++; }
@@ -2323,6 +2365,7 @@ document.addEventListener('click', async ev => {
       st.cmp.ouvert = ''; render(); break; }
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
+    case 'pmanClr': { const m = st.matchs.find(x => x.id === d.id); if (m && confirm('Effacer les balles perdues saisies pour ce match ?')) { delete m.pertesMan; saveMatch(m); render(); toast('Saisie effacée'); } break; }
     case 'cdd': ev.preventDefault(); st.cmp.ouvert = st.cmp.ouvert === d.s ? '' : d.s; render(); break;
     case 'cvue': st.cmp.vue = d.k; render(); break;
     case 'cadvs': { const all = adversaires(filtre(st.matchs)).map(([k]) => k), L = st.cmp.advs || []; st.cmp.advs = d.k === '*' ? (L.length === all.length ? all.slice(0, 1) : all) : L.includes(d.k) ? L.filter(x => x !== d.k) : [...L, d.k]; render(); break; }
