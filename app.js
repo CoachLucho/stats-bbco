@@ -1089,7 +1089,26 @@ function infosHtml(m) {
   <label>Phase<br><select id="mi-phase">${optsPh(m.phase)}</select></label><label>Journée / tour<br><input id="mi-code" list="codes2" value="${esc(m.code)}" size="6"><datalist id="codes2">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
   <label class="grow">Adversaire<br><input id="mi-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="mi-date" type="date" value="${esc(m.date || '')}"></label></div>
   ${m.source === 'excel' ? `<div class="row" style="margin-top:10px"><label>Points marqués<br><input id="mi-pts" type="number" value="${m.stats.equipe.pts}"></label><label>Points encaissés<br><input id="mi-adv-pts" type="number" value="${m.stats.equipe.ptsAdv}"></label></div>` : ''}
-  <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>`;
+  <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>${canEdit() ? joueursFeuilleHtml(m) : ''}`;
+}
+// joueurs inscrits sur le match : retirer un joueur qui n'a pas joué (feuille ou résumé erronés) → il passe dans les absences
+function joueursFeuilleHtml(m) {
+  const o = m.officiel || {}, numF = id => (o.joueurs || []).find(p => p.id === id)?.num ?? jById(id)?.num ?? '';
+  const ids = [...(m.presents || [])].sort((a, b) => (+numF(a) || 99) - (+numF(b) || 99));
+  if (!ids.length) return '';
+  return `<section class="grp" style="margin-top:16px"><h4><span>Joueurs du match</span><span>${ids.length} joueur(s)</span></h4><div class="cmp-in"><p class="mut" style="margin:0 0 10px">Un joueur inscrit sur la feuille ou le résumé mais qui n’a pas joué : « N’a pas joué » le retire du match (temps de jeu, points, résumé) et le met dans les absences.</p>
+    <div class="jf-l">${ids.map(id => `<div class="jf-i"><span class="num">${esc(numF(id))}</span><span class="grow">${esc(jById(id) ? nomJ(jById(id)) : id)}</span><button class="mini ghost" data-act="retirerJ" data-id="${esc(m.id)}" data-j="${esc(id)}">N’a pas joué</button></div>`).join('')}</div></div></section>`;
+}
+function retirerJoueur(m, id) {
+  const s = m.stats?.joueurs?.[id];
+  if (m.source === 'csv' && s && S.SUMK.some(k => (s[k] || 0) > 0)) return 'Ce joueur a des actions taguées dans le CSV : retirez d’abord ses tags dans l’éditeur.';
+  m.presents = (m.presents || []).filter(x => x !== id);
+  if (m.officiel?.joueurs) m.officiel = { ...m.officiel, joueurs: m.officiel.joueurs.filter(p => p.id !== id) };
+  if (m.minutes && id in m.minutes) { m.minutes = { ...m.minutes }; delete m.minutes[id]; m.minutesTotal = Object.values(m.minutes).reduce((a, b) => a + (b || 0), 0); }
+  if (m.pertesMan?.[id]) { m.pertesMan = { ...m.pertesMan }; delete m.pertesMan[id]; }
+  if (m.corrTirs?.[id]) { m.corrTirs = { ...m.corrTirs }; delete m.corrTirs[id]; }
+  m.absences = { ...(m.absences || {}), [id]: { raison: m.absences?.[id]?.raison || '' } };
+  return '';
 }
 let tourVisuel = 0;
 async function drawVisuelMatch(id) {
@@ -2279,6 +2298,11 @@ function restaurer(file) {
     for (const m of d.matchs || []) { if (m.officiel?.qt) m.officiel.qt = m.officiel.qt.map(q => Array.isArray(q) ? { n: q[0], e: q[1] } : q); m.saison = m.saison || SAISON_1; ecrire('matchs/' + m.id, m); n++; }
     for (const c of d.calendrier || []) { c.saison = c.saison || SAISON_1; ecrire('calendrier/' + c.id, c); n++; }
     // fichier de corrections : n'ajoute que les écarts de points et de tirs aux matchs existants, le reste du match est gardé
+    for (const [id, js] of Object.entries(d.retirer || {})) {
+      const m = st.all.m.find(x => x.id === id); if (!m) continue; const out = clone(m);
+      for (const j of js) if (out.presents?.includes(j)) retirerJoueur(out, j);
+      if (out.source === 'feuille') { out.minutesOK = minutesOK(out); out.stats = statsFeuille(out); } else if (out.source !== 'excel') { out.minutesOK = minutesOK(out); out.stats = S.statsMatch(out); }
+      ecrire('matchs/' + id, out); n++; }
     for (const [id, pm] of Object.entries(d.pertesMan || {})) {
       const m = st.all.m.find(x => x.id === id); if (!m || m.source !== 'feuille') continue;
       const out = { ...m, pertesMan: pm }; out.stats = statsFeuille(out); ecrire('matchs/' + id, out); n++; }
@@ -2365,6 +2389,8 @@ document.addEventListener('click', async ev => {
       st.cmp.ouvert = ''; render(); break; }
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
+    case 'retirerJ': { const m = st.matchs.find(x => x.id === d.id), j = jById(d.j); if (!m || !confirm(`Retirer ${j ? j.prenom : d.j} de ce match et le mettre dans les absences ?`)) break;
+      const err = retirerJoueur(m, d.j); if (err) { toast(err); break; } saveMatch(m); render(); toast('Joueur retiré du match, ajouté aux absences'); break; }
     case 'pmanClr': { const m = st.matchs.find(x => x.id === d.id); if (m && confirm('Effacer les balles perdues saisies pour ce match ?')) { delete m.pertesMan; saveMatch(m); render(); toast('Saisie effacée'); } break; }
     case 'cdd': ev.preventDefault(); st.cmp.ouvert = st.cmp.ouvert === d.s ? '' : d.s; render(); break;
     case 'cvue': st.cmp.vue = d.k; render(); break;
