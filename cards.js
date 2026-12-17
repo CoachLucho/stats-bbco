@@ -394,7 +394,7 @@ export function drawOrga(c, d) {
   // logos dans un rond blanc (charte BBCO), plus de grand rectangle blanc
   if (d.logos?.bbco) rond(c, d.logos.bbco, 292, 112, 94);
   // logo U18 détouré, posé directement sur le fond rouge (logo par défaut) ; un logo importé dans Réglages garde son rond blanc
-  if (d.logos?.u18d) fit(c, d.logos.u18d, OW - 292 - 70, 14, 140, 200); else if (d.logos?.u18) rond(c, d.logos.u18, OW - 292, 112, 94);
+  if (d.logos?.u18d) { c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 16; c.shadowOffsetY = 6; fit(c, d.logos.u18d, OW - 292 - 75, 10, 150, 205); c.restore(); } else if (d.logos?.u18) rond(c, d.logos.u18, OW - 292, 112, 94);
   c.save(); c.shadowColor = 'rgba(70,0,6,.55)'; c.shadowOffsetX = 6; c.shadowOffsetY = 6;
   txt(c, d.titre, OW / 2, 118, `96px ${CO}`, '#fff', 'center', 1150);
   c.restore();
