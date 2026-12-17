@@ -1160,7 +1160,7 @@ async function drawVisuelMatch(id) {
 // ---------------- éditeur d'événements ----------------
 const GROUPES = [['Résultat', r => ['r2m', 'r2r', 'r3m', 'r3r', 'perte'].includes(r)], ['Fautes et LF', r => r === 'faute' || /^lf/.test(r || '')], ['Joueurs', r => r?.startsWith('j:')], ['Types de perte', r => r === 'to'], ['Systèmes d’attaque', r => r === 'sysA'], ['Systèmes de défense', r => r === 'sysD'], ['Points 2e chance / vide', r => /^adv/.test(r || '')], ['Autres', r => r === 'ign' || !r]];
 const BTN = { Attaque: S.BOUTONS_JEU, 'Défense': S.BOUTONS_JEU, Rebond: ['Off', 'Def', 'Off adv'] };
-let evF = { c: '', b: '', j: '', t: '' };
+let evF = { c: '', b: '', j: '', t: '', g: '' }; // g : famille de tags (bouton de la légende)
 // tags qui s'excluent : un seul résultat de tir par possession, un LF ne peut pas être marqué et raté, une seule valeur de 2e chance
 const EXCLUS = [['r2m', 'r2r', 'r3m', 'r3r'], ['lf1m', 'lf1r'], ['lf2m', 'lf2r'], ['lf3m', 'lf3r'], ['adv0', 'adv1', 'adv2', 'adv3']];
 const exclus = r => (EXCLUS.find(g => g.includes(r)) || []).filter(x => x !== r);
@@ -1181,10 +1181,10 @@ function evEditor(m, draft) {
   const estJ = r => r?.startsWith('j:');
   const boutons = evF.c ? BTN[evF.c] : [...new Set(m.events.map(e => e.b))];
   if (evF.b && !boutons.includes(evF.b)) evF.b = '';
-  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)));
+  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)) && (!evF.g || e.t.some(t => tagCls(t) === evF.g)));
   const opt = (v, cur, lab = v) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(lab)}</option>`;
   const groupesTags = GROUPES.filter(([g]) => g !== 'Joueurs').map(([g, fn]) => { const ts = tagsDe(fn); return ts.length ? `<optgroup label="${esc(g)}">${ts.map(t => opt(t, evF.t)).join('')}</optgroup>` : ''; }).join('');
-  const actif = evF.c || evF.b || evF.j || evF.t;
+  const actif = evF.c || evF.b || evF.j || evF.t || evF.g;
   z.innerHTML = `<div class="card"><div class="row filtres-ev">
     <label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => opt(c, evF.c)).join('')}</select></label>
     <label>Bouton<br><select id="evf-b"><option value="">Tous</option>${boutons.map(b => opt(b, evF.b)).join('')}</select></label>
@@ -1192,10 +1192,11 @@ function evEditor(m, draft) {
     <label>Tag<br><select id="evf-t"><option value="">Tous</option>${groupesTags}</select></label>
     ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
   <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
-  <div class="legende"><span class="tag t-ok">Tir réussi</span><span class="tag t-rate">Tir raté</span><span class="tag t-lfok">LF réussi</span><span class="tag t-lfrate">LF raté</span><span class="tag t-perte">Perte de balle</span><span class="tag t-to">Type de perte</span><span class="tag t-faute">Faute</span><span class="tag t-j">Joueur</span><span class="tag t-sys">Système</span><span class="tag t-sysd">Défense 1-3-1</span><span class="tag t-adv">Rebond off adv</span></div>
+  <div class="legende leg-f"><span class="lab">Filtrer par tag :</span>${[['t-ok', 'Tir réussi'], ['t-rate', 'Tir raté'], ['t-lfok', 'LF réussi'], ['t-lfrate', 'LF raté'], ['t-perte', 'Perte de balle'], ['t-to', 'Type de perte'], ['t-faute', 'Faute'], ['t-j', 'Joueur'], ['t-sys', 'Système'], ['t-sysd', 'Défense 1-3-1'], ['t-adv', 'Rebond off adv']].map(([k, l]) => `<button type="button" class="tag ${k}${evF.g === k ? ' on' : evF.g ? ' off' : ''}" data-evg="${k}" aria-pressed="${evF.g === k}">${l}</button>`).join('')}</div>
   <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
   for (const k of ['c', 'b', 'j', 't']) $('#evf-' + k).onchange = ev => { evF[k] = ev.target.value; evEditor(m, draft); };
-  const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '' }; evEditor(m, draft); };
+  const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '', g: '' }; evEditor(m, draft); };
+  z.querySelectorAll('[data-evg]').forEach(b => b.onclick = () => { evF.g = evF.g === b.dataset.evg ? '' : b.dataset.evg; evEditor(m, draft); });
 }
 function openEvent(m, i, draft) {
   const isNew = i < 0; const e = isNew ? { c: 'Attaque', b: 'Jeu placé', t: [] } : clone(m.events[i]);
