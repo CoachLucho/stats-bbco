@@ -101,7 +101,13 @@ const auj = () => new Date().toLocaleDateString('fr-CA');
 const ratio = (a, b) => b ? a / b : null;
 const f2 = x => x == null ? '–' : x.toFixed(2).replace('.', ',');
 const pcT = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
-const matchsAnalyses = () => N().matchs.filter(m => m.stats).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+const aPoss = m => !!(m.stats && m.stats.tot.poss);
+const aIndiv = m => !!(m.indiv && Object.keys(m.indiv).length);
+const matchsAnalyses = () => N().matchs.filter(m => m.stats && (aPoss(m) || aIndiv(m))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+// ---------- stats joueurs d'un match (posts du club, feuilles de stats…) : m.indiv = { idJoueur: { pts, reb, pd, int, ctr, ev, tm, ta, t3m, t3a, lfm, lfa, mvp } }
+const IND = [['pts', 'Pts'], ['reb', 'Reb.'], ['pd', 'Passes'], ['int', 'Int.'], ['ctr', 'Contres'], ['ev', 'Éval.']];
+const INDR = [['t', 'Tirs'], ['t3', '3 pts'], ['lf', 'LF']];
+const fr = (x, k) => x[k + 'a'] != null ? `${x[k + 'm'] ?? 0}/${x[k + 'a']}` : '';
 const lib = m => `${m.journee || ''} · ${m.adversaire || ''}`;
 const res = m => m.score && m.score.nous != null && m.score.eux != null ? (m.score.nous > m.score.eux ? 'V' : m.score.nous < m.score.eux ? 'D' : 'N') : '';
 const calDe = m => N().cal.find(c => c.id === m.id);
@@ -156,8 +162,9 @@ export function vMatchs() {
   const rows = cal.map(c => {
     const m = n.matchs.find(x => x.id === c.id), sc = c.score || m?.score, r = sc && sc.nous != null ? (sc.nous > sc.eux ? 'V' : 'D') : '';
     const titre = `<td><b>${esc(c.journee)}</b> ${logoAdv(c.adversaire)} ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
-    if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.${m.partiel ? ' <span class="doc-a">Vidéo partielle</span>' : ''}${m.parPlay ? ' <span class="doc-a">Plays seulement</span>' : ''}</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
-    if (c.date && c.date < a) return `<tr class="manque">${titre}<td><b style="color:var(--rouge)">Joué · CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button>` : ''}</td></tr>`;
+    if (m && m.stats && !aPoss(m) && !m.parPlay) return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td><span class="doc-a">Stats joueurs</span> <b style="color:var(--rouge)">CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}" onclick="event.stopPropagation()">Importer</button>` : ''}</td></tr>`;
+    if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.${m.partiel ? ' <span class="doc-a">Vidéo partielle</span>' : ''}${m.parPlay ? ' <span class="doc-a">Plays seulement</span>' : ''}${aIndiv(m) ? ' <span class="doc-a">Stats joueurs</span>' : ''}</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
+    if (c.date && c.date < a) return `<tr class="manque">${titre}<td><b style="color:var(--rouge)">Joué · CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button> <button class="mini ghost" onclick="location.hash='n-${esc(c.id)}'">Stats joueurs</button>` : ''}</td></tr>`;
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
   return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs NM3</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
@@ -167,12 +174,14 @@ export function vMatchs() {
 
 // ---------- vue : un match ----------
 export function vMatch(id) {
-  const n = N(), m = n.matchs.find(x => x.id === id); if (!m || !m.stats) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`;
-  const s = m.stats, sc = m.score || {}, pp = !!s.parPlay;
-  const tabs = [...(pp ? [] : [['cinq', 'Cinq sur le terrain']]), ['plays', 'Plays'], ...(pp ? [] : [['events', 'Événements']]), ...(H.canEdit() ? [['infos', 'Infos']] : [])];
+  const n = N(); let m = n.matchs.find(x => x.id === id);
+  if (!m) { const c = n.cal.find(x => x.id === id); if (!c || !H.canEdit()) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`; m = nouveauMatch(c); m.virtuel = true; }
+  if (!m.stats) m.stats = statsMatch(m);
+  const s = m.stats, sc = m.score || {}, pp = !!s.parPlay, sp = !aPoss(m) && !pp;
+  const tabs = [...(pp || sp ? [] : [['cinq', 'Cinq sur le terrain']]), ...(sp ? [] : [['plays', 'Plays']]), ...(aIndiv(m) || H.canEdit() ? [['joueurs', 'Joueurs']] : []), ...(pp || sp ? [] : [['events', 'Événements']]), ...(H.canEdit() && !m.virtuel ? [['infos', 'Infos']] : [])];
   const tab = tabs.some(([k]) => k === n.tab[id]) ? n.tab[id] : tabs[0][0];
   let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2>${m.partiel ? `<span class="pill or">${esc(H.libPartiel(m.partiel))}</span>` : ''}${pp ? '<span class="pill or">Plays seulement</span>' : ''}
-   <span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span></div>
+   ${s.tot.poss ? `<span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span>` : '<span class="mut" style="color:#ccc">Pas encore de CSV Donkidunk pour ce match</span>'}</div>
    ${sc.nous != null ? `<div class="score"><span style="color:${sc.nous > sc.eux ? '#7fe0a4' : '#ff8a8f'}">${sc.nous}</span> - ${sc.eux}</div>` : ''}</div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
   if (pp) h += `<div class="issue">Match saisi d’après un tableau par play (possessions, tirs pris, tirs marqués, points) : pas de cinq, ni de détail 2 pts / 3 pts, LF, pertes ou fautes.</div>`;
@@ -194,6 +203,7 @@ export function vMatch(id) {
     h += tableEff(lignes, tot, k ? 'Play · ce cinq' : 'Play');
   }
   if (tab === 'events') h += eventsHtml(m);
+  if (tab === 'joueurs') h += joueursHtml(m);
   if (tab === 'infos') h += infosHtml(m);
   return h;
 }
@@ -208,12 +218,29 @@ function eventsHtml(m) {
     return `<tr><td>${i + 2}</td><td><span class="btn-ev">${esc(e.b)}</span></td><td>${e.t.filter(t => !estCinq(t)).map(t => `<span class="tag ${cls(role(t))}">${esc(t)}</span>`).join('') || '<span class="mut">possession sans tir</span>'}</td>
     <td>${ids ? ids.map(id => `<span class="tag t-j">${esc(court(id))}</span>`).join('') + `<div class="mut" style="font-size:11px">${esc(tc[0])}</div>` : '<span class="mut">aucun cinq</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
+function nouveauMatch(c) { return { id: c.id, saison: saison(), journee: c.journee, date: c.date, adversaire: c.adversaire, domicile: c.domicile, score: c.score || null, events: [], cols: [] }; }
+const sauveMatch = m => { const { stats, virtuel, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); };
+function joueursHtml(m) {
+  const n = N(), ed = H.canEdit(), modif = ed && (n.tab[m.id + ':ed'] || !aIndiv(m)), I = m.indiv || {};
+  const J = [...n.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+  const nomJ = j => `${j.num != null ? '<span class="mut">#' + j.num + '</span> ' : ''}<b>${esc(j.prenom)}</b> ${esc(j.nom || '')}`;
+  if (modif) return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Stats des joueurs</h3>${aIndiv(m) ? `<button class="mini" data-act="n3indOk" data-id="${esc(m.id)}">Terminé</button>` : ''}</div>
+    <p class="mut">Saisissez ce que vous avez (post du club, feuille de stats…) ; une case vide = stat inconnue, elle ne compte pas dans les moyennes. Tirs, 3 pts et LF : « réussis/tentés », par exemple 7/9.</p>
+    <div class="scroll"><table class="n3-ind"><thead><tr><th class="g">Joueur</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${INDR.map(([, l]) => `<th>${l}</th>`).join('')}<th>MVP</th></tr></thead><tbody>${J.map(j => { const x = I[j.id] || {};
+      return `<tr><td class="g">${nomJ(j)}</td>${IND.map(([k]) => `<td><input inputmode="numeric" data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${x[k] ?? ''}"></td>`).join('')}${INDR.map(([k]) => `<td><input data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${fr(x, k)}" placeholder="–"></td>`).join('')}<td><input type="checkbox" data-n3ind="mvp" data-id="${esc(m.id)}" data-j="${esc(j.id)}" ${x.mvp ? 'checked' : ''}></td></tr>`; }).join('')}</tbody></table></div>
+    <p class="mut" style="margin-bottom:0">Source : <input data-n3ind="src" data-id="${esc(m.id)}" value="${esc(m.indivSrc || '')}" placeholder="ex. Instagram du club" style="width:280px"></p></div>`;
+  const L = J.filter(j => I[j.id]).map(j => ({ j, x: I[j.id] })).sort((a, b) => (b.x.pts ?? -1) - (a.x.pts ?? -1) || (b.x.ev ?? -1) - (a.x.ev ?? -1));
+  const cols = [...IND, ...INDR].filter(([k]) => L.some(({ x }) => x[k] != null || x[k + 'a'] != null));
+  const best = Object.fromEntries(IND.map(([k]) => [k, Math.max(...L.map(({ x }) => x[k] ?? -1))]));
+  return `<div class="row" style="margin-bottom:8px"><p class="mut grow" style="margin:0">${L.length} joueur(s)${m.indivSrc ? ' · source : ' + esc(m.indivSrc) : ''} · une case vide = stat non communiquée.</p>${ed ? `<button class="mini ghost" data-act="n3indEd" data-id="${esc(m.id)}">Modifier</button>` : ''}</div>
+  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(({ j, x }) => `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}${x.mvp ? ' <span class="pill or">MVP</span>' : ''}</td>${cols.map(([k]) => { const r = INDR.some(y => y[0] === k); const v = r ? fr(x, k) : x[k]; return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null || v === '' ? '<span class="mut">–</span>' : !r && L.length > 1 && v === best[k] && v > 0 ? `<span class="xb best">${v}</span>` : v}${r && x[k + 'a'] ? ` <small class="mut">${pcT(x[k + 'm'] || 0, x[k + 'a'])}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
 function infosHtml(m) {
   const sc = m.score || {}, ev = m.events || [], A = analyse(m.cols || [...new Set(ev.flatMap(e => e.t))], ev, N().joueurs);
   for (const x of A.acr) { x.choix = (m.acr || {})[x.k] || x.choix; x.sur = !!(m.acr || {})[x.k]; }
   return `<div class="card"><h3>Score officiel</h3><div class="row"><label>BBCO<br><input type="number" min="0" data-n3score="nous" data-id="${esc(m.id)}" value="${sc.nous ?? ''}" style="width:90px"></label><label>${esc(m.adversaire || 'Adversaire')}<br><input type="number" min="0" data-n3score="eux" data-id="${esc(m.id)}" value="${sc.eux ?? ''}" style="width:90px"></label></div></div>
-  ${m.parPlay ? '' : `<div class="card"><h3>Abréviations des joueurs</h3><p class="mut">Corrigez un joueur si l’abréviation a été mal reconnue : tous les cinq du match sont mis à jour.</p>${tableAcr(A.acr, 'n3acrM', m.id)}</div>`}
-  ${H.partielHtml(m, 'NM3')}<div class="card" style="margin-top:16px"><h3>Fichier</h3><p class="mut">${esc(m.fichier || '')}${m.parPlay ? ' (tableau par play)' : ''} · importé le ${esc(H.frDate(m.importe || ''))}</p><button class="ghost" data-act="n3del" data-id="${esc(m.id)}">Supprimer les stats de ce match</button></div>`;
+  ${m.parPlay || !aPoss(m) ? '' : `<div class="card"><h3>Abréviations des joueurs</h3><p class="mut">Corrigez un joueur si l’abréviation a été mal reconnue : tous les cinq du match sont mis à jour.</p>${tableAcr(A.acr, 'n3acrM', m.id)}</div>`}
+  ${aPoss(m) ? H.partielHtml(m, 'NM3') : ''}<div class="card" style="margin-top:16px"><h3>Fichier</h3><p class="mut">${m.fichier ? esc(m.fichier) + (m.parPlay ? ' (tableau par play)' : '') + ' · importé le ' + esc(H.frDate(m.importe || '')) : 'Pas de CSV Donkidunk : stats des joueurs seulement.'}</p><button class="ghost" data-act="n3del" data-id="${esc(m.id)}">Supprimer les stats de ce match</button></div>`;
 }
 function tableAcr(L, attr, mid = '', uid = '') {
   const J = [...N().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
@@ -298,7 +325,8 @@ function enregistrer(d, seul = true) {
   const ch = choixDe(d);
   // abréviations confirmées : ajoutées aux alias des joueurs pour les prochains imports
   for (const x of d.acr) { const j = jN(x.choix); if (!j) continue; const al = new Set(j.alias || []); let modif = false; for (const b of x.brut) if (![...al].some(a => norm(a) === norm(b))) { al.add(b); modif = true; } if (modif) { j.alias = [...al]; H.ecrire('nm3_joueurs/' + j.id, j); } }
-  const m = { id: c.id, saison: saison(), journee: c.journee, date: c.date, adversaire: c.adversaire, domicile: c.domicile, score: c.score || null, fichier: d.fichier, importe: auj(), cols: d.cols, events: d.events, acr: ch, cinqs: cinqsDepuis(d.tagsCinq, ch) };
+  const av = n.matchs.find(x => x.id === c.id) || {};
+  const m = { id: c.id, saison: saison(), journee: c.journee, date: c.date, adversaire: c.adversaire, domicile: c.domicile, score: av.score || c.score || null, fichier: d.fichier, importe: auj(), cols: d.cols, events: d.events, acr: ch, cinqs: cinqsDepuis(d.tagsCinq, ch), ...(av.indiv ? { indiv: av.indiv, indivSrc: av.indivSrc || '' } : {}), ...(av.partiel ? { partiel: av.partiel } : {}) };
   H.ecrire('nm3_matchs/' + m.id, m); m.stats = statsMatch(m);
   const i = n.matchs.findIndex(x => x.id === m.id); if (i >= 0) n.matchs[i] = m; else n.matchs.push(m);
   n.lot = (n.lot || []).filter(x => x.uid !== d.uid); n.cur = null;
@@ -315,16 +343,41 @@ function barreSel(cote, ids) {
   <div class="chips">${ms.map(m => `<button class="chip ${ids.includes(m.id) ? 'on' : ''}" data-act="n3sel" data-s="${cote}" data-id="${esc(m.id)}">${esc(m.journee)} ${esc(court2(m.adversaire))} <small class="${res(m) === 'V' ? 'ok' : 'bad'}">${res(m)}</small></button>`).join('')}</div></div>`;
 }
 const court2 = a => String(a || '').replace(/^(IE|AL|AS|CJF|GCO|ASPTT|C')\s*-?\s*/i, '').split(/\s+-\s+|\s+/).slice(0, 2).join(' ');
+// stats joueurs cumulées sur des matchs : par joueur et par stat, total et nombre de matchs où elle est connue
+function cumulIndiv(ms) {
+  const R = {};
+  for (const m of ms) for (const [id, x] of Object.entries(m.indiv || {})) {
+    const r = R[id] = R[id] || { id, n: 0, mvp: 0, s: {}, c: {} }; r.n++; if (x.mvp) r.mvp++;
+    for (const [k] of IND) if (x[k] != null) { r.s[k] = (r.s[k] || 0) + x[k]; r.c[k] = (r.c[k] || 0) + 1; }
+    for (const [k] of INDR) if (x[k + 'a'] != null) { r.s[k + 'm'] = (r.s[k + 'm'] || 0) + (x[k + 'm'] || 0); r.s[k + 'a'] = (r.s[k + 'a'] || 0) + x[k + 'a']; }
+  }
+  return Object.values(R);
+}
+function saisonJoueurs(sel) {
+  const n = N(), tot = n.tab.sJ === 'tot', ms = sel.filter(aIndiv), L = cumulIndiv(ms).filter(r => jN(r.id));
+  if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune stat de joueur dans ces matchs.</p></div>';
+  const val = (r, k) => r.c[k] ? (tot ? r.s[k] : r.s[k] / r.c[k]) : null, fmt = v => v == null ? '–' : tot ? String(v) : v.toFixed(1).replace('.', ',');
+  const C = Object.fromEntries(IND.map(([k]) => [k, extremes(L.map(r => (tot || r.c[k] >= 2) ? val(r, k) : null), 1)]));
+  L.sort((a, b) => (val(b, 'pts') ?? -1) - (val(a, 'pts') ?? -1));
+  const cols = INDR.filter(([k]) => L.some(r => r.s[k + 'a']));
+  return `<div class="row barre-sel" style="margin:0 0 10px"><span class="seg2">${[['moy', 'Moyennes'], ['tot', 'Totaux']].map(([k, l]) => `<button class="${(tot ? 'tot' : 'moy') === k ? 'on' : ''}" data-act="n3sj" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">${ms.length} match(s) avec des stats de joueurs</span></div>
+  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th><th>Matchs</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${cols.map(([, l]) => `<th>${l}</th>`).join('')}<th>MVP</th></tr></thead><tbody>${L.map(r => { const j = jN(r.id);
+    return `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}</td><td>${r.n}</td>${IND.map(([k]) => { const v = val(r, k); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null ? '<span class="mut">–</span>' : `<span class="xb ${C[k](v)}">${fmt(v)}</span>`}${!tot && r.c[k] && r.c[k] < r.n ? ` <small class="mut">(${r.c[k]})</small>` : ''}</td>`; }).join('')}${cols.map(([k]) => `<td>${r.s[k + 'a'] ? `${r.s[k + 'm']}/${r.s[k + 'a']} <small class="mut">${pcT(r.s[k + 'm'], r.s[k + 'a'])}</small>` : '<span class="mut">–</span>'}</td>`).join('')}<td>${r.mvp || '<span class="mut">–</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+  <p class="mut leg-ext">Stats communiquées par le club (posts, feuilles de stats) : tous les joueurs ne sont pas donnés à chaque match. Moyenne de chaque stat sur les matchs où elle est connue ; entre parenthèses, ce nombre de matchs quand il est plus petit que « Matchs ». <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon (moyennes : joueurs avec au moins 2 matchs pour cette stat).</p>`;
+}
 const idsSel = cote => { const n = N(), k = cote ? 'cmp' + cote : 'sel'; if (!Array.isArray(n[k])) n[k] = preset('tout'); return n[k].filter(id => matchsAnalyses().some(m => m.id === id)); };
 
 // ---------- vue : saison ----------
 export function vSaison() {
   const n = N(), ms = matchsAnalyses();
   if (!ms.length) return `<div class="card"><h2>Saison NM3</h2><p>Aucun match importé pour l’instant.</p></div>`;
-  const ids = idsSel(''), sel = ms.filter(m => ids.includes(m.id)), vue = n.tab.sV === 'plays' ? 'plays' : 'cinq';
+  const ids = idsSel(''), sel = ms.filter(m => ids.includes(m.id)), vue = ['plays', 'joueurs'].includes(n.tab.sV) ? n.tab.sV : 'cinq';
   let h = `<h2 style="margin-bottom:12px">Saison NM3 · ${sel.length} match(s)</h2>${barreSel('', ids)}
-  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['cinq', 'Cinq sur le terrain'], ['plays', 'Plays']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3sv" data-k="${k}">${l}</button>`).join('')}</span></div>`;
+  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['cinq', 'Cinq sur le terrain'], ['plays', 'Plays'], ['joueurs', 'Joueurs']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3sv" data-k="${k}">${l}</button>`).join('')}</span></div>`;
   if (!sel.length) return h + '<p class="mut">Choisissez au moins un match.</p>';
+  if (vue === 'joueurs') return h + saisonJoueurs(sel);
+  const sansCsv = sel.filter(m => !aPoss(m) && !m.parPlay);
+  if (sansCsv.length) h += `<p class="mut" style="margin:0 0 10px">${sansCsv.map(m => esc(m.journee)).join(', ')} : stats des joueurs seulement (pas de CSV), pas dans ce tableau.</p>`;
   const tout = cumul(sel), plays = triPlays(Object.keys(tout.play));
   if (vue === 'cinq') {
     const p = plays.includes(n.tab.sP) ? n.tab.sP : '', c = cumul(sel, p);
@@ -383,6 +436,9 @@ export function clic(d) {
     case 'n3cinq': n.tab[d.id + ':k'] = d.k; H.render(); return true;
     case 'n3evp': n.tab[d.id + ':ep'] = d.k; H.render(); return true;
     case 'n3sv': n.tab.sV = d.k; H.render(); return true;
+    case 'n3sj': n.tab.sJ = d.k; H.render(); return true;
+    case 'n3indEd': n.tab[d.id + ':ed'] = true; H.render(); return true;
+    case 'n3indOk': n.tab[d.id + ':ed'] = false; H.render(); return true;
     case 'n3cv': n.tab.cV = d.k; H.render(); return true;
     case 'n3sp': n.tab.sP = d.k; H.render(); return true;
     case 'n3sk': n.tab.sK = d.k; H.render(); return true;
@@ -413,6 +469,17 @@ export async function change(d, t) {
     m.acr = { ...(m.acr || {}), [d.n3acrm]: t.value }; m.cinqs = cinqsDepuis(Object.keys(m.cinqs || {}), m.acr);
     const j = jN(t.value); if (j) { const brut = Object.keys(m.cinqs).flatMap(acronymes).filter(a => norm(a) === d.n3acrm); const al = new Set(j.alias || []); for (const b of brut) if (![...al].some(a => norm(a) === norm(b))) al.add(b); j.alias = [...al]; H.ecrire('nm3_joueurs/' + j.id, j); }
     const { stats, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); m.stats = statsMatch(m); t.blur(); H.render(); H.toast('Cinq mis à jour'); return true;
+  }
+  if (d.n3ind !== undefined) {
+    let m = n.matchs.find(x => x.id === d.id);
+    if (!m) { const c = n.cal.find(x => x.id === d.id); if (!c) return true; m = nouveauMatch(c); n.matchs.push(m); }
+    if (d.n3ind === 'src') { m.indivSrc = t.value.trim(); sauveMatch(m); return true; }
+    const I = m.indiv = { ...(m.indiv || {}) }, x = I[d.j] = { ...(I[d.j] || {}) }, k = d.n3ind, v = t.value.trim();
+    if (k === 'mvp') { if (t.checked) x.mvp = true; else delete x.mvp; }
+    else if (INDR.some(y => y[0] === k)) { delete x[k + 'm']; delete x[k + 'a']; const r = v.match(/^(\d+)\s*\/\s*(\d+)$/); if (r) { x[k + 'm'] = +r[1]; x[k + 'a'] = +r[2]; } else if (v) { H.toast('Écrivez réussis/tentés, par exemple 7/9'); } }
+    else { if (v === '') delete x[k]; else if (/^\d+$/.test(v)) x[k] = +v; else { H.toast('Nombre attendu'); t.value = x[k] ?? ''; return true; } }
+    if (!Object.keys(x).length) delete I[d.j];
+    n.tab[m.id + ':ed'] = true; m.stats = statsMatch(m); sauveMatch(m); return true;
   }
   if (d.n3score !== undefined) { const m = n.matchs.find(x => x.id === d.id); if (!m) return true; m.score = { ...(m.score || {}), [d.n3score]: t.value === '' ? null : +t.value }; const { stats, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); return true; }
   if (d.n3j !== undefined) { const j = jN(d.id); if (!j) return true; if (d.n3j === 'num') j.num = t.value === '' ? null : +t.value; else if (d.n3j === 'alias') j.alias = t.value.split(',').map(x => x.trim()).filter(Boolean); else j[d.n3j] = t.value.trim(); H.ecrire('nm3_joueurs/' + j.id, j); return true; }
