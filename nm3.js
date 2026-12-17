@@ -16,6 +16,10 @@ export function role(tag) {
   if (estCinq(tag)) return 'cinq';
   return '';
 }
+// nom de play : fautes de frappe corrigées (« Tansition » → « Transition ») d'après la liste des plays connus
+export const PLAYS = ['Transition', 'Corne', 'Fist', 'Chest', 'RJ Fond', 'RJ Côté', 'Tete 2/3', 'Zone 3/2', '2'];
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+export function canonPlay(b) { const n = norm(b); if (!n) return b; const ex = PLAYS.find(p => norm(p) === n); if (ex) return ex; if (n.length >= 4) { const c = PLAYS.filter(p => norm(p).length >= 4 && lev(norm(p), n) <= 1); if (c.length === 1) return c[0]; } return b; }
 export const vide = () => ({ poss: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, f: 0, pts: 0 });
 export function ajoute(a, b) { for (const k in b) if (typeof b[k] === 'number') a[k] = (a[k] || 0) + b[k]; return a; }
 // une possession : points, tirs, lancers francs, perte, faute provoquée (une seule par possession : tag « Fautes » ou lancers francs obtenus)
@@ -272,7 +276,7 @@ export async function lireFichiers(files) {
   for (const file of files) {
     try {
       const txt = /\.xls[xm]$/i.test(file.name) ? await H.xlsxVersCsv(file) : await file.text();
-      const { cols, events } = H.parseCSV(txt);
+      const { cols, events } = H.parseCSV(txt); events.forEach(e => { e.b = canonPlay(e.b); });
       if (!cols.some(estCinq)) { H.toast(`${file.name} : aucun tag de cinq (« AD / Dam / … »)`); continue; }
       const A = analyse(cols, events, n.joueurs), calId = seul || devinerMatch(file.name, n.lot.map(d => d.calId));
       n.lot = n.lot.filter(d => d.fichier !== file.name);
