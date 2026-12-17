@@ -162,15 +162,35 @@ export function vMatchs() {
   const rows = cal.map(c => {
     const m = n.matchs.find(x => x.id === c.id), sc = c.score || m?.score, r = sc && sc.nous != null ? (sc.nous > sc.eux ? 'V' : 'D') : '';
     const titre = `<td><b>${esc(c.journee)}</b> ${logoAdv(c.adversaire)} ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
-    if (m && m.stats && !aPoss(m) && !m.parPlay) return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td><span class="doc-a">Stats joueurs</span> <b style="color:var(--rouge)">CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}" onclick="event.stopPropagation()">Importer</button>` : ''}</td></tr>`;
-    if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.${m.partiel ? ' <span class="doc-a">Vidéo partielle</span>' : ''}${m.parPlay ? ' <span class="doc-a">Plays seulement</span>' : ''}${aIndiv(m) ? ' <span class="doc-a">Stats joueurs</span>' : ''}</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
-    if (c.date && c.date < a) return `<tr class="manque">${titre}<td><b style="color:var(--rouge)">Joué · CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button> <button class="mini ghost" onclick="location.hash='n-${esc(c.id)}'">Stats joueurs</button>` : ''}</td></tr>`;
+    if (m && m.stats && (aPoss(m) || m.parPlay || aIndiv(m)) || (c.date && c.date < a)) {
+      const cv = couverture(m), t = m?.stats?.tot, go = m ? ` style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'"` : '';
+      const det = [t && t.poss ? `${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.` : '', m && aIndiv(m) && cv.k !== 'j' ? '+ stats joueurs' : ''].filter(Boolean).join(' · ');
+      const act = !m || !aPoss(m) && !m.parPlay ? (ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}" onclick="event.stopPropagation()">Importer</button>${m ? '' : ` <button class="mini ghost" onclick="location.hash='n-${esc(c.id)}'">Stats joueurs</button>`}` : '') : m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '';
+      return `<tr class="cv-${cv.k}${cv.k === 'r' ? ' manque' : ''}"${go}>${titre}<td>${pillCouv(cv)}${det ? `<div class="mut cov-d">${det}</div>` : ''}</td><td style="text-align:right;white-space:nowrap">${act}</td></tr>`;
+    }
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
   return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs NM3</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
   ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span>${logoAdv(prochain.adversaire, 30)}<span class="pill">${esc(H.frDate(prochain.date))}${prochain.heure ? ' · ' + esc(prochain.heure) : ''} · ${esc(prochain.adversaire)} · ${prochain.domicile ? 'domicile' : 'extérieur'}</span></div>` : ''}
-  <div class="card scroll" style="padding:0"><table><tbody>${rows}</tbody></table></div>`;
+  ${bilanCouv(cal, a)}<div class="card scroll" style="padding:0"><table class="n3-liste"><tbody>${rows}</tbody></table></div>`;
 }
+function bilanCouv(cal, a) {
+  const n = N(), joues = cal.filter(c => c.date && c.date < a); if (!joues.length) return '';
+  const g = { c: [], p: [], j: [], r: [] }; for (const c of joues) g[couverture(n.matchs.find(m => m.id === c.id)).k].push(c.journee);
+  const L = [['c', 'complet', 'complets'], ['p', 'en morceaux', 'en morceaux'], ['j', 'stats joueurs seulement', 'stats joueurs seulement'], ['r', 'sans donnée', 'sans donnée']].filter(([k]) => g[k].length);
+  return `<div class="card cov-bilan"><b>${joues.length} match${joues.length > 1 ? 's' : ''} joué${joues.length > 1 ? 's' : ''}</b>${L.map(([k, l1, l2]) => `<span><span class="cov ${k}">${g[k].length} ${g[k].length > 1 ? l2 : l1}</span> <span class="mut cov-d">${g[k].join(', ')}</span></span>`).join('')}</div>`;
+}
+
+// ce qu'on a d'un match joué : match complet, morceaux (vidéo partielle, plays seulement), stats joueurs seulement, rien
+const QTL = ['QT1', 'QT2', 'QT3', 'QT4', 'Prol.'];
+export function couverture(m) {
+  if (m && aPoss(m) && !m.partiel && !m.parPlay) return { k: 'c', lab: 'Match complet', det: 'tout le match tagué' };
+  if (m && m.parPlay) return { k: 'p', lab: 'Morceaux', det: 'plays seulement (ni cinq, ni joueurs)' };
+  if (m && aPoss(m) && m.partiel) return { k: 'p', lab: 'Morceaux', det: (m.partiel.qt?.length ? m.partiel.qt.map(q => QTL[q - 1]).join(', ') + ' seulement' : 'vidéo partielle') + (m.partiel.note ? ' · ' + m.partiel.note : '') };
+  if (m && aIndiv(m)) return { k: 'j', lab: 'Stats joueurs seulement', det: 'pas de CSV Donkidunk' };
+  return { k: 'r', lab: 'Aucune donnée', det: 'ni CSV, ni stats' };
+}
+const pillCouv = (cv, det = true) => `<span class="cov ${cv.k}">${cv.lab}</span>${det ? ` <span class="mut cov-d">${esc(cv.det)}</span>` : ''}`;
 
 // ---------- vue : un match ----------
 export function vMatch(id) {
@@ -180,8 +200,8 @@ export function vMatch(id) {
   const s = m.stats, sc = m.score || {}, pp = !!s.parPlay, sp = !aPoss(m) && !pp;
   const tabs = [...(pp || sp ? [] : [['cinq', 'Cinq sur le terrain']]), ...(sp ? [] : [['plays', 'Plays']]), ...(aIndiv(m) || H.canEdit() ? [['joueurs', 'Joueurs']] : []), ...(pp || sp ? [] : [['events', 'Événements']]), ...(H.canEdit() && !m.virtuel ? [['infos', 'Infos']] : [])];
   const tab = tabs.some(([k]) => k === n.tab[id]) ? n.tab[id] : tabs[0][0];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2>${m.partiel ? `<span class="pill or">${esc(H.libPartiel(m.partiel))}</span>` : ''}${pp ? '<span class="pill or">Plays seulement</span>' : ''}
-   ${s.tot.poss ? `<span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span>` : '<span class="mut" style="color:#ccc">Pas encore de CSV Donkidunk pour ce match</span>'}</div>
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2><div style="margin:4px 0 2px">${(cv => `<span class="cov ${cv.k}">${cv.lab}</span> <span class="cov-d" style="color:#ddd">${esc(cv.det)}</span>`)(couverture(m.virtuel ? null : m))}</div>
+   ${s.tot.poss ? `<span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span>` : ''}</div>
    ${sc.nous != null ? `<div class="score"><span style="color:${sc.nous > sc.eux ? '#7fe0a4' : '#ff8a8f'}">${sc.nous}</span> - ${sc.eux}</div>` : ''}</div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
   if (pp) h += `<div class="issue">Match saisi d’après un tableau par play (possessions, tirs pris, tirs marqués, points) : pas de cinq, ni de détail 2 pts / 3 pts, LF, pertes ou fautes.</div>`;
