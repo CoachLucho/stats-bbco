@@ -1,6 +1,7 @@
 import * as S from './stats.js';
 import * as E from './emarque.js';
 import * as CAL from './calffbb.js';
+import * as N3 from './nm3.js';
 import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawOrga, orgaH, OW, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
@@ -38,6 +39,10 @@ const saisonDe = x => x.saison || SAISON_1;
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 
 const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: [], user: undefined, role: null, comp: 'ALL', saison: LS.get('saison', null), all: { j: [], m: [], c: [] }, tab: {}, draft: null, files: null, cmp: { mode: 'sel', A: [], B: [], j: '', adv: '', met: 'pts', evo: true }, loaded: { cfg: 0, j: 0, m: 0, c: 0 } };
+// équipe affichée : U18 (par défaut) ou NM3 (module nm3.js, données à part)
+st.eq = LS.get('equipe', 'U18') === 'NM3' ? 'NM3' : 'U18';
+st.n3 = { cfg: {}, joueurs: [], matchs: [], cal: [], tab: {}, imp: null };
+const estNM3 = () => st.eq === 'NM3';
 const canEdit = () => st.role === 'proprio';
 const nomJ = j => j ? `${j.prenom || ''} ${j.nom || ''}`.trim() : 'Joueur inconnu';
 const jById = id => st.joueurs.find(j => j.id === id) || jAutre(id);
@@ -98,6 +103,10 @@ function demarrer(u) {
   subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.all.j = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.j = 1; sched(); }, err));
   subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.all.m = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
   subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.all.c = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.c = 1; sched(); }, err));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'nm3'), s => { st.n3.cfg = s.exists() ? s.data() : {}; sched(); }, () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }, () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_cal'), s => { st.n3.cal = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }, () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), s => { st.n3.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }); sched(); }, () => { }));
   if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
   render();
 }
@@ -173,6 +182,7 @@ function saveJoueur(j) {
   ecrire('joueurs/' + j.id, d);
 }
 const saveCfg = () => ecrire('config/main', st.cfg);
+N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV });
 
 // ---------------- rendu ----------------
 function sched() {
@@ -182,16 +192,17 @@ function sched() {
 }
 app.addEventListener('focusout', () => setTimeout(() => { if (st.pending && !app.contains(document.activeElement)) { st.pending = false; render(); } }, 0));
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
-function route() { const h = location.hash.slice(1) || 'matchs'; const i = h.indexOf('-'); return i > 0 && ['m', 'j'].includes(h.slice(0, i)) ? [h.slice(0, i), h.slice(i + 1)] : [h, null]; }
+function route() { const h = location.hash.slice(1) || 'matchs'; const i = h.indexOf('-'); return i > 0 && ['m', 'j', 'n'].includes(h.slice(0, i)) ? [h.slice(0, i), h.slice(i + 1)] : [h, null]; }
 function render() {
   syncPhases();
   const [v, id] = route();
   const connecte = st.user && (st.role === 'proprio' || st.role === 'lecteur');
   $('#nav').hidden = !connecte;
-  document.querySelectorAll('#nav a').forEach(a => { a.hidden = a.hasAttribute('data-edit') && !canEdit(); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
-  const nb = canEdit() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
+  document.querySelectorAll('#nav a').forEach(a => { a.hidden = (a.hasAttribute('data-edit') && !canEdit()) || (estNM3() && a.hasAttribute('data-u18')); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' || v === 'n' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
+  const nb = canEdit() && !estNM3() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
   const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
-  $('#hp').innerHTML = `<span class="pill blanc">${esc(st.cfg.equipe)}</span><span class="sais-w"><span class="pill noir sais-b" role="button" tabindex="0" data-act="saisonMenu" title="Changer de saison">Saison ${esc(saisonActive())} <i class="sais-f">▾</i></span>${st.menuS ? `<span class="sais-m">${saisonsConnues().map(x => `<button class="${x === saisonActive() ? 'on' : ''}" data-act="saisonGo" data-k="${x}">Saison ${x}${x === (st.cfg.saison || SAISON_1) ? ' <small>en cours</small>' : ''}</button>`).join('')}${canEdit() ? '<button class="sais-n" data-act="saisonNew">+ Nouvelle saison</button>' : ''}</span>` : ''}</span>${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
+  $('#hp').innerHTML = `<span class="sais-w eq-w"><span class="pill blanc eq-b" role="button" tabindex="0" data-act="equipeMenu" title="Changer d’équipe">${esc(estNM3() ? 'NM3 BBCO' : st.cfg.equipe)} <i class="sais-f">▾</i></span>${st.menuE ? `<span class="sais-m">${[['U18', st.cfg.equipe || 'U18MR BBCO'], ['NM3', 'NM3 BBCO']].map(([k, l]) => `<button class="${st.eq === k ? 'on' : ''}" data-act="equipeGo" data-k="${k}">${esc(l)}</button>`).join('')}</span>` : ''}</span>${estNM3() ? '<span class="pill noir">Saison 2026-2027</span>' : `<span class="sais-w"><span class="pill noir sais-b" role="button" tabindex="0" data-act="saisonMenu" title="Changer de saison">Saison ${esc(saisonActive())} <i class="sais-f">▾</i></span>${st.menuS ? `<span class="sais-m">${saisonsConnues().map(x => `<button class="${x === saisonActive() ? 'on' : ''}" data-act="saisonGo" data-k="${x}">Saison ${x}${x === (st.cfg.saison || SAISON_1) ? ' <small>en cours</small>' : ''}</button>`).join('')}${canEdit() ? '<button class="sais-n" data-act="saisonNew">+ Nouvelle saison</button>' : ''}</span>` : ''}</span>`}${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
+  { const h1 = document.querySelector('header h1, h1'); if (h1) h1.textContent = estNM3() ? 'Stats NM3' : 'Stats U18'; }
   $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
   if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
   if (!st.user) { let mail = ''; try { mail = localStorage.getItem('bbco-mail') || ''; } catch (e) { }
@@ -203,6 +214,9 @@ function render() {
     $('#lg').onsubmit = ev => { ev.preventDefault(); connexionMail(); }; return; }
   if (st.role === 'refuse') { app.innerHTML = `<div class="card login"><h2>Accès non autorisé</h2><p>Le compte ${esc(st.user.email)} n’a pas accès à ces statistiques. Demandez à l’entraîneur de vous ajouter.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }
   if (!st.loaded.m) { app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
+  if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: N3.vReglages, compte: vCompte, n: N3.vMatch };
+    if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = N3.vMatchs(); return; }
+    app.innerHTML = (V[v] || N3.vMatchs)(id); return; }
   const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, reglages: vReglages, compte: vCompte, m: vMatch, j: vJoueur };
   const fn = views[v] || vMatchs;
   if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = vMatchs(); return; }
@@ -2222,6 +2236,7 @@ function ouvrirCrop(img, id, url) {
 
 app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
+  if (Object.keys(d).some(k => k.startsWith('n3')) && await N3.change(d, t)) return;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
   if (d.masalle !== undefined) { st.cfg.maSalle = { ...maSalle(), [d.masalle]: t.value.trim() }; saveCfg(); render(); return; }
   if (d.orgah !== undefined) { const c = st.cal.find(x => x.id === d.orgah); if (c) { c.heure = t.value; ecrire('calendrier/' + c.id, c); render(); } return; }
@@ -2341,6 +2356,11 @@ function afterEdit(m) { if (m !== st.draft) saveMatch(m); render(); }
 function restaurer(file) {
   file.text().then(txt => {
     const d = JSON.parse(txt); let n = 0;
+    if (d.nm3) { // données NM3 : collections à part, rien n'est effacé côté U18 ; joueurs fusionnés (abréviations ajoutées)
+      const x = d.nm3; if (x.config) { ecrire('config/nm3', x.config); n++; }
+      for (const j of x.joueurs || []) { const ex = st.n3.joueurs.find(y => y.id === j.id); ecrire('nm3_joueurs/' + j.id, ex ? { ...ex, ...j, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j); n++; }
+      for (const c of x.calendrier || []) { ecrire('nm3_cal/' + c.id, c); n++; }
+      for (const m of x.matchs || []) { const { stats, ...sauve } = m; ecrire('nm3_matchs/' + m.id, sauve); n++; } }
     if (d.config) { st.cfg = { ...DEF_CFG, ...d.config }; saveCfg(); n++; }
     if (d.configSaison) { // ajout d'une saison : réglages de cette saison seulement
       st.cfg.parSaison = { ...(st.cfg.parSaison || {}), ...d.configSaison }; st.cfg.saisons = [...new Set([...(st.cfg.saisons || []), ...Object.keys(d.configSaison)])]; saveCfg(); }
@@ -2367,10 +2387,12 @@ function restaurer(file) {
 }
 document.addEventListener('click', async ev => {
   if (st.menuS && !ev.target.closest('.sais-w')) { st.menuS = false; render(); }
+  if (st.menuE && !ev.target.closest('.eq-w')) { st.menuE = false; render(); }
   const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
   const row = ev.target.closest('#app tr[data-ev]');
   if (row) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
+  if (d.act.startsWith('n3') && N3.clic(d)) return;
   switch (d.act) {
     case 'login': connexion(); break;
     case 'logout': U.signOut(auth); location.hash = ''; break;
@@ -2407,6 +2429,8 @@ document.addEventListener('click', async ev => {
     }
     case 'tab': st.tab[d.id] = d.k; render(); break;
     case 'saisonMenu': st.menuS = !st.menuS; render(); break;
+    case 'equipeMenu': st.menuE = !st.menuE; st.menuS = false; render(); break;
+    case 'equipeGo': st.menuE = false; if (st.eq !== d.k) { st.eq = d.k; LS.set('equipe', d.k); location.hash = 'matchs'; toast(d.k === 'NM3' ? 'Équipe NM3 BBCO' : 'Équipe ' + (st.cfg.equipe || 'U18')); } render(); break;
     case 'saisonGo': changerSaison(d.k); break;
     case 'saisonNew': { const L = saisonsConnues(), der = L[0], a0 = +(der || SAISON_1).slice(0, 4) + 1, n = `${a0}-${a0 + 1}`;
       if (!confirm(`Créer la saison ${n} ? Elle commencera vide (calendrier, matchs) ; les joueurs se rajoutent depuis l’onglet Joueurs.`)) break;
@@ -2512,7 +2536,7 @@ document.addEventListener('click', async ev => {
     case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
     case 'lectDel': effacer('lecteurs/' + d.e); break;
     case 'backup': {
-      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c };
+      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
       const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;
     }
   }

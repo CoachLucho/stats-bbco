@@ -37,6 +37,7 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+.n3-t td.nom{min-width:240px;white-space:normal;font:600 14px "Sans";text-align:left}.n3-t tr.tot td{background:#f6f1f1;border-top:2px solid #111;font-weight:700}.n3-acr select{min-width:240px}.chip small{opacity:.75;margin-left:3px}.eq-b{cursor:pointer}.eq-b:hover{background:#f3e6e6}
 .leg-f{align-items:center}.leg-f .lab{margin-right:4px}.leg-f button.tag{cursor:pointer;border:2px solid transparent;font:600 13px "Sans";line-height:1.3;padding:3px 9px;min-height:0;text-transform:none;letter-spacing:0;border-radius:7px;transition:opacity .15s,transform .15s}.leg-f button.tag:hover{transform:translateY(-1px)}.leg-f button.tag.on{border-color:#111;box-shadow:0 2px 6px rgba(0,0,0,.25)}.leg-f button.tag.off{opacity:.38}
 .deco table.fixe.ft td .xb.fr{white-space:nowrap}.deco table.fixe.ft th{white-space:normal;line-height:1.2}.deco table.fixe.ft td,.deco table.fixe.ft th{padding-left:4px;padding-right:4px}
 @media (max-width:1250px){#app .deco.serre.mj-eff th,#app .deco.serre.mj-eff td{padding-left:3px;padding-right:3px}}
@@ -245,10 +246,10 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
  <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
 </div>
-<nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
+<nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.22</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.23</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
