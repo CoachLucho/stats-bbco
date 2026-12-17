@@ -318,20 +318,19 @@ export function vComparer() {
   return h;
 }
 
-// ---------- vue : réglages (effectif) ----------
-export function vReglages() {
-  const n = N(), J = [...n.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
-  return `<h2 style="margin-bottom:12px">Réglages NM3</h2>
-  <section class="grp rg-s"><h4><span>Effectif NM3</span><span>${J.length} joueur(s)</span></h4><div class="rg-c">
-   <p class="mut" style="margin:0 0 10px">Les abréviations servent à reconnaître les joueurs dans les tags de cinq (« AD / Dam / Her / La / Lo »). Elles s’ajoutent toutes seules quand vous validez un import ; séparez-les par des virgules.</p>
-   <div class="scroll"><table><thead><tr><th>N°</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Abréviations</th></tr></thead><tbody>${J.map(j => `<tr><td><input type="number" style="width:70px" data-n3j="num" data-id="${esc(j.id)}" value="${j.num ?? ''}"></td><td><input data-n3j="prenom" data-id="${esc(j.id)}" value="${esc(j.prenom || '')}"></td><td><input data-n3j="nom" data-id="${esc(j.id)}" value="${esc(j.nom || '')}"></td><td><input style="width:220px" data-n3j="alias" data-id="${esc(j.id)}" value="${esc((j.alias || []).join(', '))}"></td></tr>`).join('')}</tbody></table></div>
-   <div class="row" style="margin-top:10px"><button class="mini" data-act="n3addj">+ Ajouter un joueur</button></div></div></section>
-  <section class="grp rg-s"><h4><span>Logos des adversaires</span><span>repris du calendrier FFBB</span></h4><div class="rg-c">
-   <p class="mut" style="margin:0 0 10px">Les logos viennent de la capture du calendrier FFBB, donc en petite taille. Remplacez-les par une image plus nette si vous en avez une (logo trouvé sur le site ou les réseaux du club).</p>
+// ---------- réglages NM3 (affichés dans la page Réglages commune, onglets « Effectif » et « Logos des adversaires ») ----------
+export const nbJoueurs = () => N().joueurs.length;
+export function corpsEffectif() {
+  const J = [...N().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
+  return `<p class="mut" style="margin:0 0 10px">Les abréviations servent à reconnaître les joueurs dans les tags de cinq (« AD / Dam / Her / La / Lo »). Elles s’ajoutent toutes seules quand vous validez un import ; séparez-les par des virgules.</p>
+   <div class="scroll"><table><thead><tr><th>N°</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Abréviations</th></tr></thead><tbody>${J.map(j => `<tr><td><input type="number" style="width:70px" data-n3j="num" data-id="${esc(j.id)}" value="${j.num ?? ''}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="prenom" data-id="${esc(j.id)}" value="${esc(j.prenom || '')}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="nom" data-id="${esc(j.id)}" value="${esc(j.nom || '')}" ${ed ? '' : 'disabled'}></td><td><input style="width:220px" data-n3j="alias" data-id="${esc(j.id)}" value="${esc((j.alias || []).join(', '))}" ${ed ? '' : 'disabled'}></td></tr>`).join('')}</tbody></table></div>
+   ${ed ? '<div class="row" style="margin-top:10px"><button class="mini" data-act="n3addj">+ Ajouter un joueur</button></div>' : ''}`;
+}
+export function corpsLogos() {
+  const n = N();
+  return `<p class="mut" style="margin:0 0 10px">Les logos viennent de la capture du calendrier FFBB, donc en petite taille. Remplacez-les par une image plus nette si vous en avez une (logo trouvé sur le site ou les réseaux du club).</p>
    <div class="n3-logos">${[...new Map(n.cal.map(c => [cleAdv(c.adversaire), c.adversaire])).values()].sort((a, b) => a.localeCompare(b)).map(a => { const k = cleAdv(a), u = (n.cfg.logos || {})[k];
-     return `<div class="n3-lg">${logoAdv(a, 48)}<span class="grow">${esc(a.replace(/\s*-\s*\d+\s*$/, ''))}</span>${H.canEdit() ? `<label class="btn-up mini">${u ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-n3logo="${esc(k)}" hidden></label>${u ? `<button class="mini ghost" data-act="n3logoX" data-k="${esc(k)}">Retirer</button>` : ''}` : ''}</div>`; }).join('')}</div></div></section>
-  <section class="grp rg-s"><h4><span>Sauvegarde</span><span>U18 et NM3</span></h4><div class="rg-c"><p class="mut" style="margin:0 0 10px">Le fichier de sauvegarde contient les deux équipes. Restaurer un fichier NM3 (comme « nm3-depart-bbco.json ») n’efface rien des U18.</p>
-   <div class="row" style="gap:8px"><button class="mini" data-act="backup">Télécharger une sauvegarde</button><label class="btn-up">Restaurer un fichier<input type="file" accept=".json,application/json" data-restore hidden></label></div></div></section>`;
+     return `<div class="n3-lg">${logoAdv(a, 48)}<span class="grow">${esc(a.replace(/\s*-\s*\d+\s*$/, ''))}</span>${H.canEdit() ? `<label class="btn-up mini">${u ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-n3logo="${esc(k)}" hidden></label>${u ? `<button class="mini ghost" data-act="n3logoX" data-k="${esc(k)}">Retirer</button>` : ''}` : ''}</div>`; }).join('') || '<p class="mut">Aucun adversaire : restaurez d’abord le calendrier NM3.</p>'}</div>`;
 }
 
 // ---------- interactions ----------
