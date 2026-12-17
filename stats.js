@@ -63,6 +63,14 @@ export function controles(events, roles) {
       if (has(e, 'perte') && !has(e, 'to')) out.push({ i, type: 'perteSansType', msg: 'Perte de balle sans type de perte' });
       if (!has(e, 'perte') && has(e, 'to')) out.push({ i, type: 'typeSansPerte', msg: 'Type de perte sans « Perte de balle » : perte ajoutée' });
     }
+    // action qui doit avoir un joueur : tir, lancer franc ou balle perdue en attaque, ballon gagné en défense, rebond off/déf
+    if (!e.t.some(x => roles[x]?.startsWith('j:'))) {
+      const quoi = [];
+      if (e.c === 'Attaque') { for (const x of e.t) if (['r2m', 'r2r', 'r3m', 'r3r', 'lf1m', 'lf1r', 'lf2m', 'lf2r', 'lf3m', 'lf3r', 'perte'].includes(roles[x])) quoi.push(x); }
+      else if (e.c === 'Défense') { if (has(e, 'perte')) quoi.push('ballon gagné'); }
+      else if (e.c === 'Rebond' && (e.b === 'Def' || e.b === 'Off')) quoi.push(e.b === 'Def' ? 'rebond défensif' : 'rebond offensif');
+      if (quoi.length) out.push({ i, type: 'sansJoueur', msg: `Aucun joueur sur : ${quoi.join(', ')}` });
+    }
     if (!e.t.length) out.push({ i, type: 'vide', msg: 'Événement sans aucun tag (compté comme possession vide)' });
   });
   return out;

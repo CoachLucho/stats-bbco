@@ -224,7 +224,7 @@ function minutesOK(m) {
 
 // ---------------- à traiter ----------------
 // tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
-const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
+const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', sansJoueur: 'Actions sans joueur', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
 const ORDRE_TACHE = Object.keys(TYPES_TACHE);
 const ignoree = (m, x) => !!(st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] || m.ignores?.[x.key]);
 function aTraiter(m, tout = false) {
@@ -234,7 +234,7 @@ function aTraiter(m, tout = false) {
     if (!m.minutesChoix && m.minutes && Object.keys(m.minutes).length && !minutesOK(m)) out.push({ k: 'minutes', key: 'minutes', msg: `Temps de jeu hors bornes : total ${mmss(m.minutesTotal)} (attendu entre ${mmss(bornes(m)[0])} et ${mmss(bornes(m)[1])})` });
   }
   if (m.source !== 'excel' && m.events) {
-    for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
+    for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType' || c.type === 'sansJoueur') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
     const e = m.stats?.equipe, o = m.officiel || {};
     if (e && o.ptsNous != null && !m.ecartOk) {
       if (e.ptsTags !== o.ptsNous) out.push({ k: 'score', key: 'score:nous', msg: `Score BBCO : ${e.ptsTags} pts dans les tags, ${o.ptsNous} sur la feuille` });
@@ -430,7 +430,12 @@ function vDraft(m) {
   return h;
 }
 function issuesHtml(m, items, ign = false) {
-  items = items || aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType');
+  items = items || aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType' || x.k === 'sansJoueur');
+  const jCols = Object.keys(m.roles || {}).filter(k => m.roles[k]?.startsWith('j:')).map(k => ({ k, j: jById(m.roles[k].slice(2)) }));
+  // joueurs du match sans colonne dans le CSV (aucun tag à leur nom) : proposés aussi, la colonne est créée au choix
+  const avecCol = new Set(jCols.map(c => c.j?.id));
+  for (const id of m.presents || []) if (!avecCol.has(id) && jById(id)) jCols.push({ k: '+' + id, j: jById(id) });
+  jCols.sort((a, b) => (a.j?.num ?? 99) - (b.j?.num ?? 99));
   const roles = m.roles || {}; const typeCols = Object.keys(roles).filter(k => roles[k] === 'to');
   const enreg = st.matchs.includes(m);
   return items.map(x => {
@@ -438,6 +443,7 @@ function issuesHtml(m, items, ign = false) {
     let act = '';
     if (!ign && x.k === 'tir') act = ev.t.filter(t => ['r2m', 'r2r', 'r3m', 'r3r'].includes(roles[t])).map(t => `<button class="mini" data-act="keepShot" data-i="${x.i}" data-t="${esc(t)}">Garder « ${esc(t)} »</button>`).join(' ');
     if (!ign && x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
+    if (!ign && x.k === 'sansJoueur') act = `<select data-tojoueur="${x.i}"><option value="">Joueur…</option>${jCols.map(c => `<option value="${esc(c.k)}">${c.j ? esc((c.j.num != null ? '#' + c.j.num + ' ' : '') + nomJ(c.j)) : esc(c.k)}</option>`).join('')}</select>`;
     const b = enreg ? btnIgn(m, x, ign) : '';
     return `<div class="issue ${ign ? 'ignoree' : 'bad'}"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
   }).join('');
@@ -1069,7 +1075,7 @@ function traiterHtml(m) {
     h += `<div class="card tache"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">${esc(TYPES_TACHE[k])} <span class="pill">${L.length}</span></h3>
       <button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
       <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button></div>`;
-    if (k === 'tir' || k === 'perteSansType') {
+    if (k === 'tir' || k === 'perteSansType' || k === 'sansJoueur') {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
     } else if (k === 'score') h += `<div class="issue bad" style="margin-top:10px">${L.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
@@ -1094,7 +1100,7 @@ function traiterHtml(m) {
       const glob = st.cfg.ignTypes?.[k], loc = m.ignTypes?.[k];
       h += `<div class="row" style="align-items:center;margin:14px 0 6px"><b class="grow">${esc(TYPES_TACHE[k])} (${L.length})${glob ? ' <span class="mut">· ignoré sur tous les matchs</span>' : loc ? ' <span class="mut">· ignoré sur ce match</span>' : ''}</b>
         ${glob ? `<button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="0">Rétablir sur tous les matchs</button>` : `<button class="mini ghost" data-act="ignType" data-k="${k}" data-on="0" data-id="${esc(m.id)}">Tout rétablir sur ce match</button>`}</div>`;
-      h += k === 'tir' || k === 'perteSansType' ? `<details><summary class="mut" style="cursor:pointer">Voir les lignes</summary>${issuesHtml(m, L, true)}</details>`
+      h += k === 'tir' || k === 'perteSansType' || k === 'sansJoueur' ? `<details><summary class="mut" style="cursor:pointer">Voir les lignes</summary>${issuesHtml(m, L, true)}</details>`
         : L.map(x => `<div class="issue ignoree"><div class="row"><span class="grow">${esc(x.msg)}</span>${btnIgn(m, x, true)}</div></div>`).join('');
     }
     h += `</details>`;
@@ -2241,6 +2247,21 @@ app.addEventListener('change', async ev => {
     const m = st.draft; const p = m.officiel.joueurs.find(x => String(x.num) === d.map); p.id = t.value || null;
     m.presents = m.officiel.joueurs.filter(x => x.id).map(x => x.id); m.minutes = {}; m.officiel.joueurs.forEach(x => { if (x.id) m.minutes[x.id] = x.sec; });
     m.absences = {}; for (const j of st.joueurs) if (j.actif !== false && !m.presents.includes(j.id)) m.absences[j.id] = { raison: '' }; render();
+  } else if (d.tojoueur !== undefined) { const m = curMatch(); if (!t.value) return; const ev = m.events[+d.tojoueur]; let tag = t.value;
+    if (tag.startsWith('+')) { // nouvelle colonne joueur
+      const id = tag.slice(1), j = jById(id); let nom = (j?.prenom || id).split(' ')[0]; while ((m.cols || []).includes(nom) || m.roles?.[nom]) nom += ' ';
+      m.cols = [...(m.cols || []), nom]; m.roles = { ...(m.roles || {}), [nom]: 'j:' + id }; tag = nom;
+    }
+    ev.t.push(tag);
+    // joueur dont les tirs ont été corrigés d'après l'Excel : le tir tagué prend la place d'une partie de la correction (le total reste celui de l'Excel)
+    const pid = (m.roles || {})[tag]?.slice(2), c = pid && m.corrTirs?.[pid];
+    if (c && ev.c === 'Attaque') {
+      const r = ev.t.map(x => m.roles[x]), d_ = { m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0 };
+      for (const x of r) { if (x === 'r2m') { d_.m2++; d_.a2++; } if (x === 'r2r') d_.a2++; if (x === 'r3m') { d_.m3++; d_.a3++; } if (x === 'r3r') d_.a3++; if (/^lf\dm$/.test(x || '')) { d_.lfm++; d_.lfa++; } if (/^lf\dr$/.test(x || '')) d_.lfa++; }
+      const n = { ...c }; for (const k in d_) { n[k] = (n[k] || 0) - d_[k]; if (!n[k]) delete n[k]; }
+      m.corrTirs = { ...m.corrTirs, [pid]: n }; if (!Object.keys(n).length) delete m.corrTirs[pid]; if (!Object.keys(m.corrTirs).length) delete m.corrTirs;
+    }
+    afterEdit(m);
   } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
   else if (d.bless !== undefined) {
     const [mid, id] = d.bless.split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
