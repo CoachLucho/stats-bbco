@@ -37,6 +37,8 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+@media (max-width:1250px){#app .deco.serre.mj-eff th,#app .deco.serre.mj-eff td{padding-left:3px;padding-right:3px}}
+.deco.serre.mj-eff th,.deco.serre.mj-eff td{padding-left:5px;padding-right:5px}.deco.serre.mj-eff td .fr{font-size:.92em;letter-spacing:-.01em}.deco.serre.mj-eff td.nom{white-space:normal}#app .deco tbody tr:hover td.stk{background:#fbe9ea !important}
 .mj-eff tr.peu td{color:#9a9a9a}.mj-eff tr.peu td.nom a{color:#8a8a8a}
 .jf-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px}.jf-i{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #eee;font:600 14px "Sans"}
 .pman-t td input{width:64px;min-height:36px;padding:4px 6px;text-align:center;font:700 16px "Sans"}.pman-t td{text-align:center}.pman-t tr.tot td{background:#f6f1f1;border-top:2px solid var(--noir,#111)}.pman-t th{white-space:nowrap}
@@ -244,7 +246,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.12</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.13</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
