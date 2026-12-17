@@ -399,7 +399,7 @@ export function drawOrga(c, d) {
   txt(c, d.sous, OW / 2, 180, `bold 30px ${SA}`, '#e9bd6c', 'center', 1150, 4);
   // tableau
   const X = 40, Y = 236, Wt = OW - 80;
-  const cols = [['DATE', 200], ['LIEU', 180], ['ADVERSAIRE', 320], ['MATCH', 140], ['RENDEZ-VOUS', 280], ['DÉPART', 140], ['TRANSPORT', 190], ['ADRESSE', 0]];
+  const cols = [['DATE', 200], ['LIEU', 180], ['ADVERSAIRE', 320], ['MATCH', 140], ['RENDEZ-VOUS', 280], ['DÉPART', 140], ['TRANSPORT', 230], ['ADRESSE', 0]];
   const fixe = cols.reduce((s, x) => s + x[1], 0); cols[cols.length - 1][1] = Wt - fixe;
   c.fillStyle = '#fff'; rr(c, X, Y, Wt, 64 + d.rows.length * 104 + 10, 26); c.fill();
   c.save(); rr(c, X, Y, Wt, 64, 26); c.clip(); c.fillStyle = NOIR; c.fillRect(X, Y, Wt, 64); c.fillStyle = RED; c.fillRect(X, Y + 60, Wt, 4); c.restore();
@@ -415,7 +415,7 @@ export function drawOrga(c, d) {
     [x0, w] = cell(3); txt(c, r.match, x0 + w / 2, cy + 16, `50px ${CO}`, RED, 'center', w - 10);
     [x0, w] = cell(4); txt(c, r.rdv, x0 + w / 2, cy + 4, `46px ${CO}`, NOIR, 'center', w - 10); txt(c, r.rdvLieu, x0 + w / 2, cy + 36, `bold 20px ${SA}`, '#8a8a8a', 'center', w - 16);
     [x0, w] = cell(5); txt(c, r.depart, x0 + w / 2, cy + 16, `44px ${CO}`, r.depart === '—' ? '#bbb' : NOIR, 'center', w - 10);
-    [x0, w] = cell(6); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 14 + k * 28, `bold 22px ${SA}`, l === '—' ? '#bbb' : k ? '#8a8a8a' : NOIR, 'center', w - 14));
+    [x0, w] = cell(6); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 13 + k * 26, k ? `bold 19px ${SA}` : `bold 22px ${SA}`, l === '—' ? '#bbb' : k ? '#8a8a8a' : NOIR, 'center', w - 14));
     [x0, w] = cell(7); const ad = coupe(c, r.adresse || '', `22px ${SA}`, w - 30, 3); ad.forEach((l, k) => txt(c, l, x0 + 16, cy + 8 - (ad.length - 1) * 14 + k * 28, `22px ${SA}`, NOIR, 'left', w - 30));
   });
   const yb = H_ - 96; c.fillStyle = NOIR; c.fillRect(0, yb, OW, 96);
