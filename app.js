@@ -436,7 +436,7 @@ function issuesHtml(m, items, ign = false) {
   const avecCol = new Set(jCols.map(c => c.j?.id));
   for (const id of m.presents || []) if (!avecCol.has(id) && jById(id)) jCols.push({ k: '+' + id, j: jById(id) });
   jCols.sort((a, b) => (a.j?.num ?? 99) - (b.j?.num ?? 99));
-  const roles = m.roles || {}; const typeCols = Object.keys(roles).filter(k => roles[k] === 'to');
+  const typeCols = typesPerte(m);
   const enreg = st.matchs.includes(m);
   return items.map(x => {
     const ev = m.events[x.i]; if (!ev) return '';
@@ -1158,6 +1158,9 @@ async function drawVisuelMatch(id) {
 }
 
 // ---------------- éditeur d'événements ----------------
+// types de perte proposés même si le CSV du match n'en a aucune colonne (match tagué sans types) : ceux des réglages + ceux du match
+const typesPerte = m => [...new Set([...Object.keys(m.roles || {}).filter(k => m.roles[k] === 'to'), ...Object.entries({ ...S.DEFAULT_ROLES, ...(st.cfg.roles || {}) }).filter(([, r]) => r === 'to').map(([t]) => t)])];
+function ajouteCol(m, tag) { if ((m.cols || []).includes(tag)) return; m.cols = [...(m.cols || []), tag]; m.roles = { ...(m.roles || {}), [tag]: S.roleOf(tag, st.cfg, st.joueurs) }; }
 const GROUPES = [['Résultat', r => ['r2m', 'r2r', 'r3m', 'r3r', 'perte'].includes(r)], ['Fautes et LF', r => r === 'faute' || /^lf/.test(r || '')], ['Joueurs', r => r?.startsWith('j:')], ['Types de perte', r => r === 'to'], ['Systèmes d’attaque', r => r === 'sysA'], ['Systèmes de défense', r => r === 'sysD'], ['Points 2e chance / vide', r => /^adv/.test(r || '')], ['Autres', r => r === 'ign' || !r]];
 const BTN = { Attaque: S.BOUTONS_JEU, 'Défense': S.BOUTONS_JEU, Rebond: ['Off', 'Def', 'Off adv'] };
 let evF = { c: '', b: '', j: '', t: '', g: '' }; // g : famille de tags (bouton de la légende)
@@ -1204,13 +1207,13 @@ function openEvent(m, i, draft) {
   const draw = () => {
     dlg.innerHTML = `<h3>${isNew ? 'Nouvel événement' : 'Ligne ' + (i + 2)}</h3>
     <div class="row" style="margin:10px 0"><select id="ev-c">${Object.keys(BTN).map(c => `<option ${e.c === c ? 'selected' : ''}>${c}</option>`).join('')}</select><select id="ev-b">${BTN[e.c].map(b => `<option ${e.b === b ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
-    ${GROUPES.map(([g, fn]) => { const cs = m.cols.filter(c => fn(m.roles[c])); return cs.length ? `<p class="lab" style="margin:12px 0 4px">${g}</p><div class="chips">${cs.map(c => `<button class="chip ${e.t.includes(c) ? 'on' : ''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''; }).join('')}
+    ${GROUPES.map(([g, fn]) => { const cs = g === 'Types de perte' ? [...m.cols.filter(c => fn(m.roles[c])), ...typesPerte(m).filter(t => !m.cols.includes(t))] : m.cols.filter(c => fn(m.roles[c])); return cs.length ? `<p class="lab" style="margin:12px 0 4px">${g}</p><div class="chips">${cs.map(c => `<button class="chip ${e.t.includes(c) ? 'on' : ''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''; }).join('')}
     <div class="row" style="margin-top:16px"><button id="ev-ok">Valider</button><button class="ghost" id="ev-x">Annuler</button>${isNew ? '' : '<button class="noir" id="ev-del">Supprimer</button>'}</div>`;
     dlg.querySelector('#ev-c').onchange = x => { e.c = x.target.value; e.b = BTN[e.c][0]; draw(); };
     dlg.querySelector('#ev-b').onchange = x => { e.b = x.target.value; };
-    dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; if (e.t.includes(c)) e.t = e.t.filter(x => x !== c); else { const ex = exclus(m.roles[c]); e.t = [...e.t.filter(x => !ex.includes(m.roles[x])), c]; } dlg.querySelectorAll('[data-chip]').forEach(x => x.classList.toggle('on', e.t.includes(x.dataset.chip))); });
+    dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const c = b.dataset.chip; if (e.t.includes(c)) e.t = e.t.filter(x => x !== c); else { const rc = m.roles[c] || S.roleOf(c, st.cfg, st.joueurs), ex = exclus(rc); e.t = [...e.t.filter(x => !ex.includes(m.roles[x] || S.roleOf(x, st.cfg, st.joueurs))), c]; } dlg.querySelectorAll('[data-chip]').forEach(x => x.classList.toggle('on', e.t.includes(x.dataset.chip))); });
     dlg.querySelector('#ev-x').onclick = () => dlg.close();
-    dlg.querySelector('#ev-ok').onclick = () => { e.t = m.cols.filter(c => e.t.includes(c)); for (const g of EXCLUS) { const pris = e.t.filter(x => g.includes(m.roles[x])); if (pris.length > 1) { toast('Deux résultats contraires : gardez-en un seul'); return; } } if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
+    dlg.querySelector('#ev-ok').onclick = () => { for (const x of e.t) ajouteCol(m, x); e.t = m.cols.filter(c => e.t.includes(c)); for (const g of EXCLUS) { const pris = e.t.filter(x => g.includes(m.roles[x])); if (pris.length > 1) { toast('Deux résultats contraires : gardez-en un seul'); return; } } if (isNew) m.events.push(e); else m.events[i] = e; dlg.close(); commit(m, draft); };
     const d = dlg.querySelector('#ev-del'); if (d) d.onclick = () => { m.events.splice(i, 1); dlg.close(); commit(m, draft); };
   };
   draw(); dlg.showModal();
@@ -2268,7 +2271,7 @@ app.addEventListener('change', async ev => {
       m.corrTirs = { ...m.corrTirs, [pid]: n }; if (!Object.keys(n).length) delete m.corrTirs[pid]; if (!Object.keys(m.corrTirs).length) delete m.corrTirs;
     }
     afterEdit(m);
-  } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; m.events[+d.totype].t.push(t.value); afterEdit(m); }
+  } else if (d.totype !== undefined) { const m = curMatch(); if (!t.value) return; ajouteCol(m, t.value); m.events[+d.totype].t.push(t.value); afterEdit(m); }
   else if (d.bless !== undefined) {
     const [mid, id] = d.bless.split('|'); const m = st.matchs.find(x => x.id === mid); if (!m) return;
     let v = t.value;
