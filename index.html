@@ -37,6 +37,7 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+.n3-lot select{max-width:330px;width:100%}.n3-lot td:last-child{white-space:nowrap}.n3-lot td small{display:block}
 .n3-logo{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #e4dada;overflow:hidden;flex:none}.n3-logo img{max-width:82%;max-height:82%;object-fit:contain}.n3-logo.vide{background:#efe6e6;color:#8a6f6f;font:700 10px "Sans";letter-spacing:.02em}.n3-h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.n3-logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 18px}.n3-lg{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #eee;font:600 14px "Sans"}
 .n3-t td.nom{min-width:240px;white-space:normal;font:600 14px "Sans";text-align:left}.n3-t tr.tot td{background:#f6f1f1;border-top:2px solid #111;font-weight:700}.n3-acr select{min-width:240px}.chip small{opacity:.75;margin-left:3px}.eq-b{cursor:pointer}.eq-b:hover{background:#f3e6e6}
 .leg-f{align-items:center}.leg-f .lab{margin-right:4px}.leg-f button.tag{cursor:pointer;border:2px solid transparent;font:600 13px "Sans";line-height:1.3;padding:3px 9px;min-height:0;text-transform:none;letter-spacing:0;border-radius:7px;transition:opacity .15s,transform .15s}.leg-f button.tag:hover{transform:translateY(-1px)}.leg-f button.tag.on{border-color:#111;box-shadow:0 2px 6px rgba(0,0,0,.25)}.leg-f button.tag.off{opacity:.38}
@@ -250,7 +251,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.1.2</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.1.3</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

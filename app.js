@@ -182,7 +182,7 @@ function saveJoueur(j) {
   ecrire('joueurs/' + j.id, d);
 }
 const saveCfg = () => ecrire('config/main', st.cfg);
-N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
+N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
 function sched() {
@@ -240,7 +240,9 @@ function minutesOK(m) {
 // tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
 const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', sansJoueur: 'Actions sans joueur', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
 const ORDRE_TACHE = Object.keys(TYPES_TACHE);
-const ignoree = (m, x) => !!(st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] || m.ignores?.[x.key]);
+// pertes de balle sans type : toujours signalées (on peut seulement ignorer une ligne précise, pas tout le type)
+const TACHE_TOUJOURS = ['perteSansType'];
+const ignoree = (m, x) => !!((!TACHE_TOUJOURS.includes(x.k) && (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k])) || m.ignores?.[x.key]);
 function aTraiter(m, tout = false) {
   const out = [];
   if (m.source === 'feuille') {
@@ -250,7 +252,12 @@ function aTraiter(m, tout = false) {
   if (m.source !== 'excel' && m.events) {
     for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType' || c.type === 'sansJoueur') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
     const e = m.stats?.equipe, o = m.officiel || {};
-    if (e && o.ptsNous != null && !m.ecartOk) {
+    if (e && o.ptsNous != null && !m.ecartOk && m.partiel) { // vidéo partielle : score comparé sur les quart-temps filmés seulement
+      const qs = (m.partiel.qt || []).map(q => o.qt?.[q - 1]);
+      if (qs.length && qs.every(Boolean)) { const n = qs.reduce((a, q) => a + q.n, 0), x = qs.reduce((a, q) => a + q.e, 0), lib = m.partiel.qt.map(q => QT_LIB[q - 1]).join(' + ');
+        if (e.ptsTags !== n) out.push({ k: 'score', key: 'score:nous', msg: `Score BBCO sur ${lib} : ${e.ptsTags} pts dans les tags, ${n} sur la feuille` });
+        if (e.ptsAdvTags !== x) out.push({ k: 'score', key: 'score:eux', msg: `Score adverse sur ${lib} : ${e.ptsAdvTags} pts dans les tags, ${x} sur la feuille` }); }
+    } else if (e && o.ptsNous != null && !m.ecartOk) {
       if (e.ptsTags !== o.ptsNous) out.push({ k: 'score', key: 'score:nous', msg: `Score BBCO : ${e.ptsTags} pts dans les tags, ${o.ptsNous} sur la feuille` });
       if (e.ptsAdvTags !== o.ptsEux) out.push({ k: 'score', key: 'score:eux', msg: `Score adverse : ${e.ptsAdvTags} pts dans les tags, ${o.ptsEux} sur la feuille` });
     }
@@ -270,6 +277,7 @@ function docsMatch(m, horsCal) {
   const ont = m.source === 'excel' ? ['Repris de l’Excel'] : [csv && 'CSV', res && 'résumé', feu && 'feuille'].filter(Boolean);
   const manque = [m.source !== 'excel' && !csv && 'CSV manquant', !res && 'Résumé manquant', !feu && 'Feuille manquante'].filter(Boolean);
   if (res && m.minutes && Object.keys(m.minutes).length && !minutesOK(m)) manque.push('Minutes non comptées');
+  if (m.partiel) manque.push('Vidéo partielle');
   const txt = ont.join(' + ').replace(/^./, x => x.toUpperCase()) + (horsCal ? ' · hors calendrier' : '');
   return `<span class="docs-m">${txt ? `<span>${esc(txt)}</span>` : ''}${manque.map(x => `<span class="doc-a">${esc(x)}</span>`).join('')}</span>`;
 }
@@ -769,7 +777,7 @@ function vMatch(id) {
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
   const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : m.source === 'feuille' ? [['pertes', 'Pertes de balle']] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>${m.partiel ? `<span class="pill or">${esc(libPartiel(m.partiel))}</span>` : ''}
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
@@ -1090,8 +1098,8 @@ function traiterHtml(m) {
   for (const k of ORDRE_TACHE) {
     const L = actifs.filter(x => x.k === k); if (!L.length) continue;
     h += `<div class="card tache"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">${esc(TYPES_TACHE[k])} <span class="pill">${L.length}</span></h3>
-      <button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
-      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button></div>`;
+      ${TACHE_TOUJOURS.includes(k) ? '<span class="mut">à renseigner dans Événements ou ici, ligne par ligne</span>' : `<button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
+      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button>`}</div>`;
     if (k === 'tir' || k === 'perteSansType' || k === 'sansJoueur') {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
@@ -1128,6 +1136,19 @@ function absLine(mid, id, a) {
   if (!canEdit()) return `<div class="row" style="margin:6px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><span class="mut">${esc(a.raison || 'raison non précisée')}${a.note ? ' · ' + esc(a.note) : ''}</span></div>`;
   return `<div class="row" style="margin:8px 0"><span class="grow">${esc(nomJ(jById(id)))}</span><select data-abs="${esc(mid)}|${esc(id)}"><option value="">Raison à préciser</option>${optsRaisons(a.raison)}</select><input data-absnote="${esc(mid)}|${esc(id)}" value="${esc(a.note || '')}" placeholder="Précision (facultatif)"></div>`;
 }
+// vidéo partielle : le CSV ne couvre qu'une partie du match (quart-temps filmés + précision libre) ; commun U18 et NM3
+const QT_LIB = ['QT1', 'QT2', 'QT3', 'QT4', 'Prol.'];
+const libPartiel = p => p ? `Vidéo partielle${p.qt?.length ? ' : ' + p.qt.map(q => QT_LIB[q - 1]).join(', ') : ''}${p.note ? ' · ' + p.note : ''}` : '';
+function partielHtml(m, eq = 'U18') {
+  const p = m.partiel, at = `data-id="${esc(m.id)}" data-eq="${eq}"`;
+  return `<section class="grp" style="margin-top:16px"><h4><span>Vidéo du match</span><span>${p ? 'une partie du match' : 'tout le match'}</span></h4><div class="cmp-in">
+   <p class="mut" style="margin:0 0 10px">Si le CSV ne couvre pas tout le match (vidéo incomplète), précisez la partie filmée : elle s’affiche sur le match${eq === 'U18' ? ', et l’écart de score avec la feuille n’est vérifié que sur les quart-temps filmés' : ''}.</p>
+   <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><span class="seg2">${[['0', 'Tout le match'], ['1', 'Une partie du match']].map(([k, l]) => `<button class="${(p ? '1' : '0') === k ? 'on' : ''}" data-act="partielOn" data-k="${k}" ${at}>${l}</button>`).join('')}</span>
+   ${p ? `<span class="lab">Quart-temps filmés</span><span class="chips">${QT_LIB.map((l, i) => `<button class="chip ${p.qt?.includes(i + 1) ? 'on' : ''}" data-act="partielQt" data-q="${i + 1}" ${at}>${l}</button>`).join('')}</span>` : ''}</div>
+   ${p ? `<label style="display:block;margin-top:10px">Précision (facultatif)<br><input data-partielnote ${at} value="${esc(p.note || '')}" placeholder="ex. du début du QT2 à 4:30 du QT3" style="width:100%;max-width:520px"></label>` : ''}</div></section>`;
+}
+function matchPartiel(d) { return d.eq === 'NM3' ? st.n3.matchs.find(x => x.id === d.id) : st.matchs.find(x => x.id === d.id); }
+function savePartiel(m, eq) { if (eq === 'NM3') { const { stats, ...sauve } = m; ecrire('nm3_matchs/' + m.id, sauve); } else saveMatch(m); }
 function infosHtml(m) {
   const c = compOf(m);
   return `<div class="card"><div class="row">
@@ -1135,7 +1156,7 @@ function infosHtml(m) {
   <label>Phase<br><select id="mi-phase">${optsPh(m.phase)}</select></label><label>Journée / tour<br><input id="mi-code" list="codes2" value="${esc(m.code)}" size="6"><datalist id="codes2">${[...S.CODES, ...S.CODES_COUPE].map(x => `<option>${x}</option>`).join('')}</datalist></label>
   <label class="grow">Adversaire<br><input id="mi-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="mi-date" type="date" value="${esc(m.date || '')}"></label></div>
   ${m.source === 'excel' ? `<div class="row" style="margin-top:10px"><label>Points marqués<br><input id="mi-pts" type="number" value="${m.stats.equipe.pts}"></label><label>Points encaissés<br><input id="mi-adv-pts" type="number" value="${m.stats.equipe.ptsAdv}"></label></div>` : ''}
-  <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>${canEdit() ? joueursFeuilleHtml(m) : ''}`;
+  <div class="row" style="margin-top:14px"><button data-act="saveInfos" data-id="${esc(m.id)}">Enregistrer</button><button class="ghost" data-act="delMatch" data-id="${esc(m.id)}">Supprimer le match</button></div></div>${m.source !== 'excel' ? partielHtml(m) : ''}${canEdit() ? joueursFeuilleHtml(m) : ''}`;
 }
 // joueurs inscrits sur le match : retirer un joueur qui n'a pas joué (feuille ou résumé erronés) → il passe dans les absences
 function joueursFeuilleHtml(m) {
@@ -2238,6 +2259,7 @@ function ouvrirCrop(img, id, url) {
 
 app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
+  if (d.partielnote !== undefined) { const m = matchPartiel(d); if (m?.partiel) { m.partiel = { ...m.partiel, note: t.value.trim() }; savePartiel(m, d.eq); } return; }
   if (Object.keys(d).some(k => k.startsWith('n3')) && await N3.change(d, t)) return;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
   if (d.masalle !== undefined) { st.cfg.maSalle = { ...maSalle(), [d.masalle]: t.value.trim() }; saveCfg(); render(); return; }
@@ -2431,6 +2453,8 @@ document.addEventListener('click', async ev => {
     }
     case 'tab': st.tab[d.id] = d.k; render(); break;
     case 'saisonMenu': st.menuS = !st.menuS; render(); break;
+    case 'partielOn': { const m = matchPartiel(d); if (!m) break; if (d.k === '1') m.partiel = m.partiel || { qt: [], note: '' }; else delete m.partiel; savePartiel(m, d.eq); render(); break; }
+    case 'partielQt': { const m = matchPartiel(d); if (!m?.partiel) break; const q = +d.q, L = m.partiel.qt || []; m.partiel = { ...m.partiel, qt: (L.includes(q) ? L.filter(x => x !== q) : [...L, q]).sort() }; savePartiel(m, d.eq); render(); break; }
     case 'equipeMenu': st.menuE = !st.menuE; st.menuS = false; render(); break;
     case 'equipeGo': st.menuE = false; if (st.eq !== d.k) { st.eq = d.k; LS.set('equipe', d.k); location.hash = 'matchs'; toast(d.k === 'NM3' ? 'Équipe NM3 BBCO' : 'Équipe ' + (st.cfg.equipe || 'U18')); } render(); break;
     case 'saisonGo': changerSaison(d.k); break;
