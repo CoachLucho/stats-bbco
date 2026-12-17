@@ -2046,7 +2046,7 @@ function vOrga(rows) {
 const peageVisuel = p => { const t = String(p ?? '').trim(); if (!t) return 'Péage : à préciser'; return /^0+([.,]0+)?\s*(€|euros?)?$/i.test(t) ? '' : t; };
 async function dessinerOrga() {
   const cv = $('#cv-orga'); if (!cv) return;
-  await polices(); const logos = await chargeLogos(), fond = await img('img/fond-match.jpg');
+  await polices(); const logos = await chargeLogos(); if (!st.cfg.logos?.u18) logos.u18d = await img('img/u18-detoure.png'); const fond = await img('img/fond-match.jpg');
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
