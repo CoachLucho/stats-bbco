@@ -2040,8 +2040,10 @@ const villeDevinee = c => { const mots = motsDe(c.equipeLigue || c.adversaire ||
 const cleSalle = n => S.norm(n || '');
 function maSalle() {
   const m = st.cfg.maSalle || {}, dom = st.cal.find(c => c.domicile && c.salle);
-  return { nom: m.nom || (dom ? titre_(dom.salle) : ''), ville: m.ville || 'Beauvais' };
+  return { nom: m.nom || (dom ? titre_(dom.salle) : ''), ville: m.ville || 'Beauvais', adresse: m.adresse || '' };
 }
+// lien Google Maps : itinéraire vers la salle depuis là où l'on est (salle + adresse, sinon salle + ville)
+const lienMaps = o => { const q = [o.salle, o.adresse || o.ville].filter(Boolean).join(', '); return q ? 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(q) : ''; };
 function infoOrga(c) {
   const ms = maSalle(), salle = c.domicile ? (c.salle ? titre_(c.salle) : ms.nom) : titre_(c.salle || ''), I = (st.cfg.sallesInfo || {})[cleSalle(salle)] || {};
   const ville = c.domicile ? ms.ville : (I.ville || villeDevinee(c));
@@ -2049,7 +2051,8 @@ function infoOrga(c) {
   let depart = null, rdv = null;
   if (c.domicile) rdv = surPlace;
   else if (surPlace != null && I.min != null) { depart = surPlace - Math.ceil((I.min + 10) / 5) * 5; rdv = depart - 15; }
-  return { salle, ville, min: c.domicile ? null : I.min ?? null, auto: !!I.auto, peage: c.domicile ? '' : I.peage || '', match, surPlace, depart, rdv, rdvLieu: ms.nom || 'notre salle' };
+  const adresse = c.domicile ? ms.adresse : I.adresse || '';
+  return { salle, ville, adresse, k: cleSalle(salle), min: c.domicile ? null : I.min ?? null, auto: !!I.auto, peage: c.domicile ? '' : I.peage || '', match, surPlace, depart, rdv, rdvLieu: ms.nom || 'notre salle' };
 }
 function vOrga(rows) {
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
@@ -2062,18 +2065,18 @@ function vOrga(rows) {
   const ms = maSalle();
   let h = `<div class="selj"><span class="lab">Phases</span><span class="chips">${groupes.map(g => `<button class="chip ${st.tab.orgaP.includes(g) ? 'on' : ''}" data-act="orgaP" data-k="${g}">${libG(g)}</button>`).join('')}</span><span class="mut">Touchez plusieurs phases pour les réunir dans un même tableau.</span></div>`;
   h += `<section class="grp" style="margin-bottom:14px"><h4><span>Règles</span><span>calcul automatique</span></h4><div style="padding:10px 14px;font:500 14px 'Sans'">Sur place <b>1h15 avant le match</b> · départ = sur place − (trajet <b>+ 10 min</b>, arrondi aux <b>5 min</b> au-dessus) · rendez-vous <b>15 min avant le départ</b>, à notre salle. À domicile : rendez-vous 1h15 avant le match.</div>
-   <div class="row" style="padding:0 14px 12px;gap:12px;align-items:flex-end;flex-wrap:wrap"><label>Notre salle (rendez-vous et départ)<br><input ${ed ? '' : 'disabled'} data-maSalle="nom" value="${esc(ms.nom)}" placeholder="Salle Robert Porte" style="min-width:240px"></label><label>Ville<br><input ${ed ? '' : 'disabled'} data-maSalle="ville" value="${esc(ms.ville)}" style="min-width:160px"></label><span class="grow"></span>${ed ? `<button class="ghost" data-act="orgaCalc">Calculer les trajets</button>` : ''}<button data-act="orgaImg">Image pour les parents</button></div></section>`;
+   <div class="row" style="padding:0 14px 12px;gap:12px;align-items:flex-end;flex-wrap:wrap"><label>Notre salle (rendez-vous et départ)<br><input ${ed ? '' : 'disabled'} data-maSalle="nom" value="${esc(ms.nom)}" placeholder="Salle Robert Porte" style="min-width:240px"></label><label>Adresse<br><input ${ed ? '' : 'disabled'} data-maSalle="adresse" value="${esc(ms.adresse)}" placeholder="rue, code postal" style="min-width:260px"></label><label>Ville<br><input ${ed ? '' : 'disabled'} data-maSalle="ville" value="${esc(ms.ville)}" style="min-width:160px"></label><span class="grow"></span>${ed ? `<button class="ghost" data-act="orgaCalc">Calculer trajets et adresses</button>` : ''}<button class="ghost" data-act="orgaTxt">Message pour les parents</button><button data-act="orgaImg">Image pour les parents</button></div></section>`;
   const lig = c => { const o = infoOrga(c), k = cleSalle(o.salle), inp = (attr, v, ph, w) => ed ? `<input class="in-t" ${attr} value="${esc(v ?? '')}" placeholder="${ph}" style="${w ? 'width:' + w : ''}">` : esc(v ?? '–');
     return `<tr><td class="nom">${esc(frDate(c.date))}<small>${esc(c.code || '')}${c.phase && c.phase !== 'COUPE' ? ' ' + esc(c.phase) : ''}</small></td>
     <td><span class="vs ${c.domicile ? 'dom' : 'ext'}">${c.domicile ? 'VS' : '@'}</span></td><td class="nom">${esc(c.adversaire || '')}</td>
     <td>${inp(`type="time" data-orgaH="${esc(c.id)}"`, c.heure || '', '18:00', '88px')}</td>
-    <td>${c.domicile ? `<span class="mut">${esc(o.salle || '—')}</span>` : inp(`data-orgaS="${esc(c.id)}"`, o.salle, 'Nom de la salle')}</td>
+    <td class="orga-sa">${c.domicile ? `<span class="mut">${esc(o.salle || '—')}</span>${o.adresse ? `<small class="mut">${esc(o.adresse)}</small>` : ''}` : `${inp(`data-orgaS="${esc(c.id)}"`, o.salle, 'Nom de la salle')}${ed ? `<input class="in-t ad" data-orgaA="${esc(k)}" value="${esc(o.adresse)}" ${k ? 'placeholder="Adresse (rue, code postal)"' : 'disabled placeholder="Adresse : écrivez d’abord la salle"'}>` : o.adresse ? `<small class="mut">${esc(o.adresse)}</small>` : ''}`}${lienMaps(o) ? `<a class="maps" href="${esc(lienMaps(o))}" target="_blank" rel="noopener">Itinéraire Google Maps ↗</a>` : ''}</td>
     <td>${c.domicile ? `<span class="mut">${esc(o.ville)}</span>` : inp(`data-orgaV="${esc(k)}"`, o.ville, 'Ville')}</td>
     <td>${c.domicile ? '<span class="mut">—</span>' : `${inp(`inputmode="numeric" data-orgaM="${esc(k)}"`, o.min == null ? '' : fhm(o.min), '0h45', '76px')}${o.auto ? '<small class="mut">calculé</small>' : ''}`}</td>
     <td>${c.domicile ? '<span class="mut">—</span>' : inp(`data-orgaT="${esc(k)}"`, o.peage, 'Péage ?')}</td>
     <td class="big"><b>${fhm(o.rdv)}</b></td><td class="big">${fhm(o.depart)}</td><td class="big">${c.domicile ? '—' : fhm(o.surPlace)}</td></tr>`; };
-  h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle</th><th class="g">Ville</th><th>Trajet</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
-  <p class="mut leg-ext">Salle et ville sont reprises du calendrier de la ligue quand il les donne ; tout reste modifiable, et l’appli retient chaque salle (ville, trajet, péage) pour les matchs suivants. « Calculer les trajets » cherche la salle sur la carte (OpenStreetMap) et le temps de route depuis notre salle ; si la salle n’est pas trouvée, c’est le centre de la ville qui sert.</p>`;
+  h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle · adresse</th><th class="g">Ville</th><th>Trajet</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
+  <p class="mut leg-ext">Salle et ville sont reprises du calendrier de la ligue quand il les donne ; tout reste modifiable, et l’appli retient chaque salle (ville, adresse, trajet, péage) pour les matchs suivants. « Calculer trajets et adresses » cherche chaque salle sur la carte (OpenStreetMap) : temps de route depuis notre salle, et adresse quand la case est vide ; si la salle n’est pas trouvée, c’est le centre de la ville qui sert pour le trajet et l’adresse reste à écrire. Le lien Google Maps donne l’itinéraire vers la salle depuis là où l’on se trouve. « Message pour les parents » copie le programme avec les adresses et les liens d’itinéraire, à coller dans WhatsApp ou un mail (l’image, elle, ne peut pas contenir de lien cliquable).</p>`;
   if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF</button></div></div></div>`;
   return h;
 }
@@ -2085,14 +2088,29 @@ async function dessinerOrga() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
-  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : ['3 voitures minimum', '10 joueurs + 1 coach', peageVisuel(o.peage)].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
+  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : ['3 voitures minimum', '10 joueurs + 1 coach', peageVisuel(o.peage)].filter(Boolean).join('\n'), salle: o.salle || '', adresse: o.adresse || titre_(o.ville) }; });
   const libs = st.tab.orgaP.map(g => phN(g).toUpperCase()).join(' + ');
   drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
+// texte pour les parents (WhatsApp, mail) : programme des matchs avec adresse et lien d'itinéraire
+async function messageParents() {
+  const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
+  const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const jours = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  const bloc = c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00');
+    return [`📅 ${jours[d.getDay()]} ${frDate(c.date).slice(0, 5)} · ${c.domicile ? 'à domicile contre' : 'à l’extérieur, à'} ${c.adversaire || ''}`,
+      `🏀 Match ${o.match == null ? 'horaire à préciser' : fhm(o.match)}${o.rdv == null ? ' · rendez-vous à préciser' : ` · rendez-vous ${fhm(o.rdv)} à ${o.rdvLieu}${c.domicile || o.depart == null ? '' : ` · départ ${fhm(o.depart)}`}`}`,
+      `📍 ${[o.salle, o.adresse || titre_(o.ville)].filter(Boolean).join(', ')}`, lienMaps(o) ? `🧭 Itinéraire : ${lienMaps(o)}` : ''].filter(Boolean).join('\n'); };
+  const txt = `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M')} · organisation des matchs (${st.tab.orgaP.map(phN).join(' + ')})\n\n${L.map(bloc).join('\n\n')}\n\nHoraires donnés à titre indicatif.`;
+  try { await navigator.clipboard.writeText(txt); toast('Message copié : collez-le dans WhatsApp ou un mail'); } catch (e) { prompt('Copiez le message :', txt); }
+}
 // temps de trajet : salle trouvée sur la carte (Nominatim / OpenStreetMap), puis itinéraire en voiture (OSRM)
-async function geo(q) {
-  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(q), { headers: { 'Accept-Language': 'fr' } });
-  const j = await r.json(); return j[0] ? [+j[0].lon, +j[0].lat] : null;
+async function geo(q, avecAdresse) {
+  const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&countrycodes=fr&q=' + encodeURIComponent(q), { headers: { 'Accept-Language': 'fr' } });
+  const j = await r.json(); if (!j[0]) return null; const pt = [+j[0].lon, +j[0].lat];
+  if (!avecAdresse) return pt;
+  const a = j[0].address || {}, rue = a.road ? (a.house_number ? a.house_number + ' ' : '') + a.road : '', ville = a.city || a.town || a.village || a.municipality || '';
+  return { pt, adresse: rue ? [rue, [a.postcode, ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') : '' };
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 async function calculerTrajets() {
@@ -2102,18 +2120,20 @@ async function calculerTrajets() {
   if (!cibles.size) { toast('Aucun déplacement à calculer'); return; }
   toast('Calcul des trajets…');
   try {
-    const dep = (ms.nom && await geo(`${ms.nom}, ${ms.ville}`)) || await geo(ms.ville); if (!dep) { toast('Notre salle est introuvable sur la carte'); return; }
-    let n = 0;
+    const gs = ms.nom ? await geo(`${ms.nom}, ${ms.ville}`, true) : null; const dep = gs?.pt || await geo(ms.ville); if (!dep) { toast('Notre salle est introuvable sur la carte'); return; }
+    if (gs?.adresse && !ms.adresse) st.cfg.maSalle = { ...maSalle(), adresse: gs.adresse };
+    let n = 0, na = 0;
     for (const [k, o] of cibles) {
       await pause(1100); // la carte libre demande au plus une recherche par seconde
-      let pt = o.salle ? await geo(`${o.salle}, ${o.ville}`) : null; if (!pt) { await pause(1100); pt = await geo(o.ville); }
+      const gx = o.salle ? await geo(`${o.salle}, ${o.ville}`, true) : null; let pt = gx?.pt; if (!pt) { await pause(1100); pt = await geo(o.ville); }
       if (!pt) continue;
       const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${dep[0]},${dep[1]};${pt[0]},${pt[1]}?overview=false`)).json();
       const sec = r.routes?.[0]?.duration; if (sec == null) continue;
       const cle = k.startsWith('v:') ? cleSalle(o.salle) : k;
-      st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [cle]: { ...((st.cfg.sallesInfo || {})[cle] || {}), ville: o.ville, min: Math.ceil(sec / 60), auto: true } }; n++;
+      const av = (st.cfg.sallesInfo || {})[cle] || {}, adr = !av.adresse && gx?.adresse ? gx.adresse : null; if (adr) na++;
+      st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [cle]: { ...av, ville: o.ville, min: Math.ceil(sec / 60), auto: true, ...(adr ? { adresse: adr } : {}) } }; n++;
     }
-    saveCfg(); render(); toast(`${n} trajet(s) calculé(s) sur ${cibles.size}`);
+    saveCfg(); render(); toast(`${n} trajet(s) calculé(s) sur ${cibles.size}${na ? ` · ${na} adresse(s) trouvée(s)` : ''}`);
   } catch (e) { console.error(e); toast('Calcul impossible (connexion ?) : saisissez les minutes à la main'); }
 }
 const salleDe = c => c.lieu || (c.domicile ? st.cfg.salleDom : st.cfg.salles?.[advNorm(c.adversaire || '')]) || '';
@@ -2265,6 +2285,7 @@ app.addEventListener('change', async ev => {
   if (d.masalle !== undefined) { st.cfg.maSalle = { ...maSalle(), [d.masalle]: t.value.trim() }; saveCfg(); render(); return; }
   if (d.orgah !== undefined) { const c = st.cal.find(x => x.id === d.orgah); if (c) { c.heure = t.value; ecrire('calendrier/' + c.id, c); render(); } return; }
   if (d.orgas !== undefined) { const c = st.cal.find(x => x.id === d.orgas); if (c) { c.salle = t.value.trim(); ecrire('calendrier/' + c.id, c); render(); } return; }
+  if (d.orgaa !== undefined) { const k = d.orgaa; if (!k) { toast('Écrivez d’abord le nom de la salle'); return; } st.cfg.sallesInfo = { ...(st.cfg.sallesInfo || {}), [k]: { ...((st.cfg.sallesInfo || {})[k] || {}), adresse: t.value.trim() } }; saveCfg(); render(); return; }
   if (d.orgav !== undefined || d.orgam !== undefined || d.orgat !== undefined) {
     const k = d.orgav ?? d.orgam ?? d.orgat, I = { ...((st.cfg.sallesInfo || {})[k] || {}) };
     if (d.orgav !== undefined) I.ville = t.value.trim(); if (d.orgat !== undefined) I.peage = t.value.trim(); if (d.orgam !== undefined) { const v = dureeMin(t.value); if (t.value.trim() && v == null) { toast('Durée non comprise : écrivez par exemple 0h45 ou 1h10'); return; } I.min = v; I.auto = false; }
@@ -2551,6 +2572,7 @@ document.addEventListener('click', async ev => {
     case 'orgaP': { const L = st.tab.orgaP || []; st.tab.orgaP = L.includes(d.k) ? (L.length > 1 ? L.filter(x => x !== d.k) : L) : [...L, d.k]; render(); break; }
     case 'orgaImg': st.tab.orgaImg = true; render(); setTimeout(() => $('#cv-orga')?.scrollIntoView({ behavior: 'smooth' }), 300); break;
     case 'orgaCalc': calculerTrajets(); break;
+    case 'orgaTxt': messageParents(); break;
     case 'logoX': { const L = { ...(st.cfg.logos || {}) }; delete L[d.k]; st.cfg.logos = L; saveCfg(); render(); break; }
     case 'calForm': st.tab.calForm = !st.tab.calForm; render(); break;
     case 'calAdd': {

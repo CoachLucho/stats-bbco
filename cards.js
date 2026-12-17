@@ -421,7 +421,9 @@ export function drawOrga(c, d) {
     [x0, w] = cell(4); txt(c, r.rdv, x0 + w / 2, cy + 4, `46px ${CO}`, NOIR, 'center', w - 10); txt(c, r.rdvLieu, x0 + w / 2, cy + 36, `bold 20px ${SA}`, '#8a8a8a', 'center', w - 16);
     [x0, w] = cell(5); txt(c, r.depart, x0 + w / 2, cy + 16, `44px ${CO}`, r.depart === '—' ? '#bbb' : NOIR, 'center', w - 10);
     [x0, w] = cell(6); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 13 + k * 26, k ? `bold 19px ${SA}` : `bold 22px ${SA}`, l === '—' ? '#bbb' : k ? '#8a8a8a' : NOIR, 'center', w - 14));
-    [x0, w] = cell(7); const ad = coupe(c, r.adresse || '', `22px ${SA}`, w - 30, 3); ad.forEach((l, k) => txt(c, l, x0 + 16, cy + 8 - (ad.length - 1) * 14 + k * 28, `22px ${SA}`, NOIR, 'left', w - 30));
+    [x0, w] = cell(7); { // nom de la salle en gras, puis adresse (2 lignes au plus)
+      const L = [...(r.salle ? coupe(c, r.salle, `bold 21px ${SA}`, w - 30, 1).map(t => [t, `bold 21px ${SA}`, NOIR]) : []), ...coupe(c, r.adresse || '', `20px ${SA}`, w - 30, r.salle ? 2 : 3).map(t => [t, `20px ${SA}`, '#555'])];
+      L.forEach(([t, f, col], k) => txt(c, t, x0 + 16, cy + 8 - (L.length - 1) * 13 + k * 26, f, col, 'left', w - 30)); }
   });
   c.restore();
   const yb = H_ - 96; c.fillStyle = NOIR; c.fillRect(0, yb, OW, 96);
