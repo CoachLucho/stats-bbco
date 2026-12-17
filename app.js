@@ -2038,15 +2038,17 @@ function vOrga(rows) {
   if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF</button></div></div></div>`;
   return h;
 }
+// visuel de l'organisation : ni temps de route, ni horaire d'arrivée sur place ; péage affiché seulement s'il n'est pas nul
+const peageVisuel = p => { const t = String(p ?? '').trim(); if (!t) return 'Péage : à préciser'; return /^0+([.,]0+)?\s*(€|euros?)?$/i.test(t) ? '' : t; };
 async function dessinerOrga() {
   const cv = $('#cv-orga'); if (!cv) return;
   await polices(); const logos = await chargeLogos(), fond = await img('img/fond-match.jpg');
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
-  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : [o.peage || 'Péage : à préciser', o.min != null ? `≈ ${fhm(o.min)} de route` : ''].filter(Boolean).join('\n'), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
+  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : peageVisuel(o.peage), adresse: [o.salle, titre_(o.ville)].filter(Boolean).join(', ') }; });
   const libs = st.tab.orgaP.map(g => phN(g).toUpperCase()).join(' + ');
-  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Sur place 1h15 avant le match · rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
+  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Rendez-vous 15 min avant le départ · horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
 // temps de trajet : salle trouvée sur la carte (Nominatim / OpenStreetMap), puis itinéraire en voiture (OSRM)
 async function geo(q) {
