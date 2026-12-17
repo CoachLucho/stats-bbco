@@ -46,7 +46,7 @@ tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child
 .docs-m{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 6px}.doc-a{display:inline-block;background:#ffd43b;color:#3a2a00;font:700 10.5px "Sans";letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
 #crop{position:fixed;inset:0;z-index:300;background:rgba(10,10,10,.72);display:grid;place-items:center;padding:16px}.crop-b{background:#fff;border-radius:16px;padding:18px 20px;max-width:100%;box-shadow:0 20px 50px rgba(0,0,0,.4);border-top:5px solid var(--rouge)}.crop-b h3{margin:2px 0 4px;font:400 28px "Cond";letter-spacing:.02em}.crop-b .lab{font:700 10.5px "Sans";letter-spacing:.14em;text-transform:uppercase;color:var(--rouge)}.crop-b p{margin:0 0 12px;max-width:340px;font-size:13px}.crop-f{margin:0 auto;overflow:hidden;touch-action:none;cursor:grab;box-shadow:0 0 0 3px var(--rouge),0 6px 16px rgba(0,0,0,.2);background:#efe4e1}.crop-f.tient{cursor:grabbing}.crop-f canvas{width:100%;height:100%;display:block}.crop-zr{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font:700 18px "Sans";color:var(--mut)}.crop-z{flex:1;accent-color:var(--rouge)}.crop-a{justify-content:flex-end;gap:8px;margin-top:12px}
 html.vue-fiches #app .deco.sai td .fr,html.vue-fiches #app .deco.sai td{font-size:16px}html.vue-fiches #app .deco.sai td.big{font-size:19px}
-.deco.sai.sai-tot table.fixe{min-width:1420px}.sai td .xb{white-space:nowrap}.deco.serre.sai-tot td,.serre.sai-tot th{padding-left:8px;padding-right:8px}
+.deco.sai.sai-tot table.fixe{min-width:1120px}.sai td .xb{white-space:nowrap}#app .deco.serre.sai-tot td,#app .deco.serre.sai-tot th{padding-left:3px;padding-right:3px}#app .deco.sai.sai-tot table,#app .deco.sai.sai-tot .fr{font-size:17px}#app .deco.sai.sai-tot td.big{font-size:21px}#app .deco.sai.sai-tot td .xb{padding-left:6px;padding-right:6px}
 .hp{align-items:center}.hp .pill,.sais-w{line-height:1.4}.sais-w{display:inline-flex;align-items:center}.hp .pill{display:inline-flex;align-items:center;justify-content:center}
 .cmp-sai{display:flex;align-items:center;gap:8px;margin-bottom:8px}.cmp-sai .lab,.cmp-rac .lab{font:700 10.5px "Sans";letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}.cmp-rac{align-items:center;gap:10px;margin:2px 0 10px;flex-wrap:wrap}.cmp-duel{margin:0 0 10px;gap:10px;align-items:center}.duel-c select{width:100%;font:700 15px "Sans";min-height:40px}
 .sais-w{display:inline-block}
@@ -247,7 +247,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs">Joueurs</a><a href="#bilans">Bilans</a><a href="#calendrier">Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.14</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.0.15</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
