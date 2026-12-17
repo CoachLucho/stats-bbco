@@ -639,6 +639,14 @@ async function analyser() {
 // ---------------- import groupé : plusieurs matchs d'un coup ----------------
 // chaque fichier est relié à un match du calendrier : CSV / Excel par son nom (« vs_Adversaire_jj.mm.aa »),
 // résumé et feuille par leur numéro de rencontre et leur date
+// raccourci « Importer le CSV » d'un match sans CSV : le fichier part dans Importer, rattaché à ce match même si son nom ne le désigne pas
+async function importerCsvPour(m, f) {
+  const cal = st.cal.find(c => c.id === m.calId) || chercheCal(m.date, m.adversaire);
+  st.lot = null; st.draft = null; st.files = cal ? { cible: cal.id } : null;
+  location.hash = 'import'; scrollTo(0, 0);
+  if (!cal) { toast('Match introuvable dans le calendrier : ajoutez aussi son résumé'); }
+  await analyserLot([f]);
+}
 async function analyserLot(nouveaux) {
   // les sélections s'accumulent : chaque nouvel envoi s'ajoute aux fichiers déjà choisis (même dossier ou non)
   const L = st.lot || (st.lot = { fichiers: [], items: [], seuls: [], cache: new Map() });
@@ -867,14 +875,29 @@ function ligneEquipe(ss) {
   const sec = ss.some(s => s.sec != null) ? ss.reduce((a, s) => a + (s.sec || 0), 0) : null;
   return `<tr class="tot"><td></td><td class="nom">Équipe</td><td>${sec == null ? '–' : Math.round(sec / 60) + ' min'}</td><td class="big">${xb(objCls('off', t.pts), t.pts)}</td>${tirTd(t.m2, t.a2)}${tirTd(t.m3, t.a3)}<td>${xb(objCls('lfa', t.lfa), `${t.lfm}/${t.lfa}`, 'fr')}</td><td class="pc2">${xb(objCls('lfp', t.lfa ? 100 * t.lfm / t.lfa : null), pctT(t.lfm, t.lfa), 'fr')}</td><td>${t.ro}</td><td>${t.rd}</td><td>${xb(objCls('bg', t.bg), t.bg)}</td><td>${xb(objCls('pb', t.pb), t.pb)}</td><td>${xb(objCls('fp', t.fp), t.fp)}</td><td class="big">${t.ev}</td></tr>`;
 }
+// onglet Joueurs d'un match : valeurs du match, ou efficacité (stats ramenées à 10, 20 ou 40 min de jeu, même base que dans Saison)
+const MIN_EFF_M = 10 * 60; // couleurs de l'efficacité : seulement les joueurs ayant joué au moins 10 min
+const effMatch = () => st.tab.mjMode === 'eff';
+function barreJoueursMatch() {
+  return `<div class="row" style="align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap"><span class="seg2">${[['val', 'Valeurs du match'], ['eff', 'Efficacité']].map(([k, l]) => `<button class="${(effMatch() ? 'eff' : 'val') === k ? 'on' : ''}" data-act="ptab" data-v="mjMode" data-k="${k}">${l}</button>`).join('')}</span>${effMatch() ? `<span class="seg2 eff-b">${[10, 20, 40].map(b => `<button class="${baseEff() === b ? 'on' : ''}" data-act="ptab" data-v="effBase" data-k="${b}">/ ${b} min</button>`).join('')}</span>` : ''}</div>`;
+}
+const K_EFF = ['pts', 'm2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'ro', 'rd', 'bg', 'pb', 'fp', 'ev'];
+function effLigne(s, b) {
+  if (!s.sec) return { ...Object.fromEntries(K_EFF.map(k => [k, null])), sec: s.sec, _brut: s };
+  const f = b * 60 / s.sec, o = { ...s, _brut: s, _ok: s.sec >= MIN_EFF_M };
+  for (const k of K_EFF) o[k] = s[k] == null ? null : s[k] * f;
+  return o;
+}
 function tableJoueursMatch(m) {
-  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s })).sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
-  const col = (f, sens) => { const g = extremes(rows.map(r => f(r.s)), sens); return s => g(f(s)); };
+  const eff = effMatch(), b = baseEff(), V = x => x == null ? '–' : eff ? n1(x) : x;
+  const rows = Object.entries(m.stats.joueurs).map(([id, s]) => ({ j: jById(id), id, s: eff ? effLigne(s, b) : s })).sort((a, b_) => (a.j?.num ?? 999) - (b_.j?.num ?? 999));
+  const col = (f, sens) => { const g = extremes(rows.map(r => eff && !r.s._ok ? null : f(r.s)), sens); return s => eff && !s._ok ? '' : g(f(s)); };
   const C = {
     min: col(s => s.sec, 1), pts: col(s => s.pts, 1), p2: col(s => pctMin(s.m2, s.a2, MIN_TIRS[2]), 1), p3: col(s => pctMin(s.m3, s.a3, MIN_TIRS[3]), 1), lf: col(s => pctMin(s.lfm, s.lfa, MIN_TIRS.lf), 1),
     ro: col(s => s.ro, 1), rd: col(s => s.rd, 1), bg: col(s => s.bg, 1), pb: col(s => s.pb, -1), fp: col(s => s.fp, 1), ev: col(s => s.ev, 1)
   };
-  return `<div class="deco scroll serre"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(C.min(s), mmss(s.sec))}</td><td class="big">${xb(C.pts(s), s.pts)}</td>${tirTd(s.m2, s.a2, C.p2(s))}${tirTd(s.m3, s.a3, C.p3(s))}${tirTd(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), s.ro)}</td><td>${xb(C.rd(s), s.rd)}</td><td>${xb(C.bg(s), s.bg)}</td><td>${xb(C.pb(s), s.pb)}</td><td>${xb(C.fp(s), s.fp)}</td><td class="big">${xb(C.ev(s), s.ev)}</td></tr>`).join('')}${ligneEquipe(rows.map(r => r.s))}</tbody></table></div>
+  const T = (m_, a_, e) => m_ == null || a_ == null ? `<td>–</td><td class="pc2">–</td>` : eff ? `<td>${xb('', `${n1(m_)}/${n1(a_)}`, 'fr')}</td><td class="pc2">${xb(e, pctT(m_, a_), 'fr')}</td>` : tirTd(m_, a_, e);
+  return barreJoueursMatch() + `<div class="deco scroll serre${eff ? ' mj-eff' : ''}"><table><thead><tr><th>#</th><th class="g">Joueur</th><th>Min</th><th>Pts</th><th>2 pts</th><th>% 2 pts</th><th>3 pts</th><th>% 3 pts</th><th>LF</th><th>% LF</th><th>RO</th><th>RD</th><th>BG</th><th>PB</th><th>FP</th><th>Éval</th></tr></thead><tbody>${rows.map(({ j, id, s }) => `<tr${eff && !s._ok ? ' class="peu"' : ''}><td><span class="num">${esc(j?.num ?? '')}</span></td><td class="nom"><a href="#j-${esc(id)}">${esc(nomJ(j))}</a></td><td>${xb(eff ? '' : C.min(s), s.sec == null ? '–' : mmss(s.sec))}</td><td class="big">${xb(C.pts(s), V(s.pts))}</td>${T(s.m2, s.a2, C.p2(s))}${T(s.m3, s.a3, C.p3(s))}${T(s.lfm, s.lfa, C.lf(s))}<td>${xb(C.ro(s), V(s.ro))}</td><td>${xb(C.rd(s), V(s.rd))}</td><td>${xb(C.bg(s), V(s.bg))}</td><td>${xb(C.pb(s), V(s.pb))}</td><td>${xb(C.fp(s), V(s.fp))}</td><td class="big">${xb(C.ev(s), V(s.ev))}</td></tr>`).join('')}${eff ? '' : ligneEquipe(rows.map(r => r.s))}</tbody></table></div>${eff ? `<p class="mut leg-ext">Efficacité : chaque statistique du match ramenée à ${b} min de jeu (ex. 6 pts en 15 min = ${n1(6 * b / 15)} pts / ${b} min). Les pourcentages ne changent pas. Couleurs seulement entre joueurs ayant joué au moins ${MIN_EFF_M / 60} min (les autres en gris) ; « – » : temps de jeu inconnu.</p>` : ''}
   ${LEG_EXT.replace('</p>', ' Ligne Équipe : <span class="xb obok">bleu</span> objectif du match atteint, <span class="xb obko">orange</span> raté. Touchez un nom pour ouvrir la fiche du joueur.</p>')}`;
 }
 // tableaux dépliables : une ligne avec sous-lignes s'ouvre d'un clic ; le jaune / rouge compare les lignes principales,
@@ -1050,7 +1073,7 @@ function traiterHtml(m) {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
     } else if (k === 'score') h += `<div class="issue bad" style="margin-top:10px">${L.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
-    else h += `<div style="margin-top:10px">${L.map(x => `<div class="issue bad"><div class="row"><span class="grow">${esc(x.msg)}</span>${btnIgn(m, x, false)}</div></div>`).join('')}${k === 'minutes' ? '<p class="mut" style="margin:6px 0 0">À corriger dans « Temps de jeu » ci-dessous.</p>' : k === 'absence' ? '<p class="mut" style="margin:6px 0 0">À préciser dans « Absences » ci-dessous.</p>' : ''}</div>`;
+    else h += `<div style="margin-top:10px">${L.map(x => `<div class="issue bad"><div class="row"><span class="grow">${esc(x.msg)}</span>${k === 'csv' && canEdit() ? `<button class="mini" data-act="csvPour" data-id="${esc(m.id)}">Importer le CSV</button>` : ''}${btnIgn(m, x, false)}</div></div>`).join('')}${k === 'minutes' ? '<p class="mut" style="margin:6px 0 0">À corriger dans « Temps de jeu » ci-dessous.</p>' : k === 'absence' ? '<p class="mut" style="margin:6px 0 0">À préciser dans « Absences » ci-dessous.</p>' : ''}</div>`;
     h += `</div>`;
   }
   if (m.source !== 'excel') {
@@ -2389,6 +2412,9 @@ document.addEventListener('click', async ev => {
       st.cmp.ouvert = ''; render(); break; }
     case 'cadv': st.cmp[d.s] = filtre(st.matchs).filter(m => m.adversaire && advNorm(m.adversaire) === d.k).map(m => m.id); render(); break;
     case 'cclr': st.cmp[d.s] = []; render(); break;
+    case 'csvPour': { const m = st.matchs.find(x => x.id === d.id); if (!m) break;
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,.xlsx,.xlsm';
+      inp.onchange = () => { if (inp.files[0]) importerCsvPour(m, inp.files[0]); }; inp.click(); break; }
     case 'retirerJ': { const m = st.matchs.find(x => x.id === d.id), j = jById(d.j); if (!m || !confirm(`Retirer ${j ? j.prenom : d.j} de ce match et le mettre dans les absences ?`)) break;
       const err = retirerJoueur(m, d.j); if (err) { toast(err); break; } saveMatch(m); render(); toast('Joueur retiré du match, ajouté aux absences'); break; }
     case 'pmanClr': { const m = st.matchs.find(x => x.id === d.id); if (m && confirm('Effacer les balles perdues saisies pour ce match ?')) { delete m.pertesMan; saveMatch(m); render(); toast('Saisie effacée'); } break; }
