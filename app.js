@@ -182,7 +182,7 @@ function saveJoueur(j) {
   ecrire('joueurs/' + j.id, d);
 }
 const saveCfg = () => ecrire('config/main', st.cfg);
-N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV });
+N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
 function sched() {
@@ -2357,7 +2357,7 @@ function restaurer(file) {
   file.text().then(txt => {
     const d = JSON.parse(txt); let n = 0;
     if (d.nm3) { // données NM3 : collections à part, rien n'est effacé côté U18 ; joueurs fusionnés (abréviations ajoutées)
-      const x = d.nm3; if (x.config) { ecrire('config/nm3', x.config); n++; }
+      const x = d.nm3; if (x.config) { st.n3.cfg = { ...st.n3.cfg, ...x.config, logos: { ...(st.n3.cfg.logos || {}), ...(x.config.logos || {}) } }; ecrire('config/nm3', st.n3.cfg); n++; }
       for (const j of x.joueurs || []) { const ex = st.n3.joueurs.find(y => y.id === j.id); ecrire('nm3_joueurs/' + j.id, ex ? { ...ex, ...j, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j); n++; }
       for (const c of x.calendrier || []) { ecrire('nm3_cal/' + c.id, c); n++; }
       for (const m of x.matchs || []) { const { stats, ...sauve } = m; ecrire('nm3_matchs/' + m.id, sauve); n++; } }

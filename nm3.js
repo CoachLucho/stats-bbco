@@ -97,6 +97,10 @@ const matchsAnalyses = () => N().matchs.filter(m => m.stats).sort((a, b) => (a.d
 const lib = m => `${m.journee || ''} · ${m.adversaire || ''}`;
 const res = m => m.score && m.score.nous != null && m.score.eux != null ? (m.score.nous > m.score.eux ? 'V' : m.score.nous < m.score.eux ? 'D' : 'N') : '';
 const calDe = m => N().cal.find(c => c.id === m.id);
+// logos des adversaires (Réglages NM3) : clé = nom du club sans le numéro d'équipe (« - 1 », « - 2 »)
+export const cleAdv = a => norm(String(a || '').replace(/\s*-\s*\d+\s*$/, ''));
+const initiales = a => String(a || '?').replace(/\s*-\s*\d+\s*$/, '').replace(/^(IE|AL|AS|CJF|GCO|ASPTT)\s*-?\s*/i, '').split(/[\s'’-]+/).filter(w => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const logoAdv = (a, t = 26) => { const u = (N().cfg.logos || {})[cleAdv(a)]; return u ? `<span class="n3-logo" style="width:${t}px;height:${t}px"><img src="${u}" alt=""></span>` : `<span class="n3-logo vide" style="width:${t}px;height:${t}px;font-size:${Math.round(t * .38)}px">${esc(initiales(a))}</span>`; };
 
 // couleurs : meilleur en jaune, moins bon en rouge, parmi les lignes assez fournies
 function extremes(vals, sens) {
@@ -142,13 +146,13 @@ export function vMatchs() {
   const prochain = cal.find(c => c.date >= a && !n.matchs.some(m => m.id === c.id));
   const rows = cal.map(c => {
     const m = n.matchs.find(x => x.id === c.id), sc = c.score || m?.score, r = sc && sc.nous != null ? (sc.nous > sc.eux ? 'V' : 'D') : '';
-    const titre = `<td><b>${esc(c.journee)}</b> · ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
+    const titre = `<td><b>${esc(c.journee)}</b> ${logoAdv(c.adversaire)} ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
     if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
     if (c.date && c.date < a) return `<tr class="manque">${titre}<td><b style="color:var(--rouge)">Joué · CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button>` : ''}</td></tr>`;
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
   return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs NM3</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
-  ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span><span class="pill">${esc(H.frDate(prochain.date))}${prochain.heure ? ' · ' + esc(prochain.heure) : ''} · ${esc(prochain.adversaire)} · ${prochain.domicile ? 'domicile' : 'extérieur'}</span></div>` : ''}
+  ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span>${logoAdv(prochain.adversaire, 30)}<span class="pill">${esc(H.frDate(prochain.date))}${prochain.heure ? ' · ' + esc(prochain.heure) : ''} · ${esc(prochain.adversaire)} · ${prochain.domicile ? 'domicile' : 'extérieur'}</span></div>` : ''}
   <div class="card scroll" style="padding:0"><table><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -157,7 +161,7 @@ export function vMatch(id) {
   const n = N(), m = n.matchs.find(x => x.id === id); if (!m || !m.stats) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`;
   const tab = n.tab[id] || 'cinq', s = m.stats, sc = m.score || {};
   const tabs = [['cinq', 'Cinq sur le terrain'], ['plays', 'Plays'], ['events', 'Événements'], ...(H.canEdit() ? [['infos', 'Infos']] : [])];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2>BBCO – ${esc(m.adversaire || '')}</h2>
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2>
    <span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span></div>
    ${sc.nous != null ? `<div class="score"><span style="color:${sc.nous > sc.eux ? '#7fe0a4' : '#ff8a8f'}">${sc.nous}</span> - ${sc.eux}</div>` : ''}</div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
@@ -322,6 +326,10 @@ export function vReglages() {
    <p class="mut" style="margin:0 0 10px">Les abréviations servent à reconnaître les joueurs dans les tags de cinq (« AD / Dam / Her / La / Lo »). Elles s’ajoutent toutes seules quand vous validez un import ; séparez-les par des virgules.</p>
    <div class="scroll"><table><thead><tr><th>N°</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Abréviations</th></tr></thead><tbody>${J.map(j => `<tr><td><input type="number" style="width:70px" data-n3j="num" data-id="${esc(j.id)}" value="${j.num ?? ''}"></td><td><input data-n3j="prenom" data-id="${esc(j.id)}" value="${esc(j.prenom || '')}"></td><td><input data-n3j="nom" data-id="${esc(j.id)}" value="${esc(j.nom || '')}"></td><td><input style="width:220px" data-n3j="alias" data-id="${esc(j.id)}" value="${esc((j.alias || []).join(', '))}"></td></tr>`).join('')}</tbody></table></div>
    <div class="row" style="margin-top:10px"><button class="mini" data-act="n3addj">+ Ajouter un joueur</button></div></div></section>
+  <section class="grp rg-s"><h4><span>Logos des adversaires</span><span>repris du calendrier FFBB</span></h4><div class="rg-c">
+   <p class="mut" style="margin:0 0 10px">Les logos viennent de la capture du calendrier FFBB, donc en petite taille. Remplacez-les par une image plus nette si vous en avez une (logo trouvé sur le site ou les réseaux du club).</p>
+   <div class="n3-logos">${[...new Map(n.cal.map(c => [cleAdv(c.adversaire), c.adversaire])).values()].sort((a, b) => a.localeCompare(b)).map(a => { const k = cleAdv(a), u = (n.cfg.logos || {})[k];
+     return `<div class="n3-lg">${logoAdv(a, 48)}<span class="grow">${esc(a.replace(/\s*-\s*\d+\s*$/, ''))}</span>${H.canEdit() ? `<label class="btn-up mini">${u ? 'Changer' : 'Ajouter'}<input type="file" accept="image/*" data-n3logo="${esc(k)}" hidden></label>${u ? `<button class="mini ghost" data-act="n3logoX" data-k="${esc(k)}">Retirer</button>` : ''}` : ''}</div>`; }).join('')}</div></div></section>
   <section class="grp rg-s"><h4><span>Sauvegarde</span><span>U18 et NM3</span></h4><div class="rg-c"><p class="mut" style="margin:0 0 10px">Le fichier de sauvegarde contient les deux équipes. Restaurer un fichier NM3 (comme « nm3-depart-bbco.json ») n’efface rien des U18.</p>
    <div class="row" style="gap:8px"><button class="mini" data-act="backup">Télécharger une sauvegarde</button><label class="btn-up">Restaurer un fichier<input type="file" accept=".json,application/json" data-restore hidden></label></div></div></section>`;
 }
@@ -344,6 +352,7 @@ export function clic(d) {
     case 'n3save': enregistrer(); return true;
     case 'n3annule': n.imp = null; H.render(); return true;
     case 'n3del': if (confirm('Supprimer les stats de ce match ?')) { H.effacer('nm3_matchs/' + d.id); n.matchs = n.matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; } return true;
+    case 'n3logoX': { const L = { ...(n.cfg.logos || {}) }; delete L[d.k]; n.cfg = { ...n.cfg, logos: L }; H.ecrire('config/nm3', n.cfg); H.render(); return true; }
     case 'n3addj': { const id = 'n3-' + Date.now().toString(36), j = { id, prenom: 'Nouveau', nom: '', num: null, alias: [] }; n.joueurs.push(j); H.ecrire('nm3_joueurs/' + id, j); H.render(); return true; }
   }
   return false;
@@ -351,6 +360,7 @@ export function clic(d) {
 export async function change(d, t) {
   const n = N();
   if (d.n3file !== undefined && t.files[0]) { await lireFichier(t.files[0]); t.value = ''; return true; }
+  if (d.n3logo !== undefined && t.files[0]) { try { let u = await H.compresse(t.files[0], 200, 'image/webp', .9); if (!u.startsWith('data:image/webp')) u = await H.compresse(t.files[0], 200, 'image/png'); n.cfg = { ...n.cfg, logos: { ...(n.cfg.logos || {}), [d.n3logo]: u } }; H.ecrire('config/nm3', n.cfg); t.value = ''; t.blur(); H.render(); H.toast('Logo enregistré'); } catch (e) { H.toast('Image illisible'); } return true; }
   if (d.n3cal !== undefined) { n.imp.calId = t.value; n.imp.calAuto = false; t.blur(); H.render(); return true; }
   if (d.n3acr !== undefined) { const x = n.imp.acr.find(a => a.k === d.n3acr); if (x) { x.choix = t.value || null; x.sur = false; x.cands = t.value ? [] : x.cands; } t.blur(); H.render(); return true; }
   if (d.n3acrm !== undefined) { // correction d'une abréviation sur un match enregistré
