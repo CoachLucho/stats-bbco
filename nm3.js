@@ -20,7 +20,9 @@ export function role(tag) {
 export const PLAYS = ['Transition', 'Corne', 'Fist', 'Chest', 'RJ Fond', 'RJ Côté', 'Tete 2/3', 'Zone 3/2', '2'];
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 export function canonPlay(b) { const n = norm(b); if (!n) return b; const ex = PLAYS.find(p => norm(p) === n); if (ex) return ex; if (n.length >= 4) { const c = PLAYS.filter(p => norm(p).length >= 4 && lev(norm(p), n) <= 1); if (c.length === 1) return c[0]; } return b; }
-export const vide = () => ({ poss: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, f: 0, pts: 0 });
+export const vide = () => ({ poss: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, f: 0, pts: 0, tx: 0, tax: 0, pnd: 0 });
+// tx / tax : tirs marqués / pris sans détail 2 ou 3 pts ; pnd : possessions sans détail (match « plays seulement ») : ni 2/3 pts, ni LF, ni TO, ni fautes
+export const tirsM = a => a.m2 + a.m3 + (a.tx || 0), tirsA = a => a.a2 + a.a3 + (a.tax || 0), possDet = a => a.poss - (a.pnd || 0);
 export function ajoute(a, b) { for (const k in b) if (typeof b[k] === 'number') a[k] = (a[k] || 0) + b[k]; return a; }
 // une possession : points, tirs, lancers francs, perte, faute provoquée (une seule par possession : tag « Fautes » ou lancers francs obtenus)
 export function possession(ev) {
@@ -38,6 +40,8 @@ export const cleCinq = ids => [...ids].sort().join('+');
 // stats d'un match : équipe, par cinq, par play, par play et par cinq
 export function statsMatch(m) {
   const tot = vide(), cinq = {}, play = {}, pc = {}, sans = [], multi = [];
+  // match saisi « plays seulement » (tableau par play : possessions, tirs pris, tirs marqués, points) : pas de cinq
+  if (Array.isArray(m.parPlay)) { for (const x of m.parPlay) { const o = { ...vide(), poss: x.poss || 0, tx: x.marques || 0, tax: x.tirs || 0, pts: x.pts || 0, pnd: x.poss || 0 }; ajoute(tot, o); ajoute(play[x.play] = play[x.play] || vide(), o); } return { tot, cinq, play, pc, sans, multi, parPlay: true }; }
   (m.events || []).forEach((ev, i) => {
     const o = possession(ev); ajoute(tot, o);
     const p = ev.b || '?'; ajoute(play[p] = play[p] || vide(), o);
@@ -119,21 +123,22 @@ function tableEff(lignes, total, titreCol) {
   const ok = a => a.poss >= POSS_MIN;
   const col = (f, sens) => extremes(lignes.map(l => ok(l.a) ? f(l.a) : null), sens);
   const C = {
-    ppp: col(a => ratio(a.pts, a.poss), 1), top: col(a => ratio(a.to, a.poss), -1),
-    p2: col(a => a.a2 >= 3 ? a.m2 / a.a2 : null, 1), p3: col(a => a.a3 >= 2 ? a.m3 / a.a3 : null, 1), pt: col(a => a.a2 + a.a3 >= 3 ? (a.m2 + a.m3) / (a.a2 + a.a3) : null, 1), plf: col(a => a.lfa >= 2 ? a.lfm / a.lfa : null, 1)
+    ppp: col(a => ratio(a.pts, a.poss), 1), top: col(a => possDet(a) >= POSS_MIN ? ratio(a.to, possDet(a)) : null, -1),
+    p2: col(a => a.a2 >= 3 ? a.m2 / a.a2 : null, 1), p3: col(a => a.a3 >= 2 ? a.m3 / a.a3 : null, 1), pt: col(a => tirsA(a) >= 3 ? tirsM(a) / tirsA(a) : null, 1), plf: col(a => a.lfa >= 2 ? a.lfm / a.lfa : null, 1)
   };
   const xb = (e, v) => `<span class="xb ${e || ''}">${v}</span>`;
-  const ligne = (l, tot) => { const a = l.a, g = (f, v) => tot ? v : xb(ok(a) ? f(a) : '', v);
+  const nd = [...lignes.map(l => l.a), total].some(a => a && a.pnd);
+  const ligne = (l, tot) => { const a = l.a, g = (f, v) => tot ? v : xb(ok(a) ? f(a) : '', v), rien = a.pnd && a.pnd === a.poss, D = v => rien ? '<span class="mut">–</span>' : v;
     return `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l.lab}${l.sous ? `<div class="mut" style="font:400 12px 'Sans'">${l.sous}</div>` : ''}</td>
-    <td>${a.m2}/${a.a2}</td><td class="pc2">${g(x => x.a2 >= 3 ? C.p2(x.m2 / x.a2) : '', pcT(a.m2, a.a2))}</td>
-    <td>${a.m3}/${a.a3}</td><td class="pc2">${g(x => x.a3 >= 2 ? C.p3(x.m3 / x.a3) : '', pcT(a.m3, a.a3))}</td>
-    <td>${a.m2 + a.m3}/${a.a2 + a.a3}</td><td class="pc2">${g(x => x.a2 + x.a3 >= 3 ? C.pt((x.m2 + x.m3) / (x.a2 + x.a3)) : '', pcT(a.m2 + a.m3, a.a2 + a.a3))}</td>
-    <td>${a.lfm}/${a.lfa}</td><td class="pc2">${g(x => x.lfa >= 2 ? C.plf(x.lfm / x.lfa) : '', pcT(a.lfm, a.lfa))}</td>
-    <td>${a.to}</td><td>${a.f}</td><td class="big">${a.pts}</td><td>${a.poss}</td>
-    <td class="big">${g(x => ok(x) ? C.ppp(ratio(x.pts, x.poss)) : '', f2(ratio(a.pts, a.poss)))}</td><td>${g(x => ok(x) ? C.top(ratio(x.to, x.poss)) : '', f2(ratio(a.to, a.poss)))}</td></tr>`; };
+    <td>${D(a.m2 + '/' + a.a2)}</td><td class="pc2">${D(g(x => x.a2 >= 3 ? C.p2(x.m2 / x.a2) : '', pcT(a.m2, a.a2)))}</td>
+    <td>${D(a.m3 + '/' + a.a3)}</td><td class="pc2">${D(g(x => x.a3 >= 2 ? C.p3(x.m3 / x.a3) : '', pcT(a.m3, a.a3)))}</td>
+    <td>${tirsM(a)}/${tirsA(a)}</td><td class="pc2">${g(x => tirsA(x) >= 3 ? C.pt(tirsM(x) / tirsA(x)) : '', pcT(tirsM(a), tirsA(a)))}</td>
+    <td>${D(a.lfm + '/' + a.lfa)}</td><td class="pc2">${D(g(x => x.lfa >= 2 ? C.plf(x.lfm / x.lfa) : '', pcT(a.lfm, a.lfa)))}</td>
+    <td>${D(a.to)}</td><td>${D(a.f)}</td><td class="big">${a.pts}</td><td>${a.poss}</td>
+    <td class="big">${g(x => ok(x) ? C.ppp(ratio(x.pts, x.poss)) : '', f2(ratio(a.pts, a.poss)))}</td><td>${D(g(x => possDet(x) >= POSS_MIN ? C.top(ratio(x.to, possDet(x))) : '', f2(ratio(a.to, possDet(a)))))}</td></tr>`; };
   return `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g">${titreCol}</th><th>2 pts</th><th>%</th><th>3 pts</th><th>%</th><th>Tirs</th><th>%</th><th>LF</th><th>%</th><th>TO</th><th>Fautes</th><th>Pts</th><th>Poss.</th><th>Pts / poss.</th><th>TO / poss.</th></tr></thead>
   <tbody>${lignes.map(l => ligne(l)).join('')}${total ? ligne({ lab: 'Total', a: total }, true) : ''}</tbody></table></div>
-  <p class="mut leg-ext">Possessions = actions notées. Points = 2 pts + 3 pts + lancers francs marqués. Fautes = fautes provoquées (tag « Fautes » ou lancers francs obtenus, une par possession). <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon, parmi les lignes d’au moins ${POSS_MIN} possessions (pourcentages : 3 tirs à 2 pts, 2 à 3 pts ou aux LF).</p>`;
+  <p class="mut leg-ext">Possessions = actions notées. Points = 2 pts + 3 pts + lancers francs marqués. Fautes = fautes provoquées (tag « Fautes » ou lancers francs obtenus, une par possession). <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon, parmi les lignes d’au moins ${POSS_MIN} possessions (pourcentages : 3 tirs à 2 pts, 2 à 3 pts ou aux LF).${nd ? ' <b>Match « plays seulement »</b> (tableau par play, sans détail) : compté dans les possessions, les tirs et les points, pas dans 2 pts, 3 pts, LF, TO et fautes ; TO / poss. calculé sans ses possessions.' : ''}</p>`;
 }
 const lignesCinq = (cinq) => Object.entries(cinq).sort((x, y) => y[1].poss - x[1].poss || (y[1].pts - x[1].pts)).map(([k, a]) => ({ lab: esc(nomCinq(a.ids)), a, k }));
 const ordrePlays = ['Transition', 'Corne', 'Fist', 'Chest', 'RJ Fond', 'RJ Côté', 'Tete 2/3', 'Zone 3/2', '2'];
@@ -151,7 +156,7 @@ export function vMatchs() {
   const rows = cal.map(c => {
     const m = n.matchs.find(x => x.id === c.id), sc = c.score || m?.score, r = sc && sc.nous != null ? (sc.nous > sc.eux ? 'V' : 'D') : '';
     const titre = `<td><b>${esc(c.journee)}</b> ${logoAdv(c.adversaire)} ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
-    if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.${m.partiel ? ' <span class="doc-a">Vidéo partielle</span>' : ''}</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
+    if (m && m.stats) { const t = m.stats.tot; return `<tr style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'">${titre}<td class="mut">${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.${m.partiel ? ' <span class="doc-a">Vidéo partielle</span>' : ''}${m.parPlay ? ' <span class="doc-a">Plays seulement</span>' : ''}</td><td>${m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '<span class="ok">✓</span>'}</td></tr>`; }
     if (c.date && c.date < a) return `<tr class="manque">${titre}<td><b style="color:var(--rouge)">Joué · CSV Donkidunk à importer</b></td><td>${ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button>` : ''}</td></tr>`;
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
@@ -163,12 +168,14 @@ export function vMatchs() {
 // ---------- vue : un match ----------
 export function vMatch(id) {
   const n = N(), m = n.matchs.find(x => x.id === id); if (!m || !m.stats) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`;
-  const tab = n.tab[id] || 'cinq', s = m.stats, sc = m.score || {};
-  const tabs = [['cinq', 'Cinq sur le terrain'], ['plays', 'Plays'], ['events', 'Événements'], ...(H.canEdit() ? [['infos', 'Infos']] : [])];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2>${m.partiel ? `<span class="pill or">${esc(H.libPartiel(m.partiel))}</span>` : ''}
+  const s = m.stats, sc = m.score || {}, pp = !!s.parPlay;
+  const tabs = [...(pp ? [] : [['cinq', 'Cinq sur le terrain']]), ['plays', 'Plays'], ...(pp ? [] : [['events', 'Événements']]), ...(H.canEdit() ? [['infos', 'Infos']] : [])];
+  const tab = tabs.some(([k]) => k === n.tab[id]) ? n.tab[id] : tabs[0][0];
+  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2>${m.partiel ? `<span class="pill or">${esc(H.libPartiel(m.partiel))}</span>` : ''}${pp ? '<span class="pill or">Plays seulement</span>' : ''}
    <span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span></div>
    ${sc.nous != null ? `<div class="score"><span style="color:${sc.nous > sc.eux ? '#7fe0a4' : '#ff8a8f'}">${sc.nous}</span> - ${sc.eux}</div>` : ''}</div>
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
+  if (pp) h += `<div class="issue">Match saisi d’après un tableau par play (possessions, tirs pris, tirs marqués, points) : pas de cinq, ni de détail 2 pts / 3 pts, LF, pertes ou fautes.</div>`;
   if (s.sans.length) h += `<div class="issue">${s.sans.length} possession(s) sans cinq noté (ligne${s.sans.length > 1 ? 's' : ''} ${s.sans.slice(0, 12).map(i => i + 2).join(', ')}${s.sans.length > 12 ? '…' : ''} du CSV) : comptée(s) dans le total et les plays, pas dans les cinq.</div>`;
   if (s.multi.length) h += `<div class="issue">${s.multi.length} possession(s) avec deux cinq notés (lignes ${s.multi.slice(0, 12).map(i => i + 2).join(', ')}) : seul le premier est compté.</div>`;
   const plays = triPlays(Object.keys(s.play));
@@ -180,7 +187,7 @@ export function vMatch(id) {
   }
   if (tab === 'plays') {
     const ks = Object.keys(s.cinq).sort((a, b) => s.cinq[b].poss - s.cinq[a].poss), k = ks.includes(n.tab[id + ':k']) ? n.tab[id + ':k'] : '';
-    h += `<div class="selj"><span class="lab">Cinq</span>${chips([['', 'Tous les cinq'], ...ks.map(x => [x, esc(nomCinq(s.cinq[x].ids))])], k, 'n3cinq', `data-id="${esc(id)}"`)}</div>`;
+    if (ks.length) h += `<div class="selj"><span class="lab">Cinq</span>${chips([['', 'Tous les cinq'], ...ks.map(x => [x, esc(nomCinq(s.cinq[x].ids))])], k, 'n3cinq', `data-id="${esc(id)}"`)}</div>`;
     let lignes, tot;
     if (k) { const play = {}; for (const [pp, L] of Object.entries(s.pc)) if (L[k]) play[pp] = L[k]; lignes = lignesPlay(play); tot = s.cinq[k]; }
     else { lignes = lignesPlay(s.play); tot = s.tot; }
@@ -202,11 +209,11 @@ function eventsHtml(m) {
     <td>${ids ? ids.map(id => `<span class="tag t-j">${esc(court(id))}</span>`).join('') + `<div class="mut" style="font-size:11px">${esc(tc[0])}</div>` : '<span class="mut">aucun cinq</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function infosHtml(m) {
-  const sc = m.score || {}, A = analyse(m.cols || [...new Set(m.events.flatMap(e => e.t))], m.events, N().joueurs);
+  const sc = m.score || {}, ev = m.events || [], A = analyse(m.cols || [...new Set(ev.flatMap(e => e.t))], ev, N().joueurs);
   for (const x of A.acr) { x.choix = (m.acr || {})[x.k] || x.choix; x.sur = !!(m.acr || {})[x.k]; }
   return `<div class="card"><h3>Score officiel</h3><div class="row"><label>BBCO<br><input type="number" min="0" data-n3score="nous" data-id="${esc(m.id)}" value="${sc.nous ?? ''}" style="width:90px"></label><label>${esc(m.adversaire || 'Adversaire')}<br><input type="number" min="0" data-n3score="eux" data-id="${esc(m.id)}" value="${sc.eux ?? ''}" style="width:90px"></label></div></div>
-  <div class="card"><h3>Abréviations des joueurs</h3><p class="mut">Corrigez un joueur si l’abréviation a été mal reconnue : tous les cinq du match sont mis à jour.</p>${tableAcr(A.acr, 'n3acrM', m.id)}</div>
-  ${H.partielHtml(m, 'NM3')}<div class="card" style="margin-top:16px"><h3>Fichier</h3><p class="mut">${esc(m.fichier || '')} · importé le ${esc(H.frDate(m.importe || ''))}</p><button class="ghost" data-act="n3del" data-id="${esc(m.id)}">Supprimer les stats de ce match</button></div>`;
+  ${m.parPlay ? '' : `<div class="card"><h3>Abréviations des joueurs</h3><p class="mut">Corrigez un joueur si l’abréviation a été mal reconnue : tous les cinq du match sont mis à jour.</p>${tableAcr(A.acr, 'n3acrM', m.id)}</div>`}
+  ${H.partielHtml(m, 'NM3')}<div class="card" style="margin-top:16px"><h3>Fichier</h3><p class="mut">${esc(m.fichier || '')}${m.parPlay ? ' (tableau par play)' : ''} · importé le ${esc(H.frDate(m.importe || ''))}</p><button class="ghost" data-act="n3del" data-id="${esc(m.id)}">Supprimer les stats de ce match</button></div>`;
 }
 function tableAcr(L, attr, mid = '', uid = '') {
   const J = [...N().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
@@ -345,10 +352,10 @@ export function vComparer() {
   const cell = (a, b, f, fmt, sens) => { const va = a ? f(a) : null, vb = b ? f(b) : null; const ea = va != null && vb != null && va !== vb && ((va > vb) === (sens > 0)) && a.poss >= POSS_MIN && b.poss >= POSS_MIN; const eb = va != null && vb != null && va !== vb && !ea && a.poss >= POSS_MIN && b.poss >= POSS_MIN;
     return `<td>${va == null ? '–' : `<span class="xb ${ea ? 'best' : ''}">${fmt(va)}</span>`}</td><td>${vb == null ? '–' : `<span class="xb ${eb ? 'best' : ''}">${fmt(vb)}</span>`}</td>`; };
   const pc = x => Math.round(100 * x) + ' %';
-  const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss ?? '–'}</td><td>${b?.poss ?? '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => ratio(x.to, x.poss), f2, -1)}${cell(a, b, x => x.a2 + x.a3 ? (x.m2 + x.m3) / (x.a2 + x.a3) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}</tr>`;
+  const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss ?? '–'}</td><td>${b?.poss ?? '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1)}${cell(a, b, x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}</tr>`;
   h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? 'Play' : 'Cinq sur le terrain'}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(6)}</tr></thead>
   <tbody>${cles.map(k => ligne(lab(k), src[0][k], src[1][k])).join('')}${ligne('Total', cA.tot, cB.tot, true)}</tbody></table></div>
-  <p class="mut leg-ext"><span class="xb best">Jaune</span> : la meilleure des deux sélections, quand les deux ont au moins ${POSS_MIN} possessions.</p>`;
+  <p class="mut leg-ext"><span class="xb best">Jaune</span> : la meilleure des deux sélections, quand les deux ont au moins ${POSS_MIN} possessions.${ms.some(m => m.parPlay && (A.includes(m.id) || B.includes(m.id))) ? ' Match « plays seulement » : compté dans les possessions, les tirs et les points, pas dans les cinq, les pertes, les 3 pts et les LF.' : ''}</p>`;
   return h;
 }
 
