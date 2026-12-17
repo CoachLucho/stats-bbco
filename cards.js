@@ -391,8 +391,9 @@ export function drawOrga(c, d) {
   const H_ = orgaH(d.rows.length);
   if (d.fond) { const r = Math.max(OW / d.fond.width, H_ / d.fond.height); c.drawImage(d.fond, (OW - d.fond.width * r) / 2, (H_ - d.fond.height * r) / 2, d.fond.width * r, d.fond.height * r); } else { c.fillStyle = RED; c.fillRect(0, 0, OW, H_); }
   trame(c, 28, 30, 6, 5, 28, 8, 1, 1); trame(c, OW - 170, 30, 6, 5, 28, 8, -1, 1);
-  if (d.logos?.bbco) fit(c, d.logos.bbco, 210, 22, 170, 190);
-  if (d.logos?.u18) fit(c, d.logos.u18, OW - 360, 30, 140, 170);
+  // logos dans un rond blanc (charte BBCO), plus de grand rectangle blanc
+  if (d.logos?.bbco) rond(c, d.logos.bbco, 292, 112, 94);
+  if (d.logos?.u18) rond(c, d.logos.u18, OW - 292, 112, 94);
   c.save(); c.shadowColor = 'rgba(70,0,6,.55)'; c.shadowOffsetX = 6; c.shadowOffsetY = 6;
   txt(c, d.titre, OW / 2, 118, `96px ${CO}`, '#fff', 'center', 1150);
   c.restore();
@@ -401,13 +402,16 @@ export function drawOrga(c, d) {
   const X = 40, Y = 236, Wt = OW - 80;
   const cols = [['DATE', 200], ['LIEU', 180], ['ADVERSAIRE', 320], ['MATCH', 140], ['RENDEZ-VOUS', 280], ['DÉPART', 140], ['TRANSPORT', 230], ['ADRESSE', 0]];
   const fixe = cols.reduce((s, x) => s + x[1], 0); cols[cols.length - 1][1] = Wt - fixe;
-  c.fillStyle = '#fff'; rr(c, X, Y, Wt, 64 + d.rows.length * 104 + 10, 26); c.fill();
-  c.save(); rr(c, X, Y, Wt, 64, 26); c.clip(); c.fillStyle = NOIR; c.fillRect(X, Y, Wt, 64); c.fillStyle = RED; c.fillRect(X, Y + 60, Wt, 4); c.restore();
+  // carte blanche arrondie aux 4 coins ; tout le tableau (bandeau noir, lignes, séparateurs) est découpé dans cette carte
+  const Ht = 64 + d.rows.length * 104;
+  c.save(); c.shadowColor = 'rgba(60,0,6,.35)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fillStyle = '#fff'; rr(c, X, Y, Wt, Ht, 26); c.fill(); c.restore();
+  c.save(); rr(c, X, Y, Wt, Ht, 26); c.clip();
+  c.fillStyle = NOIR; c.fillRect(X, Y, Wt, 64); c.fillStyle = RED; c.fillRect(X, Y + 60, Wt, 4);
   let x = X; for (const [l, w] of cols) { txt(c, l, x + w / 2, Y + 42, `bold 22px ${SA}`, '#fff', 'center', w - 10, 3); x += w; }
   d.rows.forEach((r, i) => {
     const y = Y + 64 + i * 104, cy = y + 52;
     if (i % 2) { c.fillStyle = '#faf4f4'; c.fillRect(X, y, Wt, 104); }
-    c.strokeStyle = '#eee'; c.lineWidth = 2; c.beginPath(); c.moveTo(X + 16, y + 104); c.lineTo(X + Wt - 16, y + 104); c.stroke();
+    if (i < d.rows.length - 1) { c.strokeStyle = '#e6dcdc'; c.lineWidth = 2; c.beginPath(); c.moveTo(X, y + 104); c.lineTo(X + Wt, y + 104); c.stroke(); }
     let x = X; const cell = k => { const w = cols[k][1], x0 = x; x += w; return [x0, w]; };
     let [x0, w] = cell(0); txt(c, r.jour, x0 + w / 2, cy - 8, `bold 20px ${SA}`, '#8a8a8a', 'center', w - 10, 2); txt(c, r.date, x0 + w / 2, cy + 26, `40px ${CO}`, NOIR, 'center', w - 10);
     [x0, w] = cell(1); if (r.dom) { c.fillStyle = RED; rr(c, x0 + 10, y + 18, w - 20, 68, 12); c.fill(); txt(c, r.lieu, x0 + w / 2, cy + 12, `38px ${CO}`, '#fff', 'center', w - 34); } else txt(c, r.lieu, x0 + w / 2, cy + 12, `38px ${CO}`, NOIR, 'center', w - 20);
@@ -418,6 +422,7 @@ export function drawOrga(c, d) {
     [x0, w] = cell(6); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 13 + k * 26, k ? `bold 19px ${SA}` : `bold 22px ${SA}`, l === '—' ? '#bbb' : k ? '#8a8a8a' : NOIR, 'center', w - 14));
     [x0, w] = cell(7); const ad = coupe(c, r.adresse || '', `22px ${SA}`, w - 30, 3); ad.forEach((l, k) => txt(c, l, x0 + 16, cy + 8 - (ad.length - 1) * 14 + k * 28, `22px ${SA}`, NOIR, 'left', w - 30));
   });
+  c.restore();
   const yb = H_ - 96; c.fillStyle = NOIR; c.fillRect(0, yb, OW, 96);
   txt(c, d.pied, 40, yb + 58, `bold 24px ${SA}`, '#fff', 'left', OW - 600, 2);
   txt(c, (d.equipe || '').toUpperCase(), OW - 40, yb + 60, `bold 28px ${SA}`, '#e9bd6c', 'right', 520, 4);
