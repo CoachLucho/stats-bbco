@@ -244,35 +244,87 @@ export function vMatch(id) {
   if (s.sans.length) h += `<div class="issue">${s.sans.length} possession(s) sans cinq noté (ligne${s.sans.length > 1 ? 's' : ''} ${s.sans.slice(0, 12).map(i => i + 2).join(', ')}${s.sans.length > 12 ? '…' : ''} du CSV) : comptée(s) dans le total et les plays, pas dans les cinq.</div>`;
   if (s.multi.length) h += `<div class="issue">${s.multi.length} possession(s) avec deux cinq notés (lignes ${s.multi.slice(0, 12).map(i => i + 2).join(', ')}) : seul le premier est compté.</div>`;
   const plays = triPlays(Object.keys(s.play));
+  // filtre par joueur (cinq où il est sur le terrain), commun aux onglets Cinq et Plays
+  const avecJ = (ids, sel) => sel.every(j => (ids || []).includes(j));
+  const selJ = (n.tab[id + ':j'] || []).filter(j => Object.values(s.cinq).some(c => c.ids.includes(j)));
+  const barreJ = () => { const js = [...new Set(Object.values(s.cinq).flatMap(c => c.ids))].map(jN).filter(Boolean).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+    return js.length ? `<div class="selj"><span class="lab">Joueur sur le terrain</span><div class="chips">${js.map(j => `<button class="chip ${selJ.includes(j.id) ? 'on' : ''}" data-act="n3joueur" data-k="${esc(j.id)}" data-id="${esc(id)}">${esc(court(j.id))}</button>`).join('')}${selJ.length ? `<button class="chip" data-act="n3joueur" data-k="" data-id="${esc(id)}">✕ Tous</button>` : ''}</div>${selJ.length ? `<span class="mut">cinq avec ${selJ.map(court).map(esc).join(' et ')}</span>` : ''}</div>` : ''; };
   if (tab === 'cinq') {
     const p = plays.includes(n.tab[id + ':p']) ? n.tab[id + ':p'] : '';
-    const src = p ? (s.pc[p] || {}) : s.cinq, tot = p ? s.play[p] : s.tot;
-    h += `<div class="selj"><span class="lab">Play</span>${chips([['', 'Tous les plays'], ...plays.map(x => [x, esc(x)])], p, 'n3play', `data-id="${esc(id)}"`)}</div>`;
-    h += tableEff(lignesCinq(src), tot, p ? `Cinq · ${esc(p)}` : 'Cinq sur le terrain');
+    const src = Object.fromEntries(Object.entries(p ? (s.pc[p] || {}) : s.cinq).filter(([k]) => avecJ(s.cinq[k]?.ids, selJ))), tot = selJ.length ? Object.values(src).reduce((a, x) => ajoute(a, x), vide()) : p ? s.play[p] : s.tot;
+    h += `<div class="selj"><span class="lab">Play</span>${chips([['', 'Tous les plays'], ...plays.map(x => [x, esc(x)])], p, 'n3play', `data-id="${esc(id)}"`)}</div>` + barreJ();
+    h += Object.keys(src).length ? tableEff(lignesCinq(src), tot, p ? `Cinq · ${esc(p)}` : 'Cinq sur le terrain') : '<p class="mut">Aucun cinq avec ce joueur sur ce play.</p>';
   }
   if (tab === 'plays') {
-    const ks = Object.keys(s.cinq).sort((a, b) => s.cinq[b].poss - s.cinq[a].poss), k = ks.includes(n.tab[id + ':k']) ? n.tab[id + ':k'] : '';
-    if (ks.length) h += `<div class="selj"><span class="lab">Cinq</span>${chips([['', 'Tous les cinq'], ...ks.map(x => [x, esc(nomCinq(s.cinq[x].ids))])], k, 'n3cinq', `data-id="${esc(id)}"`)}</div>`;
+    const ks = Object.keys(s.cinq).filter(k => avecJ(s.cinq[k].ids, selJ)).sort((a, b) => s.cinq[b].poss - s.cinq[a].poss), k = ks.includes(n.tab[id + ':k']) ? n.tab[id + ':k'] : '';
+    h += barreJ();
+    if (ks.length) h += `<div class="selj"><span class="lab">Cinq</span><select data-n3cinqsel="${esc(id)}" style="min-width:320px;max-width:100%"><option value="">${selJ.length ? `Tous les cinq avec ${esc(selJ.map(court).join(' et '))} (${ks.length})` : `Tous les cinq (${ks.length})`}</option>${ks.map(x => `<option value="${esc(x)}" ${x === k ? 'selected' : ''}>${esc(nomCinq(s.cinq[x].ids))} · ${s.cinq[x].poss} poss.</option>`).join('')}</select></div>`;
     let lignes, tot;
     if (k) { const play = {}; for (const [pp, L] of Object.entries(s.pc)) if (L[k]) play[pp] = L[k]; lignes = lignesPlay(play); tot = s.cinq[k]; }
+    else if (selJ.length) { const play = {}; for (const [pp, L] of Object.entries(s.pc)) for (const [kk, a] of Object.entries(L)) if (ks.includes(kk)) ajoute(play[pp] = play[pp] || vide(), a); lignes = lignesPlay(play); tot = Object.values(play).reduce((a, x) => ajoute(a, x), vide()); }
     else { lignes = lignesPlay(s.play); tot = s.tot; }
-    h += tableEff(lignes, tot, k ? 'Play · ce cinq' : 'Play');
+    h += tableEff(lignes, tot, k ? 'Play · ce cinq' : selJ.length ? `Play · ${esc(selJ.map(court).join(' + '))} sur le terrain` : 'Play');
   }
   if (tab === 'events') h += eventsHtml(m);
   if (tab === 'joueurs') h += joueursHtml(m);
   if (tab === 'infos') h += infosHtml(m);
   return h;
 }
+const clsRes = r => ({ r2m: 't-ok', r3m: 't-ok', r2r: 't-rate', r3r: 't-rate', perte: 't-perte', faute: 't-faute' })[r] || (/^lf\dm$/.test(r) ? 't-lfok' : /^lf\dr$/.test(r) ? 't-lfrate' : '');
 function eventsHtml(m) {
-  const n = N(), fp = n.tab[m.id + ':ep'] || '', plays = triPlays([...new Set(m.events.map(e => e.b))]);
-  const L = m.events.map((e, i) => ({ e, i })).filter(x => !fp || x.e.b === fp);
-  const cls = r => ({ r2m: 't-ok', r3m: 't-ok', r2r: 't-rate', r3r: 't-rate', perte: 't-perte', faute: 't-faute' })[r] || (/^lf\dm$/.test(r) ? 't-lfok' : /^lf\dr$/.test(r) ? 't-lfrate' : '');
-  return `<div class="selj"><span class="lab">Play</span>${chips([['', 'Tous'], ...plays.map(x => [x, esc(x)])], fp, 'n3evp', `data-id="${esc(m.id)}"`)}</div>
-  <p class="mut">${L.length} possession(s)${fp ? ' sur ' + m.events.length : ''}. Numéro = ligne du CSV.</p>
-  <div class="card scroll" style="padding:0"><table class="ev"><thead><tr><th>Ligne</th><th>Play</th><th>Résultat</th><th>Cinq sur le terrain</th></tr></thead><tbody>${L.map(({ e, i }) => {
-    const tc = e.t.filter(estCinq), ids = tc.length ? (m.cinqs || {})[tc[0]] : null;
-    return `<tr><td>${i + 2}</td><td><span class="btn-ev">${esc(e.b)}</span></td><td>${e.t.filter(t => !estCinq(t)).map(t => `<span class="tag ${cls(role(t))}">${esc(t)}</span>`).join('') || '<span class="mut">possession sans tir</span>'}</td>
-    <td>${ids ? ids.map(id => `<span class="tag t-j">${esc(court(id))}</span>`).join('') + `<div class="mut" style="font-size:11px">${esc(tc[0])}</div>` : '<span class="mut">aucun cinq</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  const n = N(), F = n.tab[m.id + ':ef'] || {}, plays = triPlays([...new Set(m.events.map(e => e.b))]), ed = H.canEdit();
+  const idsDe = e => { const tc = e.t.filter(estCinq); return tc.length ? (m.cinqs || {})[tc[0]] || [] : []; };
+  const joueurs = [...new Set(m.events.flatMap(idsDe))].map(jN).filter(Boolean).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+  const L = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!F.b || e.b === F.b) && (!F.j || idsDe(e).includes(F.j)) && (!F.g || (F.g === 'sans' ? !e.t.some(estCinq) : e.t.some(t => !estCinq(t) && clsRes(role(t)) === F.g))));
+  const opt = (v, cur, lab = v) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(lab)}</option>`, actif = F.b || F.j || F.g;
+  return `<div class="card"><div class="row filtres-ev">
+    <label>Play<br><select data-n3evf="b" data-id="${esc(m.id)}"><option value="">Tous</option>${plays.map(p => opt(p, F.b)).join('')}</select></label>
+    <label>Joueur sur le terrain<br><select data-n3evf="j" data-id="${esc(m.id)}"><option value="">Tous</option>${joueurs.map(j => opt(j.id, F.j, court(j.id))).join('')}</select></label>
+    ${actif ? `<button class="ghost" data-act="n3evx" data-id="${esc(m.id)}">Effacer les filtres</button>` : ''}<span class="grow"></span>${ed ? `<button class="ghost" data-act="n3evAdd" data-id="${esc(m.id)}">Ajouter</button>` : ''}</div>
+  <p class="mut">${L.length} possession(s)${actif ? ' sur ' + m.events.length : ''}.${ed ? ' Touchez une ligne pour la modifier' : ''} (numéro = ligne du CSV).</p>
+  <div class="legende leg-f"><span class="lab">Filtrer par tag :</span>${[['t-ok', 'Tir réussi'], ['t-rate', 'Tir raté'], ['t-lfok', 'LF réussi'], ['t-lfrate', 'LF raté'], ['t-perte', 'Perte de balle'], ['t-faute', 'Faute'], ['sans', 'Sans cinq']].map(([k, l]) => `<button type="button" class="tag ${k === 'sans' ? 't-j' : k}${F.g === k ? ' on' : F.g ? ' off' : ''}" data-act="n3evg" data-k="${k}" data-id="${esc(m.id)}">${l}</button>`).join('')}</div>
+  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Play</th><th>Tags</th></tr></thead><tbody>${L.map(({ e, i }) => {
+    const ids = idsDe(e), res = e.t.filter(t => !estCinq(t));
+    return `<tr class="r-att" ${ed ? `data-n3ev="${i}" data-id="${esc(m.id)}" style="cursor:pointer"` : ''}><td>${i + 2}</td><td><span class="cat c-att">${esc(e.c || 'Play')}</span></td><td><span class="btn-ev">${esc(e.b)}</span></td>
+    <td>${res.map(t => `<span class="tag ${clsRes(role(t))}">${esc(t)}</span>`).join('') || '<span class="mut">sans tir</span>'} ${ids.length ? ids.map(id => `<span class="tag t-j">${esc(court(id))}</span>`).join('') : '<span class="tag t-perte" style="opacity:.6">aucun cinq</span>'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+// panneau d'édition d'une possession (comme dans les U18) : play, résultat, lancers francs, cinq sur le terrain
+function ouvrirPossession(m, i) {
+  const n = N(), nouv = i < 0, e = nouv ? { c: 'Play', b: triPlays([...new Set(m.events.map(x => x.b))])[0] || PLAYS[0], t: [] } : JSON.parse(JSON.stringify(m.events[i]));
+  const res = [...new Set([...(m.cols || []).filter(c => !estCinq(c)), '2 pts marqué', '2 pts raté', '3 pts marqué', '3 pts raté', 'Perte de balle', 'Fautes'])];
+  const lf = res.filter(t => /^lf/i.test(norm(t))).sort(), tirs = res.filter(t => !/^lf/i.test(norm(t)));
+  const tc0 = e.t.find(estCinq); let ids = tc0 ? [...((m.cinqs || {})[tc0] || [])] : [];
+  const joueurs = [...n.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), plays = triPlays([...new Set([...PLAYS, ...m.events.map(x => x.b)])]);
+  const dlg = document.querySelector('#dlg');
+  const draw = () => {
+    dlg.innerHTML = `<h3>${nouv ? 'Nouvelle possession' : 'Ligne ' + (i + 2)}</h3>
+    <p class="lab" style="margin:12px 0 4px">Play</p><div class="chips">${plays.map(p => `<button class="chip ${e.b === p ? 'on' : ''}" data-n3pb="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <p class="lab" style="margin:12px 0 4px">Résultat</p><div class="chips">${tirs.map(t => `<button class="chip ${e.t.includes(t) ? 'on' : ''}" data-n3chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    ${lf.length ? `<p class="lab" style="margin:12px 0 4px">Lancers francs</p><div class="chips">${lf.map(t => `<button class="chip ${e.t.includes(t) ? 'on' : ''}" data-n3chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+    <p class="lab" style="margin:12px 0 4px">Cinq sur le terrain <span class="mut">(${ids.length}/5)</span></p><div class="chips">${joueurs.map(j => `<button class="chip ${ids.includes(j.id) ? 'on' : ''}" data-n3pj="${esc(j.id)}">${j.num != null ? '#' + j.num + ' ' : ''}${esc(court(j.id))}</button>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button id="n3ev-ok">Valider</button><button class="ghost" id="n3ev-x">Annuler</button>${nouv ? '' : '<button class="noir" id="n3ev-del">Supprimer</button>'}</div>`;
+    dlg.querySelectorAll('[data-n3pb]').forEach(b => b.onclick = () => { e.b = b.dataset.n3pb; draw(); });
+    dlg.querySelectorAll('[data-n3chip]').forEach(b => b.onclick = () => { const t = b.dataset.n3chip, r = role(t);
+      if (e.t.includes(t)) e.t = e.t.filter(x => x !== t);
+      else { // contraires : marqué / raté du même tir ou du même lancer franc
+        const base = r && r.replace(/[mr]$/, ''); e.t = [...e.t.filter(x => !(base && role(x) && role(x) !== r && role(x).replace(/[mr]$/, '') === base)), t]; }
+      draw(); });
+    dlg.querySelectorAll('[data-n3pj]').forEach(b => b.onclick = () => { const j = b.dataset.n3pj; if (ids.includes(j)) ids = ids.filter(x => x !== j); else if (ids.length < 5) ids.push(j); else { H.toast('Déjà 5 joueurs : retirez-en un'); return; } draw(); });
+    dlg.querySelector('#n3ev-x').onclick = () => dlg.close();
+    dlg.querySelector('#n3ev-ok').onclick = () => {
+      if (ids.length && ids.length !== 5) { H.toast(`Choisissez 5 joueurs (${ids.length} pour l’instant), ou aucun`); return; }
+      let tag = '';
+      if (ids.length) { // tag de cinq : celui du match s'il existe déjà, sinon un nouveau avec les abréviations retenues
+        const cle = cleCinq(ids); tag = Object.entries(m.cinqs || {}).find(([, v]) => v.length === 5 && cleCinq(v) === cle)?.[0];
+        if (!tag) { const ab = id => { const k = Object.entries(m.acr || {}).find(([, v]) => v === id)?.[0]; const j = jN(id); return (j?.alias || []).find(a => k && norm(a) === k) || (j?.alias || [])[0] || court(id); };
+          tag = ids.map(ab).join(' / '); m.cinqs = { ...(m.cinqs || {}), [tag]: [...ids] }; m.acr = { ...(m.acr || {}) }; for (const id of ids) m.acr[norm(ab(id))] = id; } }
+      e.t = [...e.t.filter(t => !estCinq(t)), ...(tag ? [tag] : [])];
+      for (const t of e.t) if (!(m.cols || []).includes(t)) m.cols = [...(m.cols || []), t];
+      if (nouv) m.events.push(e); else m.events[i] = e;
+      dlg.close(); m.stats = statsMatch(m); sauveMatch(m); H.toast(nouv ? 'Possession ajoutée' : 'Possession modifiée'); H.render(); };
+    const del = dlg.querySelector('#n3ev-del'); if (del) del.onclick = () => { if (!confirm('Supprimer cette possession ?')) return; m.events.splice(i, 1); dlg.close(); m.stats = statsMatch(m); sauveMatch(m); H.toast('Possession supprimée'); H.render(); };
+  };
+  draw(); dlg.showModal();
 }
 // barre « direct » : ajouter l'export Donkidunk du moment (carton, temps mort, mi-temps…), même sans Internet
 function barreDirect(m) {
@@ -524,12 +576,17 @@ export function corpsLogos() {
 }
 
 // ---------- interactions ----------
+export function ouvrirLigne(id, i) { const m = N().matchs.find(x => x.id === id); if (m && H.canEdit()) ouvrirPossession(m, +i); }
 export function clic(d) {
   const n = N();
   switch (d.act) {
     case 'n3tab': n.tab[d.id] = d.k; H.render(); return true;
     case 'n3play': n.tab[d.id + ':p'] = d.k; H.render(); return true;
     case 'n3cinq': n.tab[d.id + ':k'] = d.k; H.render(); return true;
+    case 'n3joueur': { const L = n.tab[d.id + ':j'] || []; n.tab[d.id + ':j'] = !d.k ? [] : L.includes(d.k) ? L.filter(x => x !== d.k) : [...L, d.k]; n.tab[d.id + ':k'] = ''; H.render(); return true; }
+    case 'n3evg': { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F.g = F.g === d.k ? '' : d.k; H.render(); return true; }
+    case 'n3evx': n.tab[d.id + ':ef'] = {}; H.render(); return true;
+    case 'n3evAdd': { const m = n.matchs.find(x => x.id === d.id); if (m) ouvrirPossession(m, -1); return true; }
     case 'n3evp': n.tab[d.id + ':ep'] = d.k; H.render(); return true;
     case 'n3sv': n.tab.sV = d.k; H.render(); return true;
     case 'n3sj': n.tab.sJ = d.k; H.render(); return true;
@@ -568,6 +625,8 @@ export async function change(d, t) {
     const j = jN(t.value); if (j) { const brut = Object.keys(m.cinqs).flatMap(acronymes).filter(a => norm(a) === d.n3acrm); const al = new Set(j.alias || []); for (const b of brut) if (![...al].some(a => norm(a) === norm(b))) al.add(b); j.alias = [...al]; H.ecrire('nm3_joueurs/' + j.id, j); }
     const { stats, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); m.stats = statsMatch(m); t.blur(); H.render(); H.toast('Cinq mis à jour'); return true;
   }
+  if (d.n3cinqsel !== undefined) { n.tab[d.n3cinqsel + ':k'] = t.value; H.render(); return true; }
+  if (d.n3evf !== undefined) { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F[d.n3evf] = t.value; H.render(); return true; }
   if (d.n3maj !== undefined) { const f = t.files && t.files[0]; t.value = ''; if (f) await majDirect(d.n3maj, f); return true; }
   if (d.n3ind !== undefined) {
     let m = n.matchs.find(x => x.id === d.id);

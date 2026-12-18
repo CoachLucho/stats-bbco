@@ -2487,6 +2487,7 @@ document.addEventListener('click', async ev => {
   if (st.menuS && !ev.target.closest('.sais-w')) { st.menuS = false; render(); }
   if (st.menuE && !ev.target.closest('.eq-w')) { st.menuE = false; render(); }
   const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
+  const r3 = ev.target.closest('#app tr[data-n3ev]'); if (r3) { N3.ouvrirLigne(r3.dataset.id, r3.dataset.n3ev); return; }
   const row = ev.target.closest('#app tr[data-ev], #app .issue[data-ev]');
   if (row && !(row.matches('.issue') && ev.target.closest('select, option, button, input, label'))) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
