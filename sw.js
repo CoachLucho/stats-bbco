@@ -1,6 +1,6 @@
 // Service worker : l'appli fonctionne hors ligne une fois installée.
-const VERSION = 'stats-bbco-1.1.13';
-const CORE = ['./', 'index.html', 'app.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'vecocr.js', 'glyphs.json', 'pdf.min.js', 'pdf.worker.min.js', 'jszip.min.js', 'manifest.webmanifest',
+const VERSION = 'stats-bbco-1.2.0';
+const CORE = ['./', 'index.html', 'app.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'entrainement.js', 'vecocr.js', 'glyphs.json', 'pdf.min.js', 'pdf.worker.min.js', 'jszip.min.js', 'manifest.webmanifest',
   'img/bbco.png', 'img/u18.png', 'img/u18-detoure.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
   'fonts/RobotoCondensed-ExtraBold.ttf', 'fonts/LiberationSans-Regular.ttf', 'fonts/LiberationSans-Bold.ttf', 'fonts/LiberationSansNarrow-Regular.ttf', 'fonts/LiberationSansNarrow-Bold.ttf'];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';

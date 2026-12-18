@@ -2,6 +2,7 @@ import * as S from './stats.js';
 import * as E from './emarque.js';
 import * as CAL from './calffbb.js';
 import * as N3 from './nm3.js';
+import * as ENT from './entrainement.js';
 import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawOrga, orgaH, OW, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
@@ -42,6 +43,7 @@ const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], lecteurs: []
 // équipe affichée : U18 (par défaut) ou NM3 (module nm3.js, données à part)
 st.eq = LS.get('equipe', 'U18') === 'NM3' ? 'NM3' : 'U18';
 st.n3 = { cfg: {}, joueurs: [], matchs: [], cal: [], tab: {}, imp: null };
+st.ent = { cfg: {}, seances: [], tab: 'bilan' }; // entraînement U18 : séances et thématiques
 const estNM3 = () => st.eq === 'NM3';
 const canEdit = () => st.role === 'proprio';
 const nomJ = j => j ? `${j.prenom || ''} ${j.nom || ''}`.trim() : 'Joueur inconnu';
@@ -107,6 +109,8 @@ function demarrer(u) {
   subs.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), suivi('nm3_joueurs', s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'nm3_cal'), suivi('nm3_cal', s => { st.n3.cal = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', s => { st.n3.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }); sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'entrainement'), suivi('config/entrainement', s => { st.ent.cfg = s.exists() ? s.data() : {}; sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'seances'), suivi('seances', s => { st.ent.seances = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
   if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), suivi('lecteurs', s => { st.lecteurs = s.docs.map(d => d.id); sched(); }), () => { }));
   render();
 }
@@ -214,6 +218,7 @@ function saveJoueur(j) {
   ecrire('joueurs/' + j.id, d);
 }
 const saveCfg = () => ecrire('config/main', st.cfg);
+ENT.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, zipLib: () => zipLib(), saison: () => saisonActive(), equipe: () => st.cfg.equipe || 'U18' });
 N3.init({ st, esc, toast, canEdit, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
@@ -249,7 +254,7 @@ function render() {
   if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: vReglages, compte: vCompte, n: N3.vMatch };
     if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = N3.vMatchs(); return; }
     app.innerHTML = (V[v] || N3.vMatchs)(id); return; }
-  const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, reglages: vReglages, compte: vCompte, m: vMatch, j: vJoueur };
+  const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, entrainement: ENT.vEntrainement, reglages: vReglages, compte: vCompte, m: vMatch, j: vJoueur };
   const fn = views[v] || vMatchs;
   if ((v === 'import' || v === 'reglages') && !canEdit()) { app.innerHTML = vMatchs(); return; }
   app.innerHTML = fn(id);
@@ -2325,6 +2330,7 @@ app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
   if (d.partielnote !== undefined) { const m = matchPartiel(d); if (m?.partiel) { m.partiel = { ...m.partiel, note: t.value.trim() }; savePartiel(m, d.eq); } return; }
   if (Object.keys(d).some(k => k.startsWith('n3')) && await N3.change(d, t)) return;
+  if (Object.keys(d).some(k => k.startsWith('ent')) && await ENT.change(d, t)) return;
   if (d.lotin !== undefined && t.files.length) { analyserLot([...t.files]); return; }
   if (d.masalle !== undefined) { st.cfg.maSalle = { ...maSalle(), [d.masalle]: t.value.trim() }; saveCfg(); render(); return; }
   if (d.orgah !== undefined) { const c = st.cal.find(x => x.id === d.orgah); if (c) { c.heure = t.value; ecrire('calendrier/' + c.id, c); render(); } return; }
@@ -2450,6 +2456,9 @@ function restaurer(file) {
       for (const j of x.joueurs || []) { const ex = st.n3.joueurs.find(y => y.id === j.id); ecrire('nm3_joueurs/' + j.id, ex ? { ...ex, ...j, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j); n++; }
       for (const c of x.calendrier || []) { ecrire('nm3_cal/' + c.id, c); n++; }
       for (const m of x.matchs || []) { const { stats, ...sauve } = m; ecrire('nm3_matchs/' + m.id, sauve); n++; } }
+    if (d.entrainement) { // séances et thématiques d'entraînement (U18)
+      const x = d.entrainement; if (x.config && Object.keys(x.config).length) { st.ent.cfg = { ...st.ent.cfg, ...x.config, connus: { ...(st.ent.cfg.connus || {}), ...(x.config.connus || {}) } }; ecrire('config/entrainement', st.ent.cfg); n++; }
+      for (const se of x.seances || []) { ecrire('seances/' + se.id, se); n++; } }
     if (d.config) { st.cfg = { ...DEF_CFG, ...d.config }; saveCfg(); n++; }
     if (d.configSaison) { // ajout d'une saison : réglages de cette saison seulement
       st.cfg.parSaison = { ...(st.cfg.parSaison || {}), ...d.configSaison }; st.cfg.saisons = [...new Set([...(st.cfg.saisons || []), ...Object.keys(d.configSaison)])]; saveCfg(); }
@@ -2482,6 +2491,7 @@ document.addEventListener('click', async ev => {
   if (row && !(row.matches('.issue') && ev.target.closest('select, option, button, input, label'))) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   if (d.act.startsWith('n3') && N3.clic(d)) return;
+  if (d.act.startsWith('ent') && ENT.clic(d)) return;
   switch (d.act) {
     case 'login': connexion(); break;
     case 'logout': U.signOut(auth); location.hash = ''; break;
@@ -2633,7 +2643,7 @@ document.addEventListener('click', async ev => {
     case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
     case 'lectDel': effacer('lecteurs/' + d.e); break;
     case 'backup': {
-      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
+      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, entrainement: { config: st.ent.cfg, seances: st.ent.seances }, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
       const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;
     }
   }
