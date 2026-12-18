@@ -184,7 +184,11 @@ export const saisonDe = d => { const [a, m] = (d || '').split('-').map(Number); 
 
 // ---------- calculs ----------
 const seancesSaison = () => E().seances.filter(s => (s.saison || saisonDe(s.date)) === H.saison()).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-const dureeSeance = s => s.exos.reduce((t, x) => t + (x.exclu ? 0 : x.duree || 0), 0);
+// exercices ajoutés à toutes les séances d'une période (ex. travail de pied 30 min entre la Toussaint et Noël) : cfg.regles
+const regles = () => E().cfg.regles || [];
+const reglesDe = s => regles().filter(r => s.date >= r.du && s.date <= r.au);
+export function tousExos(s) { const off = new Set(s.sansRegle || []); return [...s.exos, ...reglesDe(s).map(r => ({ titre: r.titre, duree: r.duree, th: r.th, ok: true, regle: r.id, exclu: off.has(r.id), desc: r.desc || '', obj: '', evo: '', focus: '', cle: cleExo(r.titre) }))]; }
+const dureeSeance = s => tousExos(s).reduce((t, x) => t + (x.exclu ? 0 : x.duree || 0), 0);
 // poids de chaque thème d'un exercice : temps partagé (parts qui font 100 %) ou « compte double » (100 % dans chaque thème)
 // thématiques d'un exercice en « blocs » : chaque bloc compte la durée entière de l'exercice ; dans un bloc, le temps est partagé selon les %
 // (ex. Princeton 100 % | Passe 50 % + Adresse 50 % : 25 min → 25 min Princeton, 12,5 min Passe, 12,5 min Adresse)
@@ -199,16 +203,16 @@ function poids(th) {
   return B.flatMap(b => { const tot = b.reduce((a, y) => a + (y.p || 0), 0) || 1; return b.map(y => ({ t: y.t, w: b.length === 1 ? 1 : (y.p || 0) / tot })); });
 }
 function minutesPar(ss) { // minutes attribuées directement à chaque thème (sans cumul) ; un exercice « compte double » compte entier dans chaque thème
-  const M = {}; for (const s of ss) for (const x of s.exos) { if (x.exclu) continue; for (const y of poids(x.th)) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * y.w; }
+  const M = {}; for (const s of ss) for (const x of tousExos(s)) { if (x.exclu) continue; for (const y of poids(x.th)) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * y.w; }
   return M;
 }
 // temps réel passé sur un thème (et ses sous-thèmes) : un exercice n'y compte jamais plus que sa durée
 function reel(ss, noeud) {
   const ids = new Set(); if (noeud) (function va(n) { ids.add(n.id); (n.enf || []).forEach(va); })(noeud);
-  let t = 0; for (const s of ss) for (const x of s.exos) { if (x.exclu) continue; const w = noeud ? poids(x.th).filter(y => ids.has(y.t)).reduce((a, y) => a + y.w, 0) : 1; t += (x.duree || 0) * Math.min(1, w); }
+  let t = 0; for (const s of ss) for (const x of tousExos(s)) { if (x.exclu) continue; const w = noeud ? poids(x.th).filter(y => ids.has(y.t)).reduce((a, y) => a + y.w, 0) : 1; t += (x.duree || 0) * Math.min(1, w); }
   return t;
 }
-const aDouble = ss => ss.some(s => s.exos.some(x => !x.exclu && estDouble(x.th)));
+const aDouble = ss => ss.some(s => tousExos(s).some(x => !x.exclu && estDouble(x.th)));
 const cumul = (n, M) => (M[n.id] || 0) + (n.enf || []).reduce((t, c) => t + cumul(c, M), 0);
 // découpage d'un niveau : enfants du nœud (ou familles), + « sans précision » si du temps est donné au nœud lui-même
 function decoupe(noeud, M, I) {
@@ -306,9 +310,23 @@ function optionsTh(sel, I, vide = '— thématique —') {
   const o = (n, prof) => `<option value="${esc(n.id)}" ${sel === n.id ? 'selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(prof)}${esc(n.nom)}</option>` + (n.enf || []).map(c => o(c, prof + 1)).join('');
   return `<option value="">${vide}</option>${themes().map(n => o(n, 0)).join('')}`;
 }
+function vRegles(I, ed) {
+  const e = E(), f = e.regleEd; let h = '';
+  const L = regles(); if (!L.length && !ed) return '';
+  h += `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Exercices ajoutés sur une période</h3>${ed && !f ? '<button class="mini" data-act="entRegNew">+ Ajouter un exercice à toutes les séances d’une période</button>' : ''}</div>
+    <p class="mut" style="margin:6px 0">Pour ce qui se fait à chaque séance sans être écrit dans le Word (routine, travail de pied…) : compté dans toutes les séances de la période, y compris celles importées plus tard.</p>`;
+  h += L.map(r => { const n = E().seances.filter(s => s.date >= r.du && s.date <= r.au).length; return `<div class="row ent-reg"><b>${esc(r.titre)}</b><span>${r.duree} min</span><span class="mut">du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))} · ${n} séance(s) · ${hm(n * r.duree)}</span>${chipsTh(r.th, I)}<span class="grow"></span>${ed ? `<button class="mini ghost" data-act="entRegEd" data-k="${esc(r.id)}">Modifier</button><button class="mini ghost" data-act="entRegDel" data-k="${esc(r.id)}">Supprimer</button>` : ''}</div>`; }).join('');
+  if (f) h += `<div class="ent-bloc" style="margin-top:10px"><div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+    <label>Exercice<br><input data-entrg="titre" value="${esc(f.titre)}" placeholder="Travail de pied" style="min-width:240px"></label>
+    <label>Durée (min)<br><input data-entrg="duree" inputmode="numeric" value="${f.duree ?? ''}" style="width:70px"></label>
+    <label>Du<br><input type="date" data-entrg="du" value="${esc(f.du || '')}"></label><label>Au<br><input type="date" data-entrg="au" value="${esc(f.au || '')}"></label>
+    <label>Thématique<br><select data-entrg="t">${optionsTh(f.th?.[0]?.t || '', I)}</select></label></div>
+    <div class="row" style="margin-top:8px"><span class="mut grow">${f.du && f.au ? `${E().seances.filter(s => s.date >= f.du && s.date <= f.au).length} séance(s) déjà importée(s) sur la période` : ''}</span><button class="ghost" data-act="entRegX">Annuler</button><button data-act="entRegOk" ${f.titre && f.duree > 0 && f.du && f.au && f.th?.[0]?.t ? '' : 'disabled'}>Enregistrer</button></div></div>`;
+  return h + '</div>';
+}
 function vSeances(ss) {
   const e = E(), I = index(), ed = H.canEdit(), ouv = e.ouv;
-  return `<div class="card scroll" style="padding:0"><table class="ent-s"><tbody>${[...ss].reverse().map(s => {
+  return vRegles(I, ed) + `<div class="card scroll" style="padding:0"><table class="ent-s"><tbody>${[...ss].reverse().map(s => {
     const d = dureeSeance(s), M = minutesPar([s]), L = decoupe(null, M, I), nv = s.exos.filter(x => !x.ok && !x.exclu).length;
     const tete = `<tr class="ent-sl ${ouv === s.id ? 'on' : ''}" data-act="entOuv" data-k="${esc(s.id)}" style="cursor:pointer"><td class="nom">${esc(H.frDate(s.date))}${s.id !== s.date ? ' <small class="mut">(2e séance)</small>' : ''}<small>${esc(s.objectif || '')}</small></td><td class="big">${hm(d)}</td><td style="width:42%"><div class="barre-s">${L.map(x => `<i style="width:${(100 * x.min / d).toFixed(1)}%;background:${x.coul}" title="${esc(x.nom)} : ${hm(x.min)}"></i>`).join('')}</div></td><td>${nv ? `<span class="pill">${nv} à valider</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     if (ouv !== s.id) return tete;
@@ -320,6 +338,7 @@ function vSeances(ss) {
         <td>${ed ? `<input class="in-t" inputmode="numeric" data-entduree="${esc(s.id)}|${i}" value="${x.duree}" style="width:52px"> min` : x.duree + ' min'}</td>
         <td>${chipsTh(x.th, I)}${x.ok ? '' : ' <span class="pill">proposé</span>'}${ed ? `<div style="margin-top:4px"><select data-entth="${esc(s.id)}|${i}">${optionsTh('', I, 'Changer pour cette séance seulement…')}</select></div>` : ''}</td>
         ${ed ? `<td><input type="checkbox" data-entexclu="${esc(s.id)}|${i}" ${x.exclu ? '' : 'checked'}></td>` : ''}</tr>`).join('')}</tbody></table>
+      ${reglesDe(s).length ? `<table class="ent-ex" style="margin-top:6px"><tbody>${tousExos(s).filter(x => x.regle).map(x => { const r = regles().find(z => z.id === x.regle); return `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom">${esc(x.titre)}<small>Ajouté à toutes les séances du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))}</small></td><td>${x.duree} min</td><td>${chipsTh(x.th, I)}</td>${ed ? `<td><input type="checkbox" data-entregx="${esc(s.id)}|${esc(r.id)}" ${x.exclu ? '' : 'checked'} title="Compté dans cette séance"></td>` : ''}</tr>`; }).join('')}</tbody></table>` : ''}
       <p class="mut" style="margin:8px 0 0">${esc(s.fichier || '')}</p></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -388,6 +407,11 @@ export function clic(d) {
       else if (d.act === 'entBAdd') { const b = B[+bi], n = b.length + 1; b.forEach(y => { y.p = (y.p || 0) * (n - 1) / n / (b.reduce((a, z) => a + (z.p || 0), 0) || 1); }); b.push({ t: '', p: 1 / n }); }
       else { B[+bi].splice(+ti, 1); if (!B[+bi].length) B.splice(+bi, 1); }
       majBlocs(cle, B); H.render(); return true; }
+    case 'entRegNew': e.regleEd = { id: 'r' + Date.now().toString(36), titre: '', duree: '', du: '', au: '', th: [] }; H.render(); return true;
+    case 'entRegEd': { const r = regles().find(x => x.id === d.k); if (r) { e.regleEd = JSON.parse(JSON.stringify(r)); H.render(); } return true; }
+    case 'entRegX': e.regleEd = null; H.render(); return true;
+    case 'entRegOk': { const f = e.regleEd; if (!f) return true; if (f.du > f.au) { H.toast('La date de début est après la date de fin'); return true; } e.cfg.regles = [...regles().filter(r => r.id !== f.id), { ...f, duree: +f.duree }].sort((a, b) => a.du.localeCompare(b.du)); e.regleEd = null; sauveCfg(); H.toast(`« ${f.titre} » ajouté aux séances du ${H.frDate(f.du)} au ${H.frDate(f.au)}`); H.render(); return true; }
+    case 'entRegDel': { const r = regles().find(x => x.id === d.k); if (!r || !confirm(`Retirer « ${r.titre} » de toutes les séances du ${H.frDate(r.du)} au ${H.frDate(r.au)} ?`)) return true; e.cfg.regles = regles().filter(x => x.id !== d.k); sauveCfg(); H.render(); return true; }
     case 'entOublie': { const C = { ...(e.cfg.connus || {}) }; delete C[d.k]; e.cfg.connus = C; sauveCfg(); for (const s of e.seances) { let ch = false; for (const x of s.exos) if (x.cle === d.k && !x.perso) { x.ok = false; ch = true; } if (ch) sauveSeance(s); } e.tab = 'valider'; H.render(); return true; }
     case 'entSuppr': { if (!confirm('Supprimer cette séance ?')) return true; H.effacer('seances/' + d.k); e.seances = e.seances.filter(s => s.id !== d.k); e.ouv = ''; H.render(); return true; }
     case 'entAjout': { const T = arbre(), n = { id: 't' + Date.now().toString(36), nom: d.k ? 'Nouveau sous-thème' : 'Nouvelle famille' }; if (!d.k) { n.coul = COULEURS[T.length % COULEURS.length]; T.push(n); } else { const r = trouve(d.k); (r.n.enf = r.n.enf || []).push(n); } sauveCfg(); H.render(); setTimeout(() => { const i = document.querySelector(`[data-entnom="${n.id}"]`); if (i) { i.focus(); i.select(); } }, 50); return true; }
@@ -420,6 +444,8 @@ export async function change(d, t) {
   if (d.entth !== undefined) { const [s, x] = ref(d.entth); if (x && t.value) { x.th = [{ t: t.value, p: 1 }]; x.ok = true; x.perso = true; sauveSeance(s); H.render(); } return true; }
   if (d.entduree !== undefined) { const [s, x] = ref(d.entduree); const v = +t.value; if (x && v >= 0 && v < 300) { x.duree = v; sauveSeance(s); H.render(); } else H.toast('Durée en minutes'); return true; }
   if (d.entexclu !== undefined) { const [s, x] = ref(d.entexclu); if (x) { if (t.checked) delete x.exclu; else x.exclu = true; sauveSeance(s); H.render(); } return true; }
+  if (d.entrg !== undefined) { const f = e.regleEd; if (!f) return true; const v = t.value.trim(); if (d.entrg === 't') f.th = v ? [{ t: v, p: 1 }] : []; else if (d.entrg === 'duree') f.duree = +v || ''; else f[d.entrg] = v; H.render(); return true; }
+  if (d.entregx !== undefined) { const [sid, rid] = d.entregx.split('|'), s = e.seances.find(x => x.id === sid); if (s) { const L = new Set(s.sansRegle || []); if (t.checked) L.delete(rid); else L.add(rid); s.sansRegle = [...L]; sauveSeance(s); H.render(); } return true; }
   if (d.entdate !== undefined) { const s = e.seances.find(x => x.id === d.entdate); if (s && t.value) { s.date = t.value; s.dateCorrigee = true; s.saison = saisonDe(t.value); sauveSeance(s); H.render(); } return true; }
   return false;
 }
