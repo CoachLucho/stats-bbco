@@ -181,6 +181,7 @@ function abonnerProprio() {
   subs.push(F.onSnapshot(F.collection(db, 'profils'), suivi('profils', s => { A.profils = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => rgP(a) - rgP(b) || (a.nom || '').localeCompare(b.nom || ''));
     if (!s.metadata.fromCache && !s.docs.length && !profOK) for (const p of ACC.PROFILS_DEPART) F.setDoc(F.doc(db, 'profils', p.id), p).catch(() => { });
     if (!s.metadata.fromCache) { profOK = true; migrer(); } sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'acces'), suivi('config/acces', s => { A.cfgAcces = s.exists() ? s.data() : {}; A.msg = A.cfgAcces.msg || null; sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'demandes'), s => { A.demandes = s.docs.map(d => ({ ...d.data(), email: d.id })).sort((a, b) => (a.le || '').localeCompare(b.le || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'journal'), s => { A.journal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.quand || '').localeCompare(a.quand || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); if (!s.metadata.fromCache) { lect = [...st.lecteurs]; migrer(); } }, () => { }));

@@ -30,10 +30,12 @@ const saisonsDe = L => (L || []).map(s => s === 'courante' ? H.saisonCourante() 
 export const depuisProfil = p => ({ ...Object.fromEntries(CHAMPS.map(k => [k, k === 'saisons' ? saisonsDe(p[k]) : [...(p[k] || [])]])), restreintJ: !!p.restreintJ });
 
 // ---------- textes d'invitation ----------
-export function messageInvitation(prenom) {
-  return `Bonjour${prenom ? ' ' + prenom : ''},
+// message d'invitation : modèle modifiable par le propriétaire (Réglages › Accès › Inviter), enregistré dans config/acces
+// {prenom}, {lien} et {notice} sont remplacés à l'envoi
+export const SUJET_DEFAUT = 'Appli statistiques BBCO';
+export const MODELE_DEFAUT = `Bonjour {prenom},
 
-Voici l’appli des statistiques du BBCO : ${lienAppli()}
+Voici l’appli des statistiques du BBCO : {lien}
 
 1. Ouvrez le lien et touchez « Créer mon compte » : votre adresse e-mail habituelle suffit (pas besoin de Gmail), puis choisissez un mot de passe.
 2. Confirmez votre adresse avec le lien reçu par e-mail.
@@ -43,9 +45,14 @@ Pour l’avoir comme une application (sans repasser par ce lien) :
 • iPhone : ouvrez le lien dans Safari › bouton Partager › « Sur l’écran d’accueil ».
 • Android : dans Chrome, menu ⋮ › « Installer l’application » (ou « Ajouter à l’écran d’accueil »).
 • Ordinateur : dans Chrome ou Edge, l’icône « Installer » au bout de la barre d’adresse.
-Notice détaillée : ${lienAppli()}#installer
+Notice détaillée : {notice}
 
 Une fois installée et ouverte une première fois avec Internet, l’appli fonctionne aussi sans connexion.`;
+const modele = () => (st().acc?.msg?.texte || '').trim() ? st().acc.msg.texte : MODELE_DEFAUT;
+export const sujetInvitation = () => (st().acc?.msg?.sujet || '').trim() || SUJET_DEFAUT;
+export function messageInvitation(prenom, texte = modele()) {
+  let t = prenom ? texte.replace(/\{prenom\}/g, prenom) : texte.replace(/[ \u00a0]?\{prenom\}/g, '');
+  return t.replace(/\{lien\}/g, lienAppli()).replace(/\{notice\}/g, lienAppli() + '#installer');
 }
 const mailto = (a, sujet, corps) => `mailto:${encodeURIComponent(a || '')}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
 export async function partager(texte) {
@@ -137,7 +144,7 @@ function vFiche(p) {
     <label>Rôle / précision<br><input data-accp="role" value="${esc(p.role || '')}" placeholder="ex. parent d’Eliott"></label><span class="grow"></span>
     <label class="acc-case"><input type="checkbox" data-accp="actif" ${p.actif === false ? '' : 'checked'}>Accès actif</label></div>
     <p class="mut">${e} · ajouté le ${esc(H.frDate((p.creeLe || '').slice(0, 10)))} · dernière connexion : ${p.derniereCo ? esc(new Date(p.derniereCo).toLocaleString('fr-FR')) : 'jamais'}</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto(p.email, 'Appli statistiques BBCO', messageInvitation(p.prenom))}">Envoyer le lien par e-mail</a><button class="ghost" data-act="accPartager" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accMdp" data-k="${e}">Envoyer un e-mail pour changer de mot de passe</button></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto(p.email, sujetInvitation(), messageInvitation(p.prenom))}">Envoyer le lien par e-mail</a><button class="ghost" data-act="accPartager" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accMdp" data-k="${e}">Envoyer un e-mail pour changer de mot de passe</button></div></div>
   <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><h3 class="grow" style="margin:0">Accès</h3><label>Profil de départ<br><select data-accp="profil">${optProfils(a.profils, p.profil)}</select></label><button class="ghost mini" data-act="accReprofil" data-k="${e}">Repartir de ce profil</button></div>
     <p class="mut">${p.modifie ? 'Accès ajusté pour cette personne (différent du profil).' : 'Accès identique au profil.'} Toute case cochée ou décochée ici ne concerne que cette personne.</p>${editeur(p, 'data-accpc', true)}${p.restreintJ && !(p.joueursU18 || []).length && !(p.joueursNM3 || []).length ? '<p class="issue bad" style="margin-top:8px">Cochez le ou les joueurs que cette personne peut voir.</p>' : ''}</div>
   <p><button class="ghost" data-act="accSuppr" data-k="${e}">Supprimer cet accès</button></p>`;
@@ -152,11 +159,17 @@ function vProfils(L) {
   return h;
 }
 function vInviter(profils) {
-  const msg = messageInvitation('');
+  const a = A(), msg = messageInvitation(''), M = a.msg || {}, perso = !!(M.texte || '').trim() || !!(M.sujet || '').trim();
+  const brouillon = a.msgEd ?? modele(), sujetB = a.sujetEd ?? sujetInvitation();
   return `<div class="card"><h3 style="margin-top:0">Lien de l’appli</h3><p><b>${esc(lienAppli())}</b></p>
     <p class="mut">Envoyez ce lien à qui vous voulez : la personne crée son compte avec son e-mail (Gmail ou non), confirme son adresse, indique ses nom et prénom et envoie sa demande. Elle apparaît dans « Demandes » : vous choisissez le profil et acceptez.</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto('', 'Appli statistiques BBCO', msg)}">Envoyer par e-mail</a><button class="ghost" data-act="accPartager" data-k="">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accCopier">Copier le message</button><a class="btn-lien ghost" href="#installer">Voir la notice d’installation</a></div>
-    <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Message envoyé</summary><pre class="acc-msg">${esc(msg)}</pre></details></div>`;
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto('', sujetInvitation(), msg)}">Envoyer par e-mail</a><button class="ghost" data-act="accPartager" data-k="">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accCopier">Copier le message</button><a class="btn-lien ghost" href="#installer">Voir la notice d’installation</a></div></div>
+  <div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><h3 class="grow" style="margin:0">Message envoyé avec le lien</h3>${perso ? '<span class="pill">personnalisé</span>' : '<span class="mut">message d’origine</span>'}</div>
+    <p class="mut">Utilisé par tous les boutons d’envoi (ici et sur chaque fiche). Ces mots sont remplacés à l’envoi : <b>{prenom}</b> (prénom de la personne, rien s’il n’est pas connu), <b>{lien}</b> (lien de l’appli), <b>{notice}</b> (lien de la notice d’installation).</p>
+    <label class="rg-f" style="display:block;margin-bottom:8px">Objet de l’e-mail<br><input id="acc-sujet" value="${esc(sujetB)}" style="width:100%" data-accmsg="sujet"></label>
+    <textarea id="acc-texte" class="acc-msg-ed" rows="18" data-accmsg="texte">${esc(brouillon)}</textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button data-act="accMsgOk">Enregistrer le message</button><button class="ghost" data-act="accMsgVoir">Aperçu</button>${perso ? '<button class="ghost" data-act="accMsgDef">Revenir au message d’origine</button>' : ''}</div>
+    ${a.msgVoir ? `<p class="lab" style="margin:12px 0 4px">Aperçu (pour « Marie »)</p><pre class="acc-msg">${esc(messageInvitation('Marie', a.msgEd ?? modele()))}</pre>` : ''}</div>`;
 }
 const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
 function vJournal(L) {
@@ -188,6 +201,12 @@ export function clic(d) {
       const prof = a.profils.find(p => p.id === document.querySelector('#acc-npr')?.value); const f = nouvelleFiche(em, document.querySelector('#acc-np')?.value.trim(), document.querySelector('#acc-nn')?.value.trim(), prof);
       ecrireAcces(f); a.ouvert = em; H.toast('Fiche créée'); H.render(); return true; }
     case 'accPartager': { const p = a.personnes.find(x => x.email === d.k); partager(messageInvitation(p?.prenom)); return true; }
+    case 'accMsgOk': { const t = document.querySelector('#acc-texte')?.value ?? '', sj = (document.querySelector('#acc-sujet')?.value || '').trim();
+      if (!t.includes('{lien}') && !confirm('Le message ne contient pas {lien} : la personne ne recevra pas le lien de l’appli. Enregistrer quand même ?')) return true;
+      const texte = t.trim() === MODELE_DEFAUT.trim() ? '' : t, sujet = sj === SUJET_DEFAUT ? '' : sj;
+      a.msg = { texte, sujet }; H.ecrire('config/acces', { ...(a.cfgAcces || {}), msg: a.msg }); a.msgEd = a.sujetEd = undefined; H.toast('Message enregistré'); H.render(); return true; }
+    case 'accMsgVoir': a.msgEd = document.querySelector('#acc-texte')?.value ?? a.msgEd; a.sujetEd = document.querySelector('#acc-sujet')?.value ?? a.sujetEd; a.msgVoir = !a.msgVoir; H.render(); return true;
+    case 'accMsgDef': if (!confirm('Revenir au message d’origine ? Votre message personnalisé sera remplacé.')) return true; a.msg = { texte: '', sujet: '' }; H.ecrire('config/acces', { ...(a.cfgAcces || {}), msg: a.msg }); a.msgEd = a.sujetEd = undefined; H.render(); return true;
     case 'accCopier': navigator.clipboard?.writeText(messageInvitation('')).then(() => H.toast('Message copié'), () => prompt('Copiez le message :', messageInvitation(''))); return true;
     case 'accMdp': H.motDePasse(d.k); return true;
     case 'accReprofil': { const p = a.personnes.find(x => x.email === d.k), prof = a.profils.find(x => x.id === p?.profil); if (!p || !prof) return true; if (!confirm(`Remettre l’accès de ${nomP(p)} exactement comme le profil « ${prof.nom} » ?`)) return true; Object.assign(p, depuisProfil(prof), { modifie: false, profilNom: prof.nom }); ecrireAcces(p); H.render(); return true; }
@@ -202,6 +221,7 @@ export function clic(d) {
 }
 export function change(d, t) {
   const a = A(); if (!a) return false;
+  if (d.accmsg !== undefined) { if (d.accmsg === 'texte') a.msgEd = t.value; else a.sujetEd = t.value; return true; }
   if (d.accdemp !== undefined) { const dm = a.demandes.find(x => x.email === d.accdemp); if (dm) dm._profil = t.value; return true; }
   if (d.accp !== undefined) { const p = a.personnes.find(x => x.email === a.ouvert); if (!p) return true;
     if (d.accp === 'actif') p.actif = t.checked;
