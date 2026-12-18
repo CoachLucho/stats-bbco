@@ -551,27 +551,49 @@ export function vSaison() {
 }
 
 // ---------- vue : comparer ----------
+// ---------- vue : comparer (conditions A contre conditions B, cumulables : matchs, plays, joueurs sur le terrain, cinq précis) ----------
+// statistiques d'un ensemble de matchs selon les conditions { P: plays, J: joueurs sur le terrain, K: cinq précis }
+export function filtrer(ms, c = {}) {
+  const P = c.P || [], J = c.J || [], K = c.K || '', tot = vide(), play = {}, cinq = {}, okP = pp => !P.length || P.includes(pp);
+  for (const m of ms) {
+    const s = m.stats; if (!s) continue;
+    if (!J.length && !K) { for (const [pp, a] of Object.entries(s.play)) if (okP(pp)) { ajoute(tot, a); ajoute(play[pp] = play[pp] || vide(), a); } }
+    for (const [pp, L] of Object.entries(s.pc)) { if (!okP(pp)) continue; for (const [kk, a] of Object.entries(L)) { const ids = s.cinq[kk]?.ids || a.ids || [];
+      if (K && kk !== K) continue; if (!J.every(j => ids.includes(j))) continue;
+      if (J.length || K) { ajoute(tot, a); ajoute(play[pp] = play[pp] || vide(), a); }
+      cinq[kk] = cinq[kk] || { ...vide(), ids }; ajoute(cinq[kk], a); } }
+  }
+  return { tot, play, cinq };
+}
+const condVide = () => ({ P: [], J: [], K: '' });
+function libCond(c, nb) { const L = [`${nb} match${nb > 1 ? 's' : ''}`]; if (c.P?.length) L.push(c.P.join(' + ')); if (c.K) L.push('cinq ' + nomCinq(c.K.split('+'))); else if (c.J?.length) L.push('avec ' + c.J.map(court).join(' et ')); return L.join(' · '); }
+function blocConditions(cote, c, ms) {
+  const tous = filtrer(ms), plays = triPlays(Object.keys(tous.play)), J = c.J || [];
+  const ks = Object.keys(filtrer(ms, { P: c.P, J }).cinq).sort((x, y) => (tous.cinq[y]?.poss || 0) - (tous.cinq[x]?.poss || 0));
+  return `<div class="cond-n3"><div class="selj"><span class="lab">Plays ${cote}</span><div class="chips"><button class="chip ${!c.P?.length ? 'on' : ''}" data-act="n3cp" data-s="${cote}" data-k="">Tous</button>${plays.map(p => `<button class="chip ${c.P?.includes(p) ? 'on' : ''}" data-act="n3cp" data-s="${cote}" data-k="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+    ${barreJoueurs(tous.cinq, J, 'n3cj', `data-s="${cote}"`)}${menuCinq(tous.cinq, ks, c.K, J, `data-n3ck="${cote}"`)}</div>`;
+}
 export function vComparer() {
   const n = N(), ms = matchsAnalyses();
   if (!ms.length) return `<div class="card"><h2>Comparer</h2><p>Aucun match importé pour l’instant.</p></div>`;
-  const A = idsSel('A'), B = idsSel('B'), vue = n.tab.cV === 'cinq' ? 'cinq' : 'plays';
-  const mA = ms.filter(m => A.includes(m.id)), mB = ms.filter(m => B.includes(m.id)), tous = cumul([...mA, ...mB]).cinq;
-  const J = (n.tab.cJo || []).filter(j => Object.values(tous).some(c => c.ids.includes(j)));
-  const kks = Object.keys(J.length ? cumul([...mA, ...mB], '', '', J).cinq : tous).sort((a, b) => tous[b].poss - tous[a].poss), K = vue === 'plays' && kks.includes(n.tab.cK) ? n.tab.cK : '';
-  const cA = K ? cumul(mA, '', K) : cumul(mA, '', '', J), cB = K ? cumul(mB, '', K) : cumul(mB, '', '', J);
-  let h = `<h2 style="margin-bottom:12px">Comparer · NM3</h2>${barreSel('A', A)}${barreSel('B', B)}
-  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['plays', 'Plays'], ['cinq', 'Cinq sur le terrain']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3cv" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">A : ${A.length} match(s) · B : ${B.length} match(s)</span></div>${barreJoueurs(tous, J, 'n3cjo')}${vue === 'plays' ? menuCinq(tous, kks, K, J, 'data-n3cksel="1"') : ''}`;
-  const src = vue === 'plays' ? [cA.play, cB.play] : [cA.cinq, cB.cinq];
+  const C = n.tab.cmp = n.tab.cmp || { A: condVide(), B: condVide() };
+  const A = idsSel('A'), B = idsSel('B'), vue = ['total', 'cinq'].includes(n.tab.cV) ? n.tab.cV : 'plays';
+  const mA = ms.filter(m => A.includes(m.id)), mB = ms.filter(m => B.includes(m.id)), cA = filtrer(mA, C.A), cB = filtrer(mB, C.B);
+  let h = `<h2 style="margin-bottom:12px">Comparer · NM3</h2>
+  <div class="cmp-cote"><div class="cmp-tete"><b>A</b><span class="mut">${esc(libCond(C.A, mA.length))}</span><span class="grow"></span><button class="mini ghost" data-act="n3ccopie" data-k="A">Copier A → B</button></div>${barreSel('A', A)}${blocConditions('A', C.A, mA)}</div>
+  <div class="cmp-cote"><div class="cmp-tete"><b>B</b><span class="mut">${esc(libCond(C.B, mB.length))}</span><span class="grow"></span><button class="mini ghost" data-act="n3ccopie" data-k="B">Copier B → A</button></div>${barreSel('B', B)}${blocConditions('B', C.B, mB)}</div>
+  <div class="row barre-sel" style="margin:12px 0"><span class="lab">Détail</span><span class="seg2">${[['total', 'A contre B'], ['plays', 'Par play'], ['cinq', 'Par cinq']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3cv" data-k="${k}">${l}</button>`).join('')}</span></div>`;
+  const src = vue === 'plays' ? [cA.play, cB.play] : vue === 'cinq' ? [cA.cinq, cB.cinq] : [{}, {}];
   let cles = [...new Set([...Object.keys(src[0]), ...Object.keys(src[1])])];
   cles = vue === 'plays' ? triPlays(cles) : cles.sort((x, y) => ((src[0][y]?.poss || 0) + (src[1][y]?.poss || 0)) - ((src[0][x]?.poss || 0) + (src[1][x]?.poss || 0)));
   const lab = k => vue === 'plays' ? esc(k) : esc(nomCinq((src[0][k] || src[1][k]).ids));
-  const cell = (a, b, f, fmt, sens) => { const va = a ? f(a) : null, vb = b ? f(b) : null; const ea = va != null && vb != null && va !== vb && ((va > vb) === (sens > 0)) && a.poss >= POSS_MIN && b.poss >= POSS_MIN; const eb = va != null && vb != null && va !== vb && !ea && a.poss >= POSS_MIN && b.poss >= POSS_MIN;
+  const cell = (a, b, f, fmt, sens) => { const va = a?.poss ? f(a) : null, vb = b?.poss ? f(b) : null; const ea = sens !== 0 && va != null && vb != null && va !== vb && ((va > vb) === (sens > 0)) && a.poss >= POSS_MIN && b.poss >= POSS_MIN; const eb = sens !== 0 && va != null && vb != null && va !== vb && !ea && a.poss >= POSS_MIN && b.poss >= POSS_MIN;
     return `<td>${va == null ? '–' : `<span class="xb ${ea ? 'best' : ''}">${fmt(va)}</span>`}</td><td>${vb == null ? '–' : `<span class="xb ${eb ? 'best' : ''}">${fmt(vb)}</span>`}</td>`; };
   const pc = x => Math.round(100 * x) + ' %';
-  const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss ?? '–'}</td><td>${b?.poss ?? '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1)}${cell(a, b, x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}</tr>`;
-  h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? (K ? 'Play · ce cinq' : 'Play') : 'Cinq sur le terrain'}${J.length && !K ? ` · ${esc(J.map(court).join(' + '))}` : ''}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(6)}</tr></thead>
-  <tbody>${cles.map(k => ligne(lab(k), src[0][k], src[1][k])).join('')}${ligne('Total', cA.tot, cB.tot, true)}</tbody></table></div>
-  <p class="mut leg-ext"><span class="xb best">Jaune</span> : la meilleure des deux sélections, quand les deux ont au moins ${POSS_MIN} possessions.${ms.some(m => m.parPlay && (A.includes(m.id) || B.includes(m.id))) ? ' Match « plays seulement » : compté dans les possessions, les tirs et les points, pas dans les cinq, les pertes, les 3 pts et les LF.' : ''}</p>`;
+  const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss || '–'}</td><td>${b?.poss || '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1)}${cell(a, b, x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}${cell(a, b, x => x.pts, x => x, 0)}</tr>`;
+  h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? 'Play' : vue === 'cinq' ? 'Cinq sur le terrain' : 'Comparaison'}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th><th colspan="2">Pts</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(7)}</tr></thead>
+  <tbody>${cles.map(k => ligne(lab(k), src[0][k], src[1][k])).join('')}${ligne(vue === 'total' ? 'A contre B' : 'Total', cA.tot, cB.tot, true)}</tbody></table></div>
+  <p class="mut leg-ext">A : ${esc(libCond(C.A, mA.length))} · B : ${esc(libCond(C.B, mB.length))}. Les conditions se cumulent (matchs, plays, joueurs sur le terrain, cinq précis) ; par exemple Corne contre Fist, un cinq contre un autre, ou le même play avec et sans un joueur. <span class="xb best">Jaune</span> : la meilleure des deux, quand les deux ont au moins ${POSS_MIN} possessions.${ms.some(m => m.parPlay && (A.includes(m.id) || B.includes(m.id))) ? ' Match « plays seulement » : compté seulement sans condition de joueur ou de cinq.' : ''}</p>`;
   return h;
 }
 
@@ -599,7 +621,9 @@ export function clic(d) {
     case 'n3play': n.tab[d.id + ':p'] = d.k; H.render(); return true;
     case 'n3cinq': n.tab[d.id + ':k'] = d.k; H.render(); return true;
     case 'n3sjo': n.tab.sJo = togJ(n.tab.sJo, d.k); n.tab.sK = ''; H.render(); return true;
-    case 'n3cjo': n.tab.cJo = togJ(n.tab.cJo, d.k); n.tab.cK = ''; H.render(); return true;
+    case 'n3cp': { const c = n.tab.cmp[d.s]; c.P = !d.k ? [] : c.P.includes(d.k) ? c.P.filter(x => x !== d.k) : [...c.P, d.k]; c.K = ''; H.render(); return true; }
+    case 'n3cj': { const c = n.tab.cmp[d.s]; c.J = togJ(c.J, d.k); c.K = ''; H.render(); return true; }
+    case 'n3ccopie': { const de = d.k, vers = de === 'A' ? 'B' : 'A'; n.tab.cmp[vers] = JSON.parse(JSON.stringify(n.tab.cmp[de])); if (Array.isArray(n['cmp' + de])) n['cmp' + vers] = [...n['cmp' + de]]; H.render(); return true; }
     case 'n3joueur': { const L = n.tab[d.id + ':j'] || []; n.tab[d.id + ':j'] = !d.k ? [] : L.includes(d.k) ? L.filter(x => x !== d.k) : [...L, d.k]; n.tab[d.id + ':k'] = ''; H.render(); return true; }
     case 'n3evg': { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F.g = F.g === d.k ? '' : d.k; H.render(); return true; }
     case 'n3evx': n.tab[d.id + ':ef'] = {}; H.render(); return true;
@@ -643,7 +667,7 @@ export async function change(d, t) {
     const { stats, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); m.stats = statsMatch(m); t.blur(); H.render(); H.toast('Cinq mis à jour'); return true;
   }
   if (d.n3sksel !== undefined) { n.tab.sK = t.value; H.render(); return true; }
-  if (d.n3cksel !== undefined) { n.tab.cK = t.value; H.render(); return true; }
+  if (d.n3ck !== undefined) { n.tab.cmp[d.n3ck].K = t.value; H.render(); return true; }
   if (d.n3cinqsel !== undefined) { n.tab[d.n3cinqsel + ':k'] = t.value; H.render(); return true; }
   if (d.n3evf !== undefined) { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F[d.n3evf] = t.value; H.render(); return true; }
   if (d.n3maj !== undefined) { const f = t.files && t.files[0]; t.value = ''; if (f) await majDirect(d.n3maj, f); return true; }
