@@ -117,7 +117,7 @@ function changerSaison(s) { st.saison = s; LS.set('saison', s); st.cmp.A = []; s
 let subsData = [], sigAcces = '';
 function stopData() { subsData.forEach(f => f()); subsData = []; }
 function demarrer(u) {
-  subs.forEach(f => f()); subs = []; stopData(); sigAcces = ''; st.moi = null; st.maDemande = null; demarrer.co = 0;
+  subs.forEach(f => f()); subs = []; stopData(); sigAcces = ''; st.moi = null; st.maDemande = null; st.maDemandeLu = false; st.demandeAuto = false; demarrer.co = 0;
   const mail = (u.email || '').toLowerCase();
   if (mail === PROPRIO) { st.role = 'proprio'; abonnerDonnees(); abonnerProprio(); render(); return; }
   // compte e-mail + mot de passe : il faut d'abord confirmer l'adresse (sinon n'importe qui pourrait prendre l'adresse de quelqu'un)
@@ -138,7 +138,7 @@ function demarrer(u) {
     try { const l = await F.getDoc(F.doc(db, 'lecteurs', mail)); if (l.exists()) { st.moi = { email: mail, equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [], ancien: true }; st.role = 'membre'; if (sigAcces !== 'ancien') { sigAcces = 'ancien'; abonnerDonnees(); } render(); return; } } catch (e) { }
     stopData(); sigAcces = ''; st.moi = null; st.role = 'attente'; render();
   }, e => { st.role = 'refuse'; render(); }));
-  subs.push(F.onSnapshot(F.doc(db, 'demandes', mail), s => { st.maDemande = s.exists() ? s.data() : null; if (st.role === 'attente') render(); }, () => { }));
+  subs.push(F.onSnapshot(F.doc(db, 'demandes', mail), s => { st.maDemande = s.exists() ? s.data() : null; st.maDemandeLu = true; if (st.role === 'attente') render(); }, () => { }));
 }
 // requête limitée aux saisons autorisées (la base refuse le reste)
 function parSaisons(coll) { const M = saisonsMoi(); return M.length ? F.query(F.collection(db, coll), F.where('saison', 'in', M.slice(0, 10))) : F.collection(db, coll); }
@@ -212,10 +212,12 @@ async function connexionMail() {
 }
 // nouvelle personne : compte e-mail + mot de passe, puis confirmation de l'adresse
 async function creerCompte() {
-  const mail = $('#sg-mail').value.trim().toLowerCase(), a = $('#sg-p1').value, b = $('#sg-p2').value;
+  const mail = $('#sg-mail').value.trim().toLowerCase(), a = $('#sg-p1').value, b = $('#sg-p2').value, prenom = $('#sg-pr').value.trim(), nom = $('#sg-nom').value.trim(), message = $('#sg-msg').value.trim();
+  if (!prenom || !nom) { toast('Indiquez votre prénom et votre nom'); return; }
+  try { localStorage.setItem('bbco-qui', JSON.stringify({ email: mail, prenom, nom, message })); } catch (e) { }
   if (a.length < 6) { toast('Mot de passe : 6 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
   try { localStorage.setItem('bbco-mail', mail); } catch (e) { }
-  try { const c = await U.createUserWithEmailAndPassword(auth, mail, a); st.creer = false; await U.sendEmailVerification(c.user, { url: location.origin + location.pathname }).catch(() => { }); }
+  try { const c = await U.createUserWithEmailAndPassword(auth, mail, a); st.creer = false; U.updateProfile(c.user, { displayName: prenom + ' ' + nom }).catch(() => { }); await U.sendEmailVerification(c.user, { url: location.origin + location.pathname }).catch(() => { }); }
   catch (e) { toast(e.code === 'auth/email-already-in-use' ? 'Un compte existe déjà avec cet e-mail : connectez-vous (ou « Mot de passe oublié »)' : 'Création impossible : ' + msgAuth(e)); }
 }
 async function verifie() {
@@ -368,8 +370,9 @@ function render() {
   if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
   if (v === 'installer') { app.innerHTML = ACC.vInstaller(); return; }
   if (!st.user) { let mail = ''; try { mail = localStorage.getItem('bbco-mail') || ''; } catch (e) { }
-    if (st.creer) { app.innerHTML = `<div class="card login"><h2>Créer mon compte</h2><p>Avec votre adresse e-mail habituelle (Gmail ou non). Un e-mail vous sera envoyé pour confirmer l’adresse, puis vous demanderez l’accès à l’entraîneur.</p>
-      <form id="sg" style="gap:10px;display:flex;flex-direction:column;margin:12px 0"><label>E-mail<br><input id="sg-mail" type="email" autocomplete="username" required style="width:100%"></label>
+    if (st.creer) { app.innerHTML = `<div class="card login"><h2>Créer mon compte</h2><p>Avec votre adresse e-mail habituelle (Gmail ou non). Un e-mail vous sera envoyé pour confirmer l’adresse ; votre demande d’accès partira ensuite vers l’entraîneur, qui la valide.</p>
+      <form id="sg" style="gap:10px;display:flex;flex-direction:column;margin:12px 0"><div class="row" style="gap:10px"><label class="grow">Prénom<br><input id="sg-pr" autocomplete="given-name" required style="width:100%"></label><label class="grow">Nom<br><input id="sg-nom" autocomplete="family-name" required style="width:100%"></label></div>
+      <label>Qui êtes-vous ? (facultatif)<br><input id="sg-msg" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><label>E-mail<br><input id="sg-mail" type="email" autocomplete="username" required style="width:100%"></label>
       <label>Mot de passe (6 caractères minimum)<br><input id="sg-p1" type="password" autocomplete="new-password" minlength="6" required style="width:100%"></label><label>Confirmation<br><input id="sg-p2" type="password" autocomplete="new-password" minlength="6" required style="width:100%"></label>
       <button type="submit">Créer mon compte</button></form><button class="ghost" data-act="creerX" style="width:100%">J’ai déjà un compte : me connecter</button></div>`;
       $('#sg').onsubmit = ev => { ev.preventDefault(); creerCompte(); }; return; }
@@ -381,6 +384,7 @@ function render() {
     <p class="mut" style="text-align:center;margin-top:8px"><a href="#installer">Installer l’appli sur cet appareil</a></p></div>`;
     $('#lg').onsubmit = ev => { ev.preventDefault(); connexionMail(); }; return; }
   if (st.role === 'verif') { app.innerHTML = ACC.vDemande('verif'); return; }
+  if (st.role === 'attente' && st.maDemandeLu && !st.maDemande && !st.demandeAuto) { const q = ACC.quiSuisJe(); if (q.saisi && q.prenom && q.nom) { st.demandeAuto = true; ACC.envoyerDemande(q); } }
   if (st.role === 'attente') { app.innerHTML = ACC.vDemande(); const f = $('#dm'); if (f) f.onsubmit = ev => { ev.preventDefault(); ACC.envoyerDemande(); }; return; }
   if (st.role === 'suspendu') { app.innerHTML = `<div class="card login"><h2>Accès suspendu</h2><p>L’accès du compte ${esc(st.user.email)} est suspendu. Contactez l’entraîneur.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }
   if (st.role === 'refuse') { app.innerHTML = `<div class="card login"><h2>Accès non autorisé</h2><p>Le compte ${esc(st.user.email)} n’a pas accès à ces statistiques. Demandez à l’entraîneur de vous ajouter.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }

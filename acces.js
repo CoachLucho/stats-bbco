@@ -76,15 +76,21 @@ export function vInstaller() {
 export async function installer() { if (!invite) return; invite.prompt(); try { await invite.userChoice; } catch (e) { } invite = null; H.render(); }
 
 // ---------- côté personne : création de compte, confirmation, demande ----------
+// identité donnée à la création du compte (gardée sur l'appareil jusqu'à l'envoi de la demande), sinon nom du compte Google
+export function quiSuisJe() {
+  const u = H.user(), mail = (u?.email || '').toLowerCase(); let q = null; try { q = JSON.parse(localStorage.getItem('bbco-qui') || 'null'); } catch (e) { }
+  if (q && q.email === mail) return { ...q, saisi: true };
+  const dn = (u?.displayName || '').trim().split(/\s+/); return dn[0] ? { prenom: dn[0], nom: dn.slice(1).join(' '), message: '' } : { prenom: '', nom: '', message: '' };
+}
 export function vDemande(etat) {
-  const u = H.user(), d = st().maDemande;
-  if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2><p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici.</p>
+  const u = H.user(), d = st().maDemande, q = quiSuisJe();
+  if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2><p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici et touchez « J’ai confirmé » : votre demande d’accès partira vers l’entraîneur.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accVerifie">J’ai confirmé</button><button class="ghost" data-act="accRenvoi">Renvoyer l’e-mail</button><button class="ghost" data-act="logout">Changer de compte</button></div><p class="mut">Pensez à regarder dans les courriers indésirables.</p></div>`;
   if (d) return `<div class="card login"><h2>Demande envoyée</h2><p>Votre demande d’accès (${esc(d.prenom)} ${esc(d.nom)}, ${esc(u?.email)}) a été envoyée le ${esc(H.frDate((d.le || '').slice(0, 10)))}. Dès qu’elle est acceptée, l’appli s’ouvre ici automatiquement.</p>
     <p class="mut">En attendant, vous pouvez <a href="#installer">installer l’appli</a> sur cet appareil.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
   return `<div class="card login"><h2>Demander l’accès</h2><p>Vous êtes connecté avec <b>${esc(u?.email)}</b>. Indiquez qui vous êtes : l’entraîneur valide votre demande.</p>
-    <form id="dm" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"><label>Prénom<br><input id="dm-p" required style="width:100%"></label><label>Nom<br><input id="dm-n" required style="width:100%"></label>
-    <label>Message (facultatif)<br><input id="dm-m" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><button type="submit">Envoyer la demande</button></form>
+    <form id="dm" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"><label>Prénom<br><input id="dm-p" required value="${esc(q.prenom)}" style="width:100%"></label><label>Nom<br><input id="dm-n" required value="${esc(q.nom)}" style="width:100%"></label>
+    <label>Message (facultatif)<br><input id="dm-m" value="${esc(q.message || '')}" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><button type="submit">Envoyer la demande</button></form>
     <button class="ghost" data-act="logout">Changer de compte</button></div>`;
 }
 
@@ -237,10 +243,10 @@ export function change(d, t) {
   return false;
 }
 // envoi du formulaire de demande (côté personne)
-export async function envoyerDemande() {
-  const p = document.querySelector('#dm-p')?.value.trim(), n = document.querySelector('#dm-n')?.value.trim(), m = document.querySelector('#dm-m')?.value.trim();
+export async function envoyerDemande(auto) {
+  const p = auto ? auto.prenom : document.querySelector('#dm-p')?.value.trim(), n = auto ? auto.nom : document.querySelector('#dm-n')?.value.trim(), m = auto ? auto.message : document.querySelector('#dm-m')?.value.trim();
   if (!p || !n) { H.toast('Indiquez votre prénom et votre nom'); return; }
   const email = (H.user()?.email || '').toLowerCase();
-  try { await H.ecrireDemande(email, { email, prenom: p, nom: n, message: m || '', le: new Date().toISOString() }); H.toast('Demande envoyée'); }
+  try { await H.ecrireDemande(email, { email, prenom: p, nom: n, message: m || '', le: new Date().toISOString() }); try { localStorage.removeItem('bbco-qui'); } catch (e) { } H.toast('Demande envoyée'); }
   catch (e) { H.toast('Envoi impossible : ' + (e.code || e.message)); }
 }
