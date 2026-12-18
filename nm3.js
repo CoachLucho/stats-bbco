@@ -89,10 +89,12 @@ export function statsMatch(m) {
   return { tot, cinq, play, pc, sans, multi };
 }
 // cumul de plusieurs matchs ; filtre par play (p) ou par cinq (k)
-export function cumul(ms, p = '', k = '') {
+export function cumul(ms, p = '', k = '', J = []) {
   const tot = vide(), cinq = {}, play = {};
   for (const m of ms) {
     const s = m.stats; if (!s) continue;
+    // joueurs choisis : seulement les possessions où ils sont tous sur le terrain
+    if (!k && J.length) { for (const [pp, L] of Object.entries(s.pc)) { if (p && pp !== p) continue; for (const [kk, a] of Object.entries(L)) { const ids = s.cinq[kk]?.ids || a.ids || []; if (!J.every(j => ids.includes(j))) continue; ajoute(tot, a); ajoute(play[pp] = play[pp] || vide(), a); cinq[kk] = cinq[kk] || { ...vide(), ids }; ajoute(cinq[kk], a); } } continue; }
     if (k) { for (const [pp, L] of Object.entries(s.pc)) { if (p && pp !== p) continue; const a = L[k]; if (!a) continue; ajoute(tot, a); ajoute(play[pp] = play[pp] || vide(), a); } continue; }
     const src = p ? (s.pc[p] || {}) : s.cinq;
     for (const [kk, a] of Object.entries(src)) { cinq[kk] = cinq[kk] || { ...vide(), ids: a.ids }; ajoute(cinq[kk], a); }
@@ -184,6 +186,15 @@ const ordrePlays = ['Transition', 'Corne', 'Fist', 'Chest', 'RJ Fond', 'RJ Côt�
 const triPlays = ps => [...ps].sort((a, b) => { const i = ordrePlays.indexOf(a), j = ordrePlays.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.localeCompare(b); });
 const lignesPlay = play => triPlays(Object.keys(play)).map(p => ({ lab: esc(p), a: play[p] }));
 const esc = s => H.esc(s);
+// boutons « joueur sur le terrain » et menu des cinq (match, saison, comparer)
+function barreJoueurs(cinqs, sel, act, extra = '') {
+  const js = [...new Set(Object.values(cinqs).flatMap(c => c.ids || []))].map(jN).filter(Boolean).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+  return js.length ? `<div class="selj"><span class="lab">Joueur sur le terrain</span><div class="chips">${js.map(j => `<button class="chip ${sel.includes(j.id) ? 'on' : ''}" data-act="${act}" data-k="${esc(j.id)}" ${extra}>${esc(court(j.id))}</button>`).join('')}${sel.length ? `<button class="chip" data-act="${act}" data-k="" ${extra}>✕ Tous</button>` : ''}</div>${sel.length ? `<span class="mut">cinq avec ${sel.map(court).map(esc).join(' et ')}</span>` : ''}</div>` : '';
+}
+function menuCinq(cinqs, ks, k, sel, attr) {
+  return ks.length ? `<div class="selj"><span class="lab">Cinq</span><select ${attr} style="min-width:320px;max-width:100%"><option value="">${sel.length ? `Tous les cinq avec ${esc(sel.map(court).join(' et '))} (${ks.length})` : `Tous les cinq (${ks.length})`}</option>${ks.map(x => `<option value="${esc(x)}" ${x === k ? 'selected' : ''}>${esc(nomCinq(cinqs[x].ids))} · ${cinqs[x].poss} poss.</option>`).join('')}</select></div>` : '';
+}
+const togJ = (L, k) => !k ? [] : (L || []).includes(k) ? L.filter(x => x !== k) : [...(L || []), k];
 const chips = (vals, cur, act, extra = '') => `<div class="chips">${vals.map(([k, l]) => `<button class="chip ${cur === k ? 'on' : ''}" data-act="${act}" data-k="${esc(k)}" ${extra}>${l}</button>`).join('')}</div>`;
 
 // ---------- vue : matchs ----------
@@ -247,8 +258,7 @@ export function vMatch(id) {
   // filtre par joueur (cinq où il est sur le terrain), commun aux onglets Cinq et Plays
   const avecJ = (ids, sel) => sel.every(j => (ids || []).includes(j));
   const selJ = (n.tab[id + ':j'] || []).filter(j => Object.values(s.cinq).some(c => c.ids.includes(j)));
-  const barreJ = () => { const js = [...new Set(Object.values(s.cinq).flatMap(c => c.ids))].map(jN).filter(Boolean).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
-    return js.length ? `<div class="selj"><span class="lab">Joueur sur le terrain</span><div class="chips">${js.map(j => `<button class="chip ${selJ.includes(j.id) ? 'on' : ''}" data-act="n3joueur" data-k="${esc(j.id)}" data-id="${esc(id)}">${esc(court(j.id))}</button>`).join('')}${selJ.length ? `<button class="chip" data-act="n3joueur" data-k="" data-id="${esc(id)}">✕ Tous</button>` : ''}</div>${selJ.length ? `<span class="mut">cinq avec ${selJ.map(court).map(esc).join(' et ')}</span>` : ''}</div>` : ''; };
+  const barreJ = () => barreJoueurs(s.cinq, selJ, 'n3joueur', `data-id="${esc(id)}"`);
   if (tab === 'cinq') {
     const p = plays.includes(n.tab[id + ':p']) ? n.tab[id + ':p'] : '';
     const src = Object.fromEntries(Object.entries(p ? (s.pc[p] || {}) : s.cinq).filter(([k]) => avecJ(s.cinq[k]?.ids, selJ))), tot = selJ.length ? Object.values(src).reduce((a, x) => ajoute(a, x), vide()) : p ? s.play[p] : s.tot;
@@ -258,7 +268,7 @@ export function vMatch(id) {
   if (tab === 'plays') {
     const ks = Object.keys(s.cinq).filter(k => avecJ(s.cinq[k].ids, selJ)).sort((a, b) => s.cinq[b].poss - s.cinq[a].poss), k = ks.includes(n.tab[id + ':k']) ? n.tab[id + ':k'] : '';
     h += barreJ();
-    if (ks.length) h += `<div class="selj"><span class="lab">Cinq</span><select data-n3cinqsel="${esc(id)}" style="min-width:320px;max-width:100%"><option value="">${selJ.length ? `Tous les cinq avec ${esc(selJ.map(court).join(' et '))} (${ks.length})` : `Tous les cinq (${ks.length})`}</option>${ks.map(x => `<option value="${esc(x)}" ${x === k ? 'selected' : ''}>${esc(nomCinq(s.cinq[x].ids))} · ${s.cinq[x].poss} poss.</option>`).join('')}</select></div>`;
+    h += menuCinq(s.cinq, ks, k, selJ, `data-n3cinqsel="${esc(id)}"`);
     let lignes, tot;
     if (k) { const play = {}; for (const [pp, L] of Object.entries(s.pc)) if (L[k]) play[pp] = L[k]; lignes = lignesPlay(play); tot = s.cinq[k]; }
     else if (selJ.length) { const play = {}; for (const [pp, L] of Object.entries(s.pc)) for (const [kk, a] of Object.entries(L)) if (ks.includes(kk)) ajoute(play[pp] = play[pp] || vide(), a); lignes = lignesPlay(play); tot = Object.values(play).reduce((a, x) => ajoute(a, x), vide()); }
@@ -527,13 +537,15 @@ export function vSaison() {
   const sansCsv = sel.filter(m => !aPoss(m) && !m.parPlay);
   if (sansCsv.length) h += `<p class="mut" style="margin:0 0 10px">${sansCsv.map(m => esc(m.journee)).join(', ')} : stats des joueurs seulement (pas de CSV), pas dans ce tableau.</p>`;
   const tout = cumul(sel), plays = triPlays(Object.keys(tout.play));
+  const J = (n.tab.sJo || []).filter(j => Object.values(tout.cinq).some(c => c.ids.includes(j))), libJ = J.length ? ` · ${esc(J.map(court).join(' + '))} sur le terrain` : '';
   if (vue === 'cinq') {
-    const p = plays.includes(n.tab.sP) ? n.tab.sP : '', c = cumul(sel, p);
-    h += `<div class="selj"><span class="lab">Play</span>${chips([['', 'Tous les plays'], ...plays.map(x => [x, esc(x)])], p, 'n3sp')}</div>` + tableEff(lignesCinq(c.cinq), c.tot, p ? `Cinq · ${esc(p)}` : 'Cinq sur le terrain');
+    const p = plays.includes(n.tab.sP) ? n.tab.sP : '', c = cumul(sel, p, '', J);
+    h += `<div class="selj"><span class="lab">Play</span>${chips([['', 'Tous les plays'], ...plays.map(x => [x, esc(x)])], p, 'n3sp')}</div>` + barreJoueurs(tout.cinq, J, 'n3sjo');
+    h += Object.keys(c.cinq).length ? tableEff(lignesCinq(c.cinq), c.tot, (p ? `Cinq · ${esc(p)}` : 'Cinq sur le terrain') + libJ) : '<p class="mut">Aucun cinq avec ce joueur sur ce play.</p>';
   } else {
-    const ks = Object.keys(tout.cinq).sort((a, b) => tout.cinq[b].poss - tout.cinq[a].poss), k = ks.includes(n.tab.sK) ? n.tab.sK : '';
-    const c = cumul(sel, '', k);
-    h += `<div class="selj"><span class="lab">Cinq</span>${chips([['', 'Tous les cinq'], ...ks.slice(0, 40).map(x => [x, esc(nomCinq(tout.cinq[x].ids)) + ` <small>${tout.cinq[x].poss}</small>`])], k, 'n3sk')}</div>` + tableEff(lignesPlay(k ? c.play : tout.play), k ? c.tot : tout.tot, k ? 'Play · ce cinq' : 'Play');
+    const cj = cumul(sel, '', '', J), ks = Object.keys(J.length ? cj.cinq : tout.cinq).sort((a, b) => tout.cinq[b].poss - tout.cinq[a].poss), k = ks.includes(n.tab.sK) ? n.tab.sK : '';
+    const c = k ? cumul(sel, '', k) : J.length ? cj : tout;
+    h += barreJoueurs(tout.cinq, J, 'n3sjo') + menuCinq(tout.cinq, ks, k, J, 'data-n3sksel="1"') + tableEff(lignesPlay(c.play), c.tot, k ? 'Play · ce cinq' : 'Play' + libJ);
   }
   return h;
 }
@@ -543,9 +555,12 @@ export function vComparer() {
   const n = N(), ms = matchsAnalyses();
   if (!ms.length) return `<div class="card"><h2>Comparer</h2><p>Aucun match importé pour l’instant.</p></div>`;
   const A = idsSel('A'), B = idsSel('B'), vue = n.tab.cV === 'cinq' ? 'cinq' : 'plays';
-  const cA = cumul(ms.filter(m => A.includes(m.id))), cB = cumul(ms.filter(m => B.includes(m.id)));
+  const mA = ms.filter(m => A.includes(m.id)), mB = ms.filter(m => B.includes(m.id)), tous = cumul([...mA, ...mB]).cinq;
+  const J = (n.tab.cJo || []).filter(j => Object.values(tous).some(c => c.ids.includes(j)));
+  const kks = Object.keys(J.length ? cumul([...mA, ...mB], '', '', J).cinq : tous).sort((a, b) => tous[b].poss - tous[a].poss), K = vue === 'plays' && kks.includes(n.tab.cK) ? n.tab.cK : '';
+  const cA = K ? cumul(mA, '', K) : cumul(mA, '', '', J), cB = K ? cumul(mB, '', K) : cumul(mB, '', '', J);
   let h = `<h2 style="margin-bottom:12px">Comparer · NM3</h2>${barreSel('A', A)}${barreSel('B', B)}
-  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['plays', 'Plays'], ['cinq', 'Cinq sur le terrain']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3cv" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">A : ${A.length} match(s) · B : ${B.length} match(s)</span></div>`;
+  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['plays', 'Plays'], ['cinq', 'Cinq sur le terrain']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3cv" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">A : ${A.length} match(s) · B : ${B.length} match(s)</span></div>${barreJoueurs(tous, J, 'n3cjo')}${vue === 'plays' ? menuCinq(tous, kks, K, J, 'data-n3cksel="1"') : ''}`;
   const src = vue === 'plays' ? [cA.play, cB.play] : [cA.cinq, cB.cinq];
   let cles = [...new Set([...Object.keys(src[0]), ...Object.keys(src[1])])];
   cles = vue === 'plays' ? triPlays(cles) : cles.sort((x, y) => ((src[0][y]?.poss || 0) + (src[1][y]?.poss || 0)) - ((src[0][x]?.poss || 0) + (src[1][x]?.poss || 0)));
@@ -554,7 +569,7 @@ export function vComparer() {
     return `<td>${va == null ? '–' : `<span class="xb ${ea ? 'best' : ''}">${fmt(va)}</span>`}</td><td>${vb == null ? '–' : `<span class="xb ${eb ? 'best' : ''}">${fmt(vb)}</span>`}</td>`; };
   const pc = x => Math.round(100 * x) + ' %';
   const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss ?? '–'}</td><td>${b?.poss ?? '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1)}${cell(a, b, x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}</tr>`;
-  h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? 'Play' : 'Cinq sur le terrain'}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(6)}</tr></thead>
+  h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? (K ? 'Play · ce cinq' : 'Play') : 'Cinq sur le terrain'}${J.length && !K ? ` · ${esc(J.map(court).join(' + '))}` : ''}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(6)}</tr></thead>
   <tbody>${cles.map(k => ligne(lab(k), src[0][k], src[1][k])).join('')}${ligne('Total', cA.tot, cB.tot, true)}</tbody></table></div>
   <p class="mut leg-ext"><span class="xb best">Jaune</span> : la meilleure des deux sélections, quand les deux ont au moins ${POSS_MIN} possessions.${ms.some(m => m.parPlay && (A.includes(m.id) || B.includes(m.id))) ? ' Match « plays seulement » : compté dans les possessions, les tirs et les points, pas dans les cinq, les pertes, les 3 pts et les LF.' : ''}</p>`;
   return h;
@@ -583,6 +598,8 @@ export function clic(d) {
     case 'n3tab': n.tab[d.id] = d.k; H.render(); return true;
     case 'n3play': n.tab[d.id + ':p'] = d.k; H.render(); return true;
     case 'n3cinq': n.tab[d.id + ':k'] = d.k; H.render(); return true;
+    case 'n3sjo': n.tab.sJo = togJ(n.tab.sJo, d.k); n.tab.sK = ''; H.render(); return true;
+    case 'n3cjo': n.tab.cJo = togJ(n.tab.cJo, d.k); n.tab.cK = ''; H.render(); return true;
     case 'n3joueur': { const L = n.tab[d.id + ':j'] || []; n.tab[d.id + ':j'] = !d.k ? [] : L.includes(d.k) ? L.filter(x => x !== d.k) : [...L, d.k]; n.tab[d.id + ':k'] = ''; H.render(); return true; }
     case 'n3evg': { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F.g = F.g === d.k ? '' : d.k; H.render(); return true; }
     case 'n3evx': n.tab[d.id + ':ef'] = {}; H.render(); return true;
@@ -625,6 +642,8 @@ export async function change(d, t) {
     const j = jN(t.value); if (j) { const brut = Object.keys(m.cinqs).flatMap(acronymes).filter(a => norm(a) === d.n3acrm); const al = new Set(j.alias || []); for (const b of brut) if (![...al].some(a => norm(a) === norm(b))) al.add(b); j.alias = [...al]; H.ecrire('nm3_joueurs/' + j.id, j); }
     const { stats, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); m.stats = statsMatch(m); t.blur(); H.render(); H.toast('Cinq mis à jour'); return true;
   }
+  if (d.n3sksel !== undefined) { n.tab.sK = t.value; H.render(); return true; }
+  if (d.n3cksel !== undefined) { n.tab.cK = t.value; H.render(); return true; }
   if (d.n3cinqsel !== undefined) { n.tab[d.n3cinqsel + ':k'] = t.value; H.render(); return true; }
   if (d.n3evf !== undefined) { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F[d.n3evf] = t.value; H.render(); return true; }
   if (d.n3maj !== undefined) { const f = t.files && t.files[0]; t.value = ''; if (f) await majDirect(d.n3maj, f); return true; }
