@@ -199,7 +199,7 @@ const chips = (vals, cur, act, extra = '') => `<div class="chips">${vals.map(([k
 
 // ---------- vue : matchs ----------
 export function vMatchs() {
-  const n = N(), ed = H.canEdit(), a = auj();
+  const n = N(), ed = H.peut('csvNM3'), a = auj();
   const cal = [...n.cal].sort((x, y) => (x.date || '').localeCompare(y.date || ''));
   if (!cal.length && !n.matchs.length) return `<div class="card"><h2>NM3 BBCO</h2><p>Aucune donnée NM3 pour l’instant. ${ed ? 'Restaurez le fichier de départ NM3 dans Réglages › Sauvegarde, puis importez vos CSV Donkidunk.' : ''}</p></div>`;
   const prochain = cal.find(c => c.date >= a && !n.matchs.some(m => m.id === c.id && aPoss(m))), direct = n.matchs.find(m => m.enCours);
@@ -241,10 +241,10 @@ const pillCouv = (cv, det = true) => `<span class="cov ${cv.k}">${cv.lab}</span>
 // ---------- vue : un match ----------
 export function vMatch(id) {
   const n = N(); let m = n.matchs.find(x => x.id === id);
-  if (!m) { const c = n.cal.find(x => x.id === id); if (!c || !H.canEdit()) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`; m = nouveauMatch(c); m.virtuel = true; }
+  if (!m) { const c = n.cal.find(x => x.id === id); if (!c || !(H.peut('csvNM3') || H.peut('statsNM3'))) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`; m = nouveauMatch(c); m.virtuel = true; }
   if (!m.stats) m.stats = statsMatch(m);
   const s = m.stats, sc = m.score || {}, pp = !!s.parPlay, sp = !aPoss(m) && !pp;
-  const tabs = [...(pp || sp ? [] : [['cinq', 'Cinq sur le terrain']]), ...(sp ? [] : [['plays', 'Plays']]), ...(aIndiv(m) || H.canEdit() ? [['joueurs', 'Joueurs']] : []), ...(pp || sp ? [] : [['events', 'Événements']]), ...(H.canEdit() && !m.virtuel ? [['infos', 'Infos']] : [])];
+  const tabs = [...(pp || sp ? [] : [['cinq', 'Cinq sur le terrain']]), ...(sp ? [] : [['plays', 'Plays']]), ...((aIndiv(m) || H.peut('statsNM3')) && !H.masque('n3joueurs') ? [['joueurs', 'Joueurs']] : []), ...(pp || sp ? [] : [['events', 'Événements']]), ...(H.canEdit() && !m.virtuel ? [['infos', 'Infos']] : [])];
   const tab = tabs.some(([k]) => k === n.tab[id]) ? n.tab[id] : tabs[0][0];
   let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2><div style="margin:4px 0 2px">${(cv => `<span class="cov ${cv.k}">${cv.lab}</span> <span class="cov-d" style="color:#ddd">${esc(cv.det)}</span>`)(couverture(m.virtuel ? null : m))}</div>
    ${s.tot.poss ? `<span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span>` : ''}</div>
@@ -282,7 +282,7 @@ export function vMatch(id) {
 }
 const clsRes = r => ({ r2m: 't-ok', r3m: 't-ok', r2r: 't-rate', r3r: 't-rate', perte: 't-perte', faute: 't-faute' })[r] || (/^lf\dm$/.test(r) ? 't-lfok' : /^lf\dr$/.test(r) ? 't-lfrate' : '');
 function eventsHtml(m) {
-  const n = N(), F = n.tab[m.id + ':ef'] || {}, plays = triPlays([...new Set(m.events.map(e => e.b))]), ed = H.canEdit();
+  const n = N(), F = n.tab[m.id + ':ef'] || {}, plays = triPlays([...new Set(m.events.map(e => e.b))]), ed = H.peut('evNM3');
   const idsDe = e => { const tc = e.t.filter(estCinq); return tc.length ? (m.cinqs || {})[tc[0]] || [] : []; };
   const joueurs = [...new Set(m.events.flatMap(idsDe))].map(jN).filter(Boolean).sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
   const L = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!F.b || e.b === F.b) && (!F.j || idsDe(e).includes(F.j)) && (!F.g || (F.g === 'sans' ? !e.t.some(estCinq) : e.t.some(t => !estCinq(t) && clsRes(role(t)) === F.g))));
@@ -338,7 +338,7 @@ function ouvrirPossession(m, i) {
 }
 // barre « direct » : ajouter l'export Donkidunk du moment (carton, temps mort, mi-temps…), même sans Internet
 function barreDirect(m) {
-  if (!H.canEdit() || m.parPlay) return '';
+  if (!H.peut('csvNM3') || m.parPlay) return '';
   const n = N(), fu = n.fusion && n.fusion.calId === m.id ? n.fusion : null, vif = m.enCours || m.date === auj() || m.virtuel;
   const inp = lab => `<label class="${vif ? '' : 'ghost'} btn-file">${lab}<input type="file" accept=".csv,.xlsx,.xls,text/csv" data-n3maj="${esc(m.id)}" hidden></label>`;
   let h = `<div class="direct ${vif ? 'vif' : ''}">${vif ? `<span class="dot"></span><div class="grow"><b>Direct</b><span>${m.enCours ? `mis à jour à ${esc(m.maj || '')} · ${(m.events || []).length} actions` : 'donnez l’export Donkidunk à chaque arrêt de jeu'}${navigator.onLine ? '' : ' · hors ligne : enregistré sur l’appareil, envoyé au retour d’Internet'}</span></div>${inp(m.enCours || aPoss(m) ? 'Nouveau CSV' : 'Premier CSV')}${m.enCours ? `<button class="ghost" data-act="n3finDirect" data-id="${esc(m.id)}">Match terminé</button>` : ''}`
@@ -349,7 +349,7 @@ function barreDirect(m) {
 function nouveauMatch(c) { return { id: c.id, saison: saison(), journee: c.journee, date: c.date, adversaire: c.adversaire, domicile: c.domicile, score: c.score || null, events: [], cols: [] }; }
 const sauveMatch = m => { const { stats, virtuel, ...sauve } = m; H.ecrire('nm3_matchs/' + m.id, sauve); };
 function joueursHtml(m) {
-  const n = N(), ed = H.canEdit(), modif = ed && (n.tab[m.id + ':ed'] || !aIndiv(m)), I = m.indiv || {};
+  const n = N(), ed = H.peut('statsNM3'), modif = ed && (n.tab[m.id + ':ed'] || !aIndiv(m)), I = m.indiv || {};
   const J = [...n.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
   const nomJ = j => `${j.num != null ? '<span class="mut">#' + j.num + '</span> ' : ''}<b>${esc(j.prenom)}</b> ${esc(j.nom || '')}`;
   if (modif) return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Stats des joueurs</h3>${aIndiv(m) ? `<button class="mini" data-act="n3indOk" data-id="${esc(m.id)}">Terminé</button>` : ''}</div>
@@ -529,9 +529,9 @@ const idsSel = cote => { const n = N(), k = cote ? 'cmp' + cote : 'sel'; if (!Ar
 export function vSaison() {
   const n = N(), ms = matchsAnalyses();
   if (!ms.length) return `<div class="card"><h2>Saison NM3</h2><p>Aucun match importé pour l’instant.</p></div>`;
-  const ids = idsSel(''), sel = ms.filter(m => ids.includes(m.id)), vue = ['plays', 'joueurs'].includes(n.tab.sV) ? n.tab.sV : 'cinq';
+  const ids = idsSel(''), sel = ms.filter(m => ids.includes(m.id)), vue = (H.masque('n3joueurs') ? ['plays'] : ['plays', 'joueurs']).includes(n.tab.sV) ? n.tab.sV : 'cinq';
   let h = `<h2 style="margin-bottom:12px">Saison NM3 · ${sel.length} match(s)</h2>${barreSel('', ids)}
-  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['cinq', 'Cinq sur le terrain'], ['plays', 'Plays'], ['joueurs', 'Joueurs']].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3sv" data-k="${k}">${l}</button>`).join('')}</span></div>`;
+  <div class="row barre-sel" style="margin:12px 0"><span class="seg2">${[['cinq', 'Cinq sur le terrain'], ['plays', 'Plays'], ...(H.masque('n3joueurs') ? [] : [['joueurs', 'Joueurs']])].map(([k, l]) => `<button class="${vue === k ? 'on' : ''}" data-act="n3sv" data-k="${k}">${l}</button>`).join('')}</span></div>`;
   if (!sel.length) return h + '<p class="mut">Choisissez au moins un match.</p>';
   if (vue === 'joueurs') return h + saisonJoueurs(sel);
   const sansCsv = sel.filter(m => !aPoss(m) && !m.parPlay);
@@ -613,7 +613,7 @@ export function corpsLogos() {
 }
 
 // ---------- interactions ----------
-export function ouvrirLigne(id, i) { const m = N().matchs.find(x => x.id === id); if (m && H.canEdit()) ouvrirPossession(m, +i); }
+export function ouvrirLigne(id, i) { const m = N().matchs.find(x => x.id === id); if (m && H.peut('evNM3')) ouvrirPossession(m, +i); }
 export function clic(d) {
   const n = N();
   switch (d.act) {

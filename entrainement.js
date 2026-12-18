@@ -261,8 +261,8 @@ function histo(sem, cles, couls, noms) {
 
 // ---------- vues ----------
 export function vEntrainement() {
-  const e = E(), ed = H.canEdit(), av = aValider();
-  const tabs = [['bilan', 'Bilan'], ['seances', 'Séances'], ...(ed ? [['valider', `À valider${av.length ? ` (${av.length})` : ''}`], ['themes', 'Thématiques']] : [])];
+  const e = E(), ed = H.peut('seances'), av = aValider();
+  const tabs = [['bilan', 'Bilan'], ['seances', 'Séances'], ...(ed ? [['valider', `À valider${av.length ? ` (${av.length})` : ''}`]] : []), ...(H.canEdit() ? [['themes', 'Thématiques']] : [])];
   const tab = tabs.some(([k]) => k === e.tab) ? e.tab : 'bilan';
   const ss = seancesSaison(), tot = ss.reduce((t, s) => t + dureeSeance(s), 0);
   let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(H.equipe())} · saison ${esc(H.saison())}</span><h2>Entraînement</h2></div>
@@ -325,8 +325,8 @@ function vRegles(I, ed) {
   return h + '</div>';
 }
 function vSeances(ss) {
-  const e = E(), I = index(), ed = H.canEdit(), ouv = e.ouv;
-  return vRegles(I, ed) + `<div class="card scroll" style="padding:0"><table class="ent-s"><tbody>${[...ss].reverse().map(s => {
+  const e = E(), I = index(), ed = H.peut('seances'), ouv = e.ouv;
+  return vRegles(I, H.canEdit()) + `<div class="card scroll" style="padding:0"><table class="ent-s"><tbody>${[...ss].reverse().map(s => {
     const d = dureeSeance(s), M = minutesPar([s]), L = decoupe(null, M, I), nv = s.exos.filter(x => !x.ok && !x.exclu).length;
     const tete = `<tr class="ent-sl ${ouv === s.id ? 'on' : ''}" data-act="entOuv" data-k="${esc(s.id)}" style="cursor:pointer"><td class="nom">${esc(H.frDate(s.date))}${s.id !== s.date ? ' <small class="mut">(2e séance)</small>' : ''}<small>${esc(s.objectif || '')}</small></td><td class="big">${hm(d)}</td><td style="width:42%"><div class="barre-s">${L.map(x => `<i style="width:${(100 * x.min / d).toFixed(1)}%;background:${x.coul}" title="${esc(x.nom)} : ${hm(x.min)}"></i>`).join('')}</div></td><td>${nv ? `<span class="pill">${nv} à valider</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     if (ouv !== s.id) return tete;

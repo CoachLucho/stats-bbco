@@ -37,6 +37,12 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+#nav[hidden]{display:none!important}
+.histo[hidden]{display:none!important}
+.acc-tabs{margin-top:4px}.acc-ed{display:flex;flex-direction:column;gap:12px;margin-top:10px}.acc-ed>div>b{display:inline-block;margin-bottom:4px}.acc-cases{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:4px}.acc-case{display:inline-flex;align-items:center;gap:6px;background:#f7f3f3;border-radius:6px;padding:5px 9px;font-size:13px;cursor:pointer}.acc-case input{margin:0}.acc-case small{font-size:10.5px}
+.acc-t td{vertical-align:top}.acc-t td small,.acc-t td.nom small{display:block;color:#8a8481;font-size:11.5px;font-weight:400}.acc-off td{opacity:.5}.acc-msg{white-space:pre-wrap;font:12.5px/1.45 "Sans";background:#f7f3f3;border-radius:8px;padding:10px}.acc-moi{margin:8px 0;padding-left:18px;line-height:1.6}
+.btn-lien{display:inline-flex;align-items:center;min-height:38px;padding:6px 14px;border-radius:8px;background:var(--rouge);color:#fff;font:700 12px "Sans";text-decoration:none;letter-spacing:.04em}.btn-lien.ghost{background:#fff;color:var(--noir);border:1.5px solid var(--bord)}
+.inst ol{margin:6px 0 0;padding-left:20px;line-height:1.6}.inst.on{box-shadow:inset 4px 0 0 var(--rouge)}.inst h3{margin-top:0}
 .cmp-cote{background:#fff;border-radius:10px;padding:10px 12px 2px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.cmp-cote .selj{box-shadow:none;margin-bottom:8px}.cmp-tete{display:flex;align-items:center;gap:10px;margin:2px 4px 8px}.cmp-tete b{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--rouge);color:#fff;font:800 16px "Cond"}.cmp-cote+.cmp-cote .cmp-tete b{background:var(--noir)}
 .ent-reg{gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid #f0eaea}
 .ent-blocs{margin-top:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.ent-bloc{border:1px solid #eadede;border-left:4px solid var(--rouge);border-radius:8px;padding:8px 12px;background:#fffafa;min-width:min(100%,520px)}.ent-bloc .lab{margin-bottom:4px}.ent-bl{gap:8px;align-items:center;margin:4px 0}.ent-bl select{min-width:240px}.th-bloc{display:inline-flex;flex-wrap:wrap;gap:3px;align-items:center;padding:2px 4px;border:1px dashed #d8caca;border-radius:7px}
@@ -259,10 +265,10 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
  <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
 </div>
-<nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
+<nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.2.7</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.2.8</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

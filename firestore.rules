@@ -1,19 +1,102 @@
 rules_version = '2';
+// Stats BBCO : règles d'accès (à coller dans la console Firebase › Firestore Database › Règles › Publier)
+// Le propriétaire a tous les droits. Les autres personnes ont une fiche acces/<email> (créée par le propriétaire)
+// qui fixe : équipes, saisons, verrous, joueurs, droits de modification. Tout ce qui n'est pas permis ici est refusé.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function proprio() {
-      return request.auth != null && request.auth.token.email == 'llb.fluc@gmail.com' && request.auth.token.email_verified == true;
+    function connecte() { return request.auth != null && request.auth.token.email_verified == true; }
+    function mail() { return request.auth.token.email.lower(); }
+    function proprio() { return connecte() && mail() == 'llb.fluc@gmail.com'; }
+    function fiche() { return /databases/$(database)/documents/acces/$(mail()); }
+    function A() { return get(fiche()).data; }
+    function membre() { return connecte() && exists(fiche()) && A().get('actif', true) != false; }
+    // ancien « lecteur » (avant les fiches) : lecture complète, le temps que le propriétaire ouvre l'appli (migration automatique)
+    function ancien() { return connecte() && exists(/databases/$(database)/documents/lecteurs/$(mail())); }
+    function equipe(e) { return proprio() || ancien() || (membre() && e in A().get('equipes', [])); }
+    function ouvert(v) { return proprio() || ancien() || (membre() && !(v in A().get('verrous', []))); }
+    function saisonOk(s) { return proprio() || ancien() || (membre() && (A().get('saisons', []).size() == 0 || s in A().get('saisons', []))); }
+    function droit(d) { return membre() && d in A().get('droits', []); }
+    function trace() { return request.resource.data.get('modifiePar', '') == mail(); }
+    function seuls(L) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(L); }
+
+    // ---- gestion des accès : réservée au propriétaire ----
+    match /acces/{email} {
+      allow read: if proprio() || (connecte() && mail() == email);
+      allow create, delete: if proprio();
+      allow update: if proprio() || (connecte() && mail() == email && seuls(['derniereCo']));
     }
-    function lecteur() {
-      return request.auth != null && request.auth.token.email_verified == true && exists(/databases/$(database)/documents/lecteurs/$(request.auth.token.email));
+    match /demandes/{email} {
+      allow read: if proprio() || (connecte() && mail() == email);
+      allow create, update: if proprio() || (connecte() && mail() == email && request.resource.data.keys().hasOnly(['email', 'prenom', 'nom', 'message', 'le']));
+      allow delete: if proprio();
+    }
+    match /profils/{id} { allow read, write: if proprio(); }
+    match /journal/{id} {
+      allow read, update, delete: if proprio();
+      allow create: if proprio() || (membre() && request.resource.data.qui == mail());
     }
     match /lecteurs/{email} {
-      allow read: if proprio() || (request.auth != null && request.auth.token.email == email);
+      allow read: if proprio() || (connecte() && mail() == email);
       allow write: if proprio();
     }
-    match /{collection}/{id} {
-      allow read: if proprio() || (collection != 'lecteurs' && lecteur());
+
+    // ---- réglages ----
+    match /config/{id} {
+      allow read: if proprio() || (id == 'main' && equipe('U18')) || (id == 'nm3' && equipe('NM3')) || (id == 'entrainement' && equipe('U18') && ouvert('entrainement'));
+      allow create, delete: if proprio();
+      allow update: if proprio() || (id == 'entrainement' && equipe('U18') && ouvert('entrainement') && droit('seances') && trace() && seuls(['connus', 'imgs', 'modifiePar', 'modifieLe']));
+    }
+
+    // ---- U18 ----
+    match /joueurs/{id} {
+      allow read: if equipe('U18');
+      allow create, delete: if proprio();
+      allow update: if proprio() || (equipe('U18') && droit('csvU18') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
+    }
+    match /calendrier/{id} {
+      allow read: if equipe('U18') && saisonOk(resource.data.get('saison', ''));
       allow write: if proprio();
+    }
+    match /matchs/{id} {
+      allow read: if equipe('U18') && saisonOk(resource.data.get('saison', ''));
+      allow create: if proprio() || (equipe('U18') && (droit('csvU18') || droit('emarqueU18')) && trace() && saisonOk(request.resource.data.get('saison', '')));
+      allow update: if proprio() || (equipe('U18') && trace() && saisonOk(resource.data.get('saison', '')) && saisonOk(request.resource.data.get('saison', ''))
+        && (droit('csvU18') || droit('emarqueU18') || (droit('evU18') && seuls(['events', 'cols', 'roles', 'stats', 'minutesOK', 'note', 'modifiePar', 'modifieLe']))));
+      allow delete: if proprio();
+    }
+    match /seances/{id} {
+      allow read: if equipe('U18') && ouvert('entrainement') && saisonOk(resource.data.get('saison', ''));
+      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && droit('seances') && trace() && saisonOk(request.resource.data.get('saison', '')));
+      allow delete: if proprio();
+    }
+    match /schemas/{id} {
+      allow read: if equipe('U18') && ouvert('entrainement');
+      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && droit('seances') && trace());
+      allow delete: if proprio();
+    }
+
+    // ---- NM3 ----
+    match /nm3_cal/{id} {
+      allow read: if equipe('NM3');
+      allow write: if proprio();
+    }
+    match /nm3_joueurs/{id} {
+      allow read: if equipe('NM3');
+      allow create, delete: if proprio();
+      allow update: if proprio() || (equipe('NM3') && droit('csvNM3') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
+    }
+    match /nm3_matchs/{id} {
+      allow read: if equipe('NM3');
+      allow create: if proprio() || (equipe('NM3') && (droit('csvNM3') || droit('statsNM3')) && trace());
+      allow update: if proprio() || (equipe('NM3') && trace() && (droit('csvNM3')
+        || (droit('evNM3') && seuls(['events', 'cols', 'cinqs', 'acr', 'modifiePar', 'modifieLe']))
+        || (droit('statsNM3') && seuls(['indiv', 'indivSrc', 'modifiePar', 'modifieLe']))));
+      allow delete: if proprio();
+    }
+
+    // tout le reste : propriétaire seulement
+    match /{collection}/{id} {
+      allow read, write: if proprio();
     }
   }
 }

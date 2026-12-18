@@ -1,0 +1,226 @@
+// Accès : fiches des personnes, profils prêts à l'emploi, demandes d'accès, invitation, journal des modifications.
+// Tout ceci n'est visible que par le propriétaire (règles Firestore : collections acces, profils, demandes, journal).
+let H = null;
+export function init(h) { H = h; }
+const esc = s => H.esc(s), st = () => H.st;
+
+// ---------- ce que l'on peut régler ----------
+export const EQUIPES = [['U18', 'U18'], ['NM3', 'NM3']];
+// masquage : onglet caché (les chiffres viennent des mêmes données que d'autres onglets)
+export const ONGLETS = [
+  ['matchs', 'Matchs', 'U18'], ['saison', 'Saison', 'U18'], ['comparer', 'Comparer', 'U18'], ['joueurs', 'Joueurs', 'U18'], ['bilans', 'Bilans', 'U18'],
+  ['calendrier', 'Calendrier', 'U18'], ['orga', 'Organisation (parents)', 'U18'], ['entrainement', 'Entraînement', 'U18'],
+  ['n3matchs', 'Matchs', 'NM3'], ['n3saison', 'Saison', 'NM3'], ['n3comparer', 'Comparer', 'NM3'], ['n3joueurs', 'Stats des joueurs', 'NM3']];
+// verrou : données refusées par la base elle-même
+export const VERROUS = [['entrainement', 'Entraînement (séances, textes, schémas)']];
+export const DROITS = [
+  ['csvU18', 'Importer les CSV Donkidunk', 'U18'], ['emarqueU18', 'Importer les feuilles et résumés de match (e-Marque)', 'U18'], ['evU18', 'Corriger les événements des matchs', 'U18'],
+  ['seances', 'Importer et classer les séances d’entraînement', 'U18'],
+  ['csvNM3', 'Importer les CSV Donkidunk et le direct', 'NM3'], ['evNM3', 'Corriger les possessions', 'NM3'], ['statsNM3', 'Saisir les stats des joueurs (feuilles de stats)', 'NM3']];
+export const PROFILS_DEPART = [
+  { id: 'lecture', nom: 'Lecture complète', equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [] },
+  { id: 'parent-u18', nom: 'Parent U18', equipes: ['U18'], saisons: ['courante'], verrous: ['entrainement'], masques: ['comparer', 'bilans', 'entrainement'], droits: [], restreintJ: true },
+  { id: 'adjoint-u18', nom: 'Adjoint U18', equipes: ['U18'], saisons: [], verrous: [], masques: [], droits: ['csvU18', 'emarqueU18', 'evU18'] },
+  { id: 'staff-nm3', nom: 'Staff NM3', equipes: ['NM3'], saisons: [], verrous: [], masques: [], droits: [] },
+  { id: 'adjoint-nm3', nom: 'Adjoint NM3', equipes: ['NM3'], saisons: [], verrous: [], masques: [], droits: ['csvNM3', 'evNM3', 'statsNM3'] }];
+const CHAMPS = ['equipes', 'saisons', 'verrous', 'masques', 'droits'];
+export const lienAppli = () => location.origin + location.pathname.replace(/index\.html$/, '');
+// « courante » dans un profil = la saison en cours au moment où la fiche est créée
+const saisonsDe = L => (L || []).map(s => s === 'courante' ? H.saisonCourante() : s);
+export const depuisProfil = p => ({ ...Object.fromEntries(CHAMPS.map(k => [k, k === 'saisons' ? saisonsDe(p[k]) : [...(p[k] || [])]])), restreintJ: !!p.restreintJ });
+
+// ---------- textes d'invitation ----------
+export function messageInvitation(prenom) {
+  return `Bonjour${prenom ? ' ' + prenom : ''},
+
+Voici l’appli des statistiques du BBCO : ${lienAppli()}
+
+1. Ouvrez le lien et touchez « Créer mon compte » : votre adresse e-mail habituelle suffit (pas besoin de Gmail), puis choisissez un mot de passe.
+2. Confirmez votre adresse avec le lien reçu par e-mail.
+3. Indiquez vos nom et prénom et envoyez la demande d’accès : je la valide de mon côté.
+
+Pour l’avoir comme une application (sans repasser par ce lien) :
+• iPhone : ouvrez le lien dans Safari › bouton Partager › « Sur l’écran d’accueil ».
+• Android : dans Chrome, menu ⋮ › « Installer l’application » (ou « Ajouter à l’écran d’accueil »).
+• Ordinateur : dans Chrome ou Edge, l’icône « Installer » au bout de la barre d’adresse.
+Notice détaillée : ${lienAppli()}#installer
+
+Une fois installée et ouverte une première fois avec Internet, l’appli fonctionne aussi sans connexion.`;
+}
+const mailto = (a, sujet, corps) => `mailto:${encodeURIComponent(a || '')}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+export async function partager(texte) {
+  if (navigator.share) { try { await navigator.share({ title: 'Stats BBCO', text: texte }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(texte); H.toast('Message copié : collez-le dans WhatsApp, un SMS ou un mail'); } catch (e) { prompt('Copiez le message :', texte); }
+}
+
+// ---------- notice d'installation (page publique, aussi avant connexion) ----------
+let invite = null; window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; });
+export function vInstaller() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/i.test(ua);
+  const deja = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const bloc = (titre, on, etapes) => `<div class="card inst ${on ? 'on' : ''}"><h3>${titre}${on ? ' <span class="pill">votre appareil</span>' : ''}</h3><ol>${etapes.map(e => `<li>${e}</li>`).join('')}</ol></div>`;
+  return `<h2 style="margin-bottom:6px">Installer l’appli</h2><p class="mut" style="margin-top:0">Une fois installée, l’appli a son icône sur l’écran d’accueil ou le bureau, s’ouvre comme une application et fonctionne sans Internet (il faut Internet la première fois, pour se connecter et télécharger les données, puis de temps en temps pour les mises à jour).</p>
+  ${deja ? '<div class="issue ok">L’appli est déjà installée sur cet appareil.</div>' : invite ? '<p><button data-act="accInstaller">Installer l’appli maintenant</button></p>' : ''}
+  ${bloc('iPhone ou iPad', ios, ['Ouvrez le lien de l’appli dans <b>Safari</b> (pas dans Gmail, WhatsApp ou Chrome : touchez « Ouvrir dans Safari » si besoin).', 'Touchez le bouton <b>Partager</b> (carré avec une flèche vers le haut).', 'Faites défiler et touchez <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.', 'Ouvrez ensuite l’appli depuis son icône « Stats BBCO ».'])}
+  ${bloc('Android', android, ['Ouvrez le lien dans <b>Chrome</b>.', 'Touchez le menu <b>⋮</b> en haut à droite.', 'Touchez <b>« Installer l’application »</b> (ou « Ajouter à l’écran d’accueil »), puis confirmez.', 'L’icône « Stats BBCO » apparaît avec vos applications.'])}
+  ${bloc('Ordinateur (Windows ou Mac)', !ios && !android, ['Ouvrez le lien dans <b>Chrome</b> ou <b>Edge</b>.', 'Cliquez sur l’icône <b>Installer</b> au bout de la barre d’adresse (un écran avec une flèche), ou menu ⋮ › « Installer Stats BBCO ».', 'L’appli s’ouvre dans sa propre fenêtre et se range dans le menu Démarrer / le Dock ; vous pouvez l’épingler sur le bureau.', 'Sur Mac avec Safari : menu Fichier › <b>« Ajouter au Dock »</b>.'])}
+  <p><a href="#">← Retour à l’appli</a></p>`;
+}
+export async function installer() { if (!invite) return; invite.prompt(); try { await invite.userChoice; } catch (e) { } invite = null; H.render(); }
+
+// ---------- côté personne : création de compte, confirmation, demande ----------
+export function vDemande(etat) {
+  const u = H.user(), d = st().maDemande;
+  if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2><p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accVerifie">J’ai confirmé</button><button class="ghost" data-act="accRenvoi">Renvoyer l’e-mail</button><button class="ghost" data-act="logout">Changer de compte</button></div><p class="mut">Pensez à regarder dans les courriers indésirables.</p></div>`;
+  if (d) return `<div class="card login"><h2>Demande envoyée</h2><p>Votre demande d’accès (${esc(d.prenom)} ${esc(d.nom)}, ${esc(u?.email)}) a été envoyée le ${esc(H.frDate((d.le || '').slice(0, 10)))}. Dès qu’elle est acceptée, l’appli s’ouvre ici automatiquement.</p>
+    <p class="mut">En attendant, vous pouvez <a href="#installer">installer l’appli</a> sur cet appareil.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
+  return `<div class="card login"><h2>Demander l’accès</h2><p>Vous êtes connecté avec <b>${esc(u?.email)}</b>. Indiquez qui vous êtes : l’entraîneur valide votre demande.</p>
+    <form id="dm" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"><label>Prénom<br><input id="dm-p" required style="width:100%"></label><label>Nom<br><input id="dm-n" required style="width:100%"></label>
+    <label>Message (facultatif)<br><input id="dm-m" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><button type="submit">Envoyer la demande</button></form>
+    <button class="ghost" data-act="logout">Changer de compte</button></div>`;
+}
+
+// ---------- côté propriétaire : page Accès ----------
+const A = () => st().acc;
+const libE = L => (L || []).length ? L.join(' + ') : 'aucune équipe';
+const libS = L => (L || []).length ? L.join(', ') : 'toutes les saisons';
+const nomP = p => [p.prenom, p.nom].filter(Boolean).join(' ') || p.email;
+function cases(champ, opts, val, attr, desactive = false) {
+  return `<div class="acc-cases">${opts.map(([k, l, eq]) => `<label class="acc-case"><input type="checkbox" ${attr}="${champ}|${esc(k)}" ${(val || []).includes(k) ? 'checked' : ''} ${desactive ? 'disabled' : ''}>${esc(l)}${eq && champ !== 'equipes' ? ` <small class="mut">${eq}</small>` : ''}</label>`).join('')}</div>`;
+}
+function editeur(x, attr, fiche) { // réglages communs à une fiche et à un profil
+  const saisons = H.saisonsConnues(), JS = H.joueurs(), nomJ = j => [j.prenom, j.nom].filter(Boolean).join(' ') + (j.num != null ? ` (${j.num})` : '');
+  const caseJ = `<label class="acc-case"><input type="checkbox" ${fiche ? 'data-accp' : 'data-accpr'}="restreintJ" ${x.restreintJ ? 'checked' : ''}>Seulement certains joueurs${fiche ? '' : ' (choisis sur chaque fiche)'}</label>`;
+  const listeJ = !fiche || !x.restreintJ ? '' : (x.equipes || []).map(e => `<div style="margin-top:6px"><span class="mut">${e}</span>${cases('joueurs' + e, (JS[e] || []).map(j => [j.id, nomJ(j)]), x['joueurs' + e], attr)}</div>`).join('');
+  return `<div class="acc-ed">
+    <div><b>Équipes</b>${cases('equipes', EQUIPES, x.equipes, attr)}</div>
+    <div><b>Saisons</b> <span class="mut">(aucune cochée = toutes)</span>${cases('saisons', saisons.map(s => [s, s]), x.saisons, attr)}</div>
+    <div><b>Verrous</b> <span class="mut">(données refusées par la base)</span>${cases('verrous', VERROUS, x.verrous, attr)}</div>
+    <div><b>Joueurs</b> <span class="mut">(les stats collectives de l’équipe restent visibles ; les autres joueurs n’apparaissent pas)</span><div class="acc-cases">${caseJ}</div>${listeJ}</div>
+    <div><b>Onglets masqués</b>${cases('masques', ONGLETS, x.masques, attr)}</div>
+    <div><b>Droits de modification</b> <span class="mut">(rien de coché = consultation seule)</span>${cases('droits', DROITS, x.droits, attr)}</div></div>`;
+}
+export function vAcces() {
+  const a = A(), dem = a.demandes, tab = a.tab || (dem.length ? 'demandes' : 'personnes');
+  const tabs = [['demandes', `Demandes${dem.length ? ` (${dem.length})` : ''}`], ['personnes', `Personnes (${a.personnes.length})`], ['profils', 'Profils'], ['inviter', 'Inviter'], ['journal', 'Journal']];
+  let h = `<div class="tabs acc-tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="accTab" data-k="${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'demandes') h += vDemandes(dem, a.profils);
+  if (tab === 'personnes') h += a.ouvert ? vFiche(a.personnes.find(p => p.email === a.ouvert)) : vPersonnes(a.personnes);
+  if (tab === 'profils') h += vProfils(a.profils);
+  if (tab === 'inviter') h += vInviter(a.profils);
+  if (tab === 'journal') h += vJournal(a.journal);
+  return h;
+}
+function optProfils(L, sel) { return L.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.nom)}</option>`).join(''); }
+function vDemandes(L, profils) {
+  if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune demande en attente. Envoyez le lien de l’appli (onglet Inviter) : chacun crée son compte et fait sa demande, vous n’avez plus qu’à l’accepter ici.</p></div>';
+  return L.map(d => `<div class="card acc-dem"><div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div class="grow"><b>${esc(d.prenom)} ${esc(d.nom)}</b> · ${esc(d.email)}${d.message ? `<p class="mut" style="margin:4px 0 0">« ${esc(d.message)} »</p>` : ''}<p class="mut" style="margin:4px 0 0">Demande du ${esc(H.frDate((d.le || '').slice(0, 10)))}</p></div>
+    <label>Profil de départ<br><select data-accdemp="${esc(d.email)}">${optProfils(profils, d._profil || profils[0]?.id)}</select></label>
+    <button data-act="accAccepter" data-k="${esc(d.email)}">Accepter</button><button class="ghost" data-act="accRefuser" data-k="${esc(d.email)}">Refuser</button></div></div>`).join('');
+}
+function vPersonnes(L) {
+  const a = A();
+  let h = `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><b class="grow">Ajouter quelqu’un vous-même</b>
+    <label>E-mail<br><input id="acc-ne" type="email" placeholder="adresse@exemple.fr"></label><label>Prénom<br><input id="acc-np"></label><label>Nom<br><input id="acc-nn"></label>
+    <label>Profil<br><select id="acc-npr">${optProfils(a.profils)}</select></label><button data-act="accAjout">Ajouter</button></div>
+    <p class="mut" style="margin:6px 0 0">La personne crée ensuite son compte avec cette adresse (lien dans l’onglet Inviter ou bouton Envoyer de sa fiche) : son accès est déjà prêt.</p></div>`;
+  if (!L.length) return h + '<p class="mut">Personne pour l’instant.</p>';
+  return h + `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Personne</th><th class="g">Profil</th><th class="g">Équipes · saisons</th><th class="g">Droits</th><th class="g">Dernière connexion</th></tr></thead><tbody>${[...L].sort((x, y) => nomP(x).localeCompare(nomP(y))).map(p => `<tr data-act="accOuvrir" data-k="${esc(p.email)}" style="cursor:pointer" class="${p.actif === false ? 'acc-off' : ''}"><td class="nom">${esc(nomP(p))}<small>${esc(p.email)}${p.role ? ' · ' + esc(p.role) : ''}</small></td><td>${esc(p.profilNom || '—')}${p.modifie ? ' <small class="mut">(ajusté)</small>' : ''}${p.actif === false ? ' <span class="pill">suspendu</span>' : ''}</td><td>${esc(libE(p.equipes))}<small>${esc(libS(p.saisons))}</small></td><td>${(p.droits || []).length ? `${p.droits.length} droit(s)` : '<span class="mut">consultation</span>'}</td><td>${p.derniereCo ? esc(new Date(p.derniereCo).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="mut">jamais</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function vFiche(p) {
+  if (!p) return '<p class="mut">Fiche introuvable.</p>';
+  const a = A(), e = esc(p.email);
+  return `<p><button class="ghost mini" data-act="accFermer">← Toutes les personnes</button></p>
+  <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <label>Prénom<br><input data-accp="prenom" value="${esc(p.prenom || '')}"></label><label>Nom<br><input data-accp="nom" value="${esc(p.nom || '')}"></label>
+    <label>Rôle / précision<br><input data-accp="role" value="${esc(p.role || '')}" placeholder="ex. parent d’Eliott"></label><span class="grow"></span>
+    <label class="acc-case"><input type="checkbox" data-accp="actif" ${p.actif === false ? '' : 'checked'}>Accès actif</label></div>
+    <p class="mut">${e} · ajouté le ${esc(H.frDate((p.creeLe || '').slice(0, 10)))} · dernière connexion : ${p.derniereCo ? esc(new Date(p.derniereCo).toLocaleString('fr-FR')) : 'jamais'}</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto(p.email, 'Appli statistiques BBCO', messageInvitation(p.prenom))}">Envoyer le lien par e-mail</a><button class="ghost" data-act="accPartager" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accMdp" data-k="${e}">Envoyer un e-mail pour changer de mot de passe</button></div></div>
+  <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><h3 class="grow" style="margin:0">Accès</h3><label>Profil de départ<br><select data-accp="profil">${optProfils(a.profils, p.profil)}</select></label><button class="ghost mini" data-act="accReprofil" data-k="${e}">Repartir de ce profil</button></div>
+    <p class="mut">${p.modifie ? 'Accès ajusté pour cette personne (différent du profil).' : 'Accès identique au profil.'} Toute case cochée ou décochée ici ne concerne que cette personne.</p>${editeur(p, 'data-accpc', true)}${p.restreintJ && !(p.joueursU18 || []).length && !(p.joueursNM3 || []).length ? '<p class="issue bad" style="margin-top:8px">Cochez le ou les joueurs que cette personne peut voir.</p>' : ''}</div>
+  <p><button class="ghost" data-act="accSuppr" data-k="${e}">Supprimer cet accès</button></p>`;
+}
+function vProfils(L) {
+  const a = A(), p = L.find(x => x.id === a.profil) || L[0] || null; if (p) a.profil = p.id;
+  let h = `<div class="card"><p class="mut" style="margin-top:0">Un profil est un point de départ : à l’acceptation d’une demande, la fiche de la personne en reprend les réglages, puis vous pouvez l’ajuster pour elle seule. Modifier un profil ne change pas les fiches déjà créées (bouton « Appliquer à toutes » pour le faire).</p>
+    <div class="chips">${L.map(x => `<button class="chip ${x.id === a.profil ? 'on' : ''}" data-act="accProfil" data-k="${esc(x.id)}">${esc(x.nom)} <small>${a.personnes.filter(q => q.profil === x.id).length}</small></button>`).join('')}<button class="chip" data-act="accProfilNew">+ Nouveau profil</button></div></div>`;
+  if (p) { const n = a.personnes.filter(q => q.profil === p.id).length;
+    h += `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label>Nom du profil<br><input data-accpr="nom" value="${esc(p.nom)}"></label><span class="grow"></span>${n ? `<button class="ghost mini" data-act="accProfilTous" data-k="${esc(p.id)}">Appliquer aux ${n} personne(s) de ce profil</button>` : ''}<button class="ghost mini" data-act="accProfilSuppr" data-k="${esc(p.id)}">Supprimer le profil</button></div>${editeur(p, 'data-accprc')}
+    <p class="mut">« Saisons » : la case de la saison en cours est enregistrée comme « saison en cours » pour les profils, c’est-à-dire la saison du jour où la fiche est créée.</p></div>`; }
+  return h;
+}
+function vInviter(profils) {
+  const msg = messageInvitation('');
+  return `<div class="card"><h3 style="margin-top:0">Lien de l’appli</h3><p><b>${esc(lienAppli())}</b></p>
+    <p class="mut">Envoyez ce lien à qui vous voulez : la personne crée son compte avec son e-mail (Gmail ou non), confirme son adresse, indique ses nom et prénom et envoie sa demande. Elle apparaît dans « Demandes » : vous choisissez le profil et acceptez.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto('', 'Appli statistiques BBCO', msg)}">Envoyer par e-mail</a><button class="ghost" data-act="accPartager" data-k="">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accCopier">Copier le message</button><a class="btn-lien ghost" href="#installer">Voir la notice d’installation</a></div>
+    <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Message envoyé</summary><pre class="acc-msg">${esc(msg)}</pre></details></div>`;
+}
+const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
+function vJournal(L) {
+  if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune modification faite par d’autres personnes. Chaque modification faite par quelqu’un à qui vous avez donné un droit apparaîtra ici (qui, quand, quoi), avec la possibilité de l’annuler.</p></div>';
+  return `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Quand</th><th class="g">Qui</th><th class="g">Quoi</th><th></th></tr></thead><tbody>${L.slice(0, 300).map(j => `<tr class="${j.annule ? 'acc-off' : ''}"><td>${esc(new Date(j.quand).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td class="nom">${esc(j.nom || j.qui)}<small>${esc(j.qui)}</small></td>
+    <td>${esc(LIB_COLL[j.chemin.split('/')[0]] || j.chemin.split('/')[0])} <b>${esc(j.chemin.split('/')[1] || '')}</b> · ${esc(j.action)}${j.champs?.length ? `<small>${esc(j.champs.join(', '))}</small>` : ''}</td>
+    <td>${j.annule ? '<span class="mut">annulé</span>' : `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>`}</td></tr>`).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet le document tel qu’il était juste avant cette modification (les modifications faites ensuite sur le même document sont aussi perdues).</p>`;
+}
+
+// ---------- actions du propriétaire ----------
+const ecrireAcces = p => H.ecrire('acces/' + p.email, p);
+const differe = (p, prof) => !prof || !!p.restreintJ !== !!prof.restreintJ || CHAMPS.some(k => JSON.stringify([...(p[k] || [])].sort()) !== JSON.stringify([...(k === 'saisons' ? saisonsDe(prof[k]) : prof[k] || [])].sort()));
+function nouvelleFiche(email, prenom, nom, prof, message) {
+  return { email, prenom: prenom || '', nom: nom || '', role: message || '', profil: prof?.id || '', profilNom: prof?.nom || '', ...depuisProfil(prof || {}), actif: true, modifie: false, creeLe: new Date().toISOString() };
+}
+export function clic(d) {
+  const a = A(); if (!a) return false;
+  switch (d.act) {
+    case 'accTab': a.tab = d.k; a.ouvert = null; H.render(); return true;
+    case 'accOuvrir': a.tab = 'personnes'; a.ouvert = d.k; H.render(); scrollTo(0, 0); return true;
+    case 'accFermer': a.ouvert = null; H.render(); return true;
+    case 'accInstaller': installer(); return true;
+    case 'accAccepter': { const dm = a.demandes.find(x => x.email === d.k); if (!dm) return true; const prof = a.profils.find(p => p.id === (dm._profil || a.profils[0]?.id));
+      const ex = a.personnes.find(p => p.email === dm.email), f = ex ? { ...ex, prenom: dm.prenom, nom: dm.nom, actif: true } : nouvelleFiche(dm.email, dm.prenom, dm.nom, prof, dm.message);
+      ecrireAcces(f); H.effacer('demandes/' + dm.email); H.toast(`${dm.prenom} ${dm.nom} : accès accepté (${prof?.nom || 'profil'})`); a.tab = 'personnes'; a.ouvert = f.email; H.render(); return true; }
+    case 'accRefuser': { const dm = a.demandes.find(x => x.email === d.k); if (dm && confirm(`Refuser la demande de ${dm.prenom} ${dm.nom} (${dm.email}) ?`)) { H.effacer('demandes/' + dm.email); H.toast('Demande refusée'); } return true; }
+    case 'accAjout': { const em = (document.querySelector('#acc-ne')?.value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(em)) { H.toast('Adresse e-mail invalide'); return true; }
+      if (a.personnes.some(p => p.email === em)) { H.toast('Cette personne a déjà une fiche'); a.ouvert = em; H.render(); return true; }
+      const prof = a.profils.find(p => p.id === document.querySelector('#acc-npr')?.value); const f = nouvelleFiche(em, document.querySelector('#acc-np')?.value.trim(), document.querySelector('#acc-nn')?.value.trim(), prof);
+      ecrireAcces(f); a.ouvert = em; H.toast('Fiche créée'); H.render(); return true; }
+    case 'accPartager': { const p = a.personnes.find(x => x.email === d.k); partager(messageInvitation(p?.prenom)); return true; }
+    case 'accCopier': navigator.clipboard?.writeText(messageInvitation('')).then(() => H.toast('Message copié'), () => prompt('Copiez le message :', messageInvitation(''))); return true;
+    case 'accMdp': H.motDePasse(d.k); return true;
+    case 'accReprofil': { const p = a.personnes.find(x => x.email === d.k), prof = a.profils.find(x => x.id === p?.profil); if (!p || !prof) return true; if (!confirm(`Remettre l’accès de ${nomP(p)} exactement comme le profil « ${prof.nom} » ?`)) return true; Object.assign(p, depuisProfil(prof), { modifie: false, profilNom: prof.nom }); ecrireAcces(p); H.render(); return true; }
+    case 'accSuppr': { const p = a.personnes.find(x => x.email === d.k); if (!p || !confirm(`Supprimer l’accès de ${nomP(p)} ? Elle ne pourra plus rien voir (son compte reste, elle pourra refaire une demande).`)) return true; H.effacer('acces/' + p.email); a.ouvert = null; H.render(); return true; }
+    case 'accProfil': a.profil = d.k; H.render(); return true;
+    case 'accProfilNew': { const p = { id: 'p' + Date.now().toString(36), nom: 'Nouveau profil', equipes: ['U18'], saisons: [], verrous: [], masques: [], droits: [] }; H.ecrire('profils/' + p.id, p); a.profils.push(p); a.profil = p.id; H.render(); return true; }
+    case 'accProfilSuppr': { const p = a.profils.find(x => x.id === d.k); if (!p || !confirm(`Supprimer le profil « ${p.nom} » ? Les fiches déjà créées gardent leurs réglages.`)) return true; H.effacer('profils/' + p.id); a.profil = null; H.render(); return true; }
+    case 'accProfilTous': { const p = a.profils.find(x => x.id === d.k), L = a.personnes.filter(q => q.profil === d.k); if (!p || !confirm(`Appliquer le profil « ${p.nom} » aux ${L.length} personne(s) qui l’ont ? Leurs ajustements individuels seront remplacés.`)) return true; for (const q of L) { Object.assign(q, depuisProfil(p), { modifie: false, profilNom: p.nom }); ecrireAcces(q); } H.toast(`${L.length} fiche(s) mise(s) à jour`); H.render(); return true; }
+    case 'accAnnuler': { const j = a.journal.find(x => x.id === d.k); if (!j || !confirm('Remettre ce document tel qu’il était avant cette modification ?')) return true; if (j.avant == null) H.effacer(j.chemin); else H.ecrire(j.chemin, j.avant); H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée'); return true; }
+  }
+  return false;
+}
+export function change(d, t) {
+  const a = A(); if (!a) return false;
+  if (d.accdemp !== undefined) { const dm = a.demandes.find(x => x.email === d.accdemp); if (dm) dm._profil = t.value; return true; }
+  if (d.accp !== undefined) { const p = a.personnes.find(x => x.email === a.ouvert); if (!p) return true;
+    if (d.accp === 'actif') p.actif = t.checked;
+    else if (d.accp === 'restreintJ') { p.restreintJ = t.checked; p.modifie = differe(p, a.profils.find(x => x.id === p.profil)); }
+    else if (d.accp === 'profil') { const prof = a.profils.find(x => x.id === t.value); p.profil = t.value; p.profilNom = prof?.nom || ''; p.modifie = differe(p, prof); }
+    else p[d.accp] = t.value.trim();
+    ecrireAcces(p); H.render(); return true; }
+  const coche = (x, v) => { const [k, val] = v.split('|'); const L = new Set(x[k] || []); if (t.checked) L.add(val); else L.delete(val); x[k] = [...L]; };
+  if (d.accpc !== undefined) { const p = a.personnes.find(x => x.email === a.ouvert); if (!p) return true; coche(p, d.accpc); p.modifie = differe(p, a.profils.find(x => x.id === p.profil)); ecrireAcces(p); H.render(); return true; }
+  if (d.accpr !== undefined || d.accprc !== undefined) { const p = a.profils.find(x => x.id === a.profil); if (!p) return true;
+    if (d.accpr === 'restreintJ') p.restreintJ = t.checked; else if (d.accpr !== undefined) p.nom = t.value.trim() || p.nom; else { coche(p, d.accprc); if (d.accprc.startsWith('saisons|') && d.accprc.endsWith(H.saisonCourante())) p.saisons = p.saisons.map(s => s === H.saisonCourante() ? 'courante' : s); }
+    H.ecrire('profils/' + p.id, p); H.render(); return true; }
+  return false;
+}
+// envoi du formulaire de demande (côté personne)
+export async function envoyerDemande() {
+  const p = document.querySelector('#dm-p')?.value.trim(), n = document.querySelector('#dm-n')?.value.trim(), m = document.querySelector('#dm-m')?.value.trim();
+  if (!p || !n) { H.toast('Indiquez votre prénom et votre nom'); return; }
+  const email = (H.user()?.email || '').toLowerCase();
+  try { await H.ecrireDemande(email, { email, prenom: p, nom: n, message: m || '', le: new Date().toISOString() }); H.toast('Demande envoyée'); }
+  catch (e) { H.toast('Envoi impossible : ' + (e.code || e.message)); }
+}
