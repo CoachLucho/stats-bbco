@@ -409,6 +409,7 @@ export function drawOrga(c, d) {
   c.save(); rr(c, X, Y, Wt, Ht, 26); c.clip();
   c.fillStyle = NOIR; c.fillRect(X, Y, Wt, 64); c.fillStyle = RED; c.fillRect(X, Y + 60, Wt, 4);
   let x = X; for (const [l, w] of cols) { txt(c, l, x + w / 2, Y + 42, `bold 22px ${SA}`, '#fff', 'center', w - 10, 3); x += w; }
+  const liens = []; // zones cliquables (adresse → itinéraire Google Maps), reprises dans le PDF
   d.rows.forEach((r, i) => {
     const y = Y + 64 + i * 104, cy = y + 52;
     if (i % 2) { c.fillStyle = '#faf4f4'; c.fillRect(X, y, Wt, 104); }
@@ -422,13 +423,16 @@ export function drawOrga(c, d) {
     [x0, w] = cell(5); txt(c, r.depart, x0 + w / 2, cy + 16, `44px ${CO}`, r.depart === '—' ? '#bbb' : NOIR, 'center', w - 10);
     [x0, w] = cell(6); const tr = (r.transport || '').split('\n'); tr.forEach((l, k) => txt(c, l, x0 + w / 2, cy + 10 - (tr.length - 1) * 13 + k * 26, k ? `bold 19px ${SA}` : `bold 22px ${SA}`, l === '—' ? '#bbb' : k ? '#8a8a8a' : NOIR, 'center', w - 14));
     [x0, w] = cell(7); { // nom de la salle en gras, puis adresse (2 lignes au plus)
-      const L = [...(r.salle ? coupe(c, r.salle, `bold 21px ${SA}`, w - 30, 1).map(t => [t, `bold 21px ${SA}`, NOIR]) : []), ...coupe(c, r.adresse || '', `20px ${SA}`, w - 30, r.salle ? 2 : 3).map(t => [t, `20px ${SA}`, '#555'])];
-      L.forEach(([t, f, col], k) => txt(c, t, x0 + 16, cy + 8 - (L.length - 1) * 13 + k * 26, f, col, 'left', w - 30)); }
+      // avec un lien : adresse en rouge soulignée (cliquable dans le PDF)
+      const L = [...(r.salle ? coupe(c, r.salle, `bold 21px ${SA}`, w - 30, 1).map(t => [t, `bold 21px ${SA}`, NOIR, 0]) : []), ...coupe(c, r.adresse || '', `20px ${SA}`, w - 30, r.salle ? 2 : 3).map(t => [t, `20px ${SA}`, r.lien ? RED : '#555', !!r.lien])];
+      L.forEach(([t, f, col, sl], k) => { const yy = cy + 8 - (L.length - 1) * 13 + k * 26; txt(c, t, x0 + 16, yy, f, col, 'left', w - 30); if (sl) { c.font = f; const lw = Math.min(c.measureText(t).width, w - 30); c.fillStyle = col; c.fillRect(x0 + 16, yy + 4, lw, 2); } });
+      if (r.lien) liens.push({ x: x0, y, w, h: 104, url: r.lien }); }
   });
   c.restore();
   const yb = H_ - 96; c.fillStyle = NOIR; c.fillRect(0, yb, OW, 96);
   txt(c, d.pied, 40, yb + 58, `bold 24px ${SA}`, '#fff', 'left', OW - 600, 2);
   txt(c, (d.equipe || '').toUpperCase(), OW - 40, yb + 60, `bold 28px ${SA}`, '#e9bd6c', 'right', 520, 4);
+  return liens;
 }
 // découpe un texte en lignes qui tiennent dans une largeur
 function coupe(c, s, font, w, max) {

@@ -1965,15 +1965,20 @@ async function pdfDe(cvs) {
   const obj = (n, ...corps) => { off[n] = len; push(`${n} 0 obj\n`); corps.forEach(push); push('\nendobj\n'); };
   push('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
   const kids = cvs.map((_, i) => 3 + i * 3);
+  // liens cliquables (ex. adresse → itinéraire) : un objet /Annot par zone, numérotés après les pages
+  let na = 3 + cvs.length * 3; const annots = cvs.map(cv => (cv.__liens || []).map(z => ({ ...z, n: na++ })));
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Count ${cvs.length} /Kids [${kids.map(k => k + ' 0 R').join(' ')}] >>`);
   for (const [i, cv] of cvs.entries()) {
     const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', .92))).arrayBuffer());
     const pw = cv.width > cv.height ? 842 : 595, ph = +(pw * cv.height / cv.width).toFixed(2), n = 3 + i * 3, cmd = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
-    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R${annots[i].length ? ` /Annots [${annots[i].map(a => a.n + ' 0 R').join(' ')}]` : ''} >>`);
     obj(n + 1, `<< /Length ${cmd.length} >>\nstream\n${cmd}\nendstream`);
     obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream');
   }
-  const nb = 3 + cvs.length * 3, x0 = len;
+  for (const [i, cv] of cvs.entries()) { const pw = cv.width > cv.height ? 842 : 595, k = pw / cv.width, ph = +(pw * cv.height / cv.width).toFixed(2);
+    for (const a of annots[i]) { const u = String(a.url).replace(/[^\x20-\x7e]/g, ch => encodeURIComponent(ch)).replace(/[\\()]/g, '\\$&'), f = v => v.toFixed(2);
+      obj(a.n, `<< /Type /Annot /Subtype /Link /Rect [${f(a.x * k)} ${f(ph - (a.y + a.h) * k)} ${f((a.x + a.w) * k)} ${f(ph - a.y * k)}] /Border [0 0 0] /A << /S /URI /URI (${u}) >> >>`); } }
+  const nb = na, x0 = len;
   push(`xref\n0 ${nb}\n0000000000 65535 f \n` + off.slice(1, nb).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
   push(`trailer\n<< /Size ${nb} /Root 1 0 R >>\nstartxref\n${x0}\n%%EOF`);
   return new Blob(parts, { type: 'application/pdf' });
@@ -2077,7 +2082,7 @@ function vOrga(rows) {
     <td class="big"><b>${fhm(o.rdv)}</b></td><td class="big">${fhm(o.depart)}</td><td class="big">${c.domicile ? '—' : fhm(o.surPlace)}</td></tr>`; };
   h += `<div class="deco scroll orga-t"><table><thead><tr><th class="g">Date</th><th></th><th class="g">Adversaire</th><th>Match</th><th class="g">Salle · adresse</th><th class="g">Ville</th><th>Trajet</th><th class="g">Péage</th><th>Rendez-vous</th><th>Départ</th><th>Sur place</th></tr></thead><tbody>${L.map(lig).join('')}</tbody></table></div>
   <p class="mut leg-ext">Salle et ville sont reprises du calendrier de la ligue quand il les donne ; tout reste modifiable, et l’appli retient chaque salle (ville, adresse, trajet, péage) pour les matchs suivants. « Calculer trajets et adresses » cherche chaque salle sur la carte (OpenStreetMap) : temps de route depuis notre salle, et adresse quand la case est vide ; si la salle n’est pas trouvée, c’est le centre de la ville qui sert pour le trajet et l’adresse reste à écrire. Le lien Google Maps donne l’itinéraire vers la salle depuis là où l’on se trouve. « Message pour les parents » copie le programme avec les adresses et les liens d’itinéraire, à coller dans WhatsApp ou un mail (l’image, elle, ne peut pas contenir de lien cliquable).</p>`;
-  if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF</button></div></div></div>`;
+  if (st.tab.orgaImg) h += `<div id="vis"><div class="card"><h3>Image pour les parents</h3><canvas id="cv-orga" data-nom="Organisation ${esc(st.tab.orgaP.map(libG).join(' + '))}" width="${OW}" height="${orgaH(L.length)}" style="width:100%;border-radius:8px;margin-top:8px"></canvas><div class="row" style="margin-top:12px"><button data-act="dl" data-cv="cv-orga">Télécharger l’image</button><button class="ghost" data-act="share" data-cv="cv-orga">Partager</button><button class="ghost" data-act="pack" data-k="pdf" data-sel="#cv-orga" data-nom="Organisation">PDF (adresses cliquables)</button><button class="ghost" data-act="pdfShare" data-sel="#cv-orga" data-nom="Organisation">Partager le PDF</button></div><p class="mut" style="margin:8px 0 0">Dans le PDF, l’adresse de chaque salle est un lien : un clic ouvre l’itinéraire dans Google Maps. Dans l’image, les liens ne sont pas cliquables.</p></div></div>`;
   return h;
 }
 // visuel de l'organisation : ni temps de route, ni horaire d'arrivée sur place ; péage affiché seulement s'il n'est pas nul
@@ -2088,9 +2093,9 @@ async function dessinerOrga() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp), grp = c => (c.competition || 'REG') === 'COUPE' ? 'COUPE' : c.phase;
   const L = rows.filter(c => st.tab.orgaP.includes(grp(c))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const jours = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
-  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : ['3 voitures minimum', '10 joueurs + 1 coach', peageVisuel(o.peage)].filter(Boolean).join('\n'), salle: o.salle || '', adresse: o.adresse || titre_(o.ville) }; });
+  const R = L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00'); return { jour: jours[d.getDay()], date: frDate(c.date).slice(0, 5), dom: c.domicile, lieu: titre_(o.ville) || '—', adv: c.adversaire || '', match: fhm(o.match), rdv: fhm(o.rdv), rdvLieu: o.rdvLieu, depart: c.domicile ? '—' : fhm(o.depart), arrivee: c.domicile ? '—' : fhm(o.surPlace), transport: c.domicile ? 'Sur place' : ['3 voitures minimum', '10 joueurs + 1 coach', peageVisuel(o.peage)].filter(Boolean).join('\n'), salle: o.salle || '', adresse: o.adresse || titre_(o.ville), lien: lienMaps(o) }; });
   const libs = st.tab.orgaP.map(g => phN(g).toUpperCase()).join(' + ');
-  drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Horaires donnés à titre indicatif', equipe: st.cfg.equipe });
+  cv.__liens = drawOrga(cv.getContext('2d'), { rows: R, logos, fond, titre: 'ORGANISATION DES MATCHS', sous: `${(st.cfg.categorieEquipe || st.cfg.equipe || 'U18M').toUpperCase()} · ${libs} · SAISON ${saisonActive() || ''}`, pied: 'Horaires donnés à titre indicatif', equipe: st.cfg.equipe });
 }
 // texte pour les parents (WhatsApp, mail) : programme des matchs avec adresse et lien d'itinéraire
 async function messageParents() {
@@ -2567,6 +2572,8 @@ document.addEventListener('click', async ev => {
     case 'dl': { const cv = document.getElementById(d.cv); if (cv) telecharger(cv, d.nom || cv.dataset.nom || 'fiche'); break; }
     case 'share': { const cv = document.getElementById(d.cv); if (cv) partager(cv, d.nom || cv.dataset.nom || 'fiche'); break; }
     case 'pack': toutEnUne(d.k, d.sel, d.nom); break;
+    case 'pdfShare': (async () => { const cvs = [...document.querySelectorAll(d.sel)]; if (!cvs.length) return; const f = new File([await pdfDe(cvs)], nomFichier(d.nom).replace(/\.png$/, '') + '.pdf', { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: d.nom }); } catch (e) { } } else { enregistrer(f, f.name); toast('Partage direct indisponible ici : le PDF est téléchargé'); } })(); break;
     case 'deplie': { if (ouvert.has(d.g)) ouvert.delete(d.g); else ouvert.add(d.g); const y = scrollY; render(); scrollTo(0, y); break; }
     case 'dlAll': { const cvs = [...document.querySelectorAll('#cards canvas')]; for (const cv of cvs) { await telecharger(cv, cv.dataset.nom); await new Promise(r => setTimeout(r, 400)); } break; }
     case 'orgaP': { const L = st.tab.orgaP || []; st.tab.orgaP = L.includes(d.k) ? (L.length > 1 ? L.filter(x => x !== d.k) : L) : [...L, d.k]; render(); break; }
