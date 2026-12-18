@@ -813,7 +813,7 @@ function vMatch(id) {
   const tab = st.tab[id] || 'synthese';
   const e = m.stats.equipe, o = m.officiel || {};
   const tr = canEdit() ? aTraiter(m) : [];
-  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : m.source === 'feuille' ? [['pertes', 'Pertes de balle']] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(canEdit() ? [...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
+  const tabs = [['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ...(m.source === 'excel' ? [] : m.source === 'feuille' ? [['pertes', 'Pertes de balle']] : [['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle']]), ['visuel', 'Visuel à partager'], ...(m.source === 'excel' || m.source === 'feuille' ? [] : [['events', 'Événements']]), ...(canEdit() ? [['traiter', `À traiter${tr.length ? ' (' + tr.length + ')' : ''}`], ['infos', 'Infos']] : [])];
   let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(compOf(m) === 'COUPE' ? phN('COUPE') : phN(m.phase))} · ${esc(libCode(m))} · ${esc(frDate(m.date))}</span><h2>BBCO – ${esc(m.adversaire || 'adversaire ?')}</h2>${m.partiel ? `<span class="pill or">${esc(libPartiel(m.partiel))}</span>` : ''}
    ${o.qt ? `<div class="row" style="gap:6px;margin-top:6px">${o.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}" title="Objectif marqués ≥ ${qtObj('off')}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}" title="Objectif encaissés ≤ ${qtObj('def')}">-<b>${q.e}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score"><span style="color:${e.pts > e.ptsAdv ? '#7fe0a4' : '#ff8a8f'}">${e.pts}</span> - ${e.ptsAdv}</div></div>
@@ -1269,11 +1269,11 @@ function evEditor(m, draft) {
     <label>Bouton<br><select id="evf-b"><option value="">Tous</option>${boutons.map(b => opt(b, evF.b)).join('')}</select></label>
     <label>Joueur<br><select id="evf-j"><option value="">Tous</option>${tagsDe(estJ).map(t => opt(t, evF.j)).join('')}</select></label>
     <label>Tag<br><select id="evf-t"><option value="">Tous</option>${groupesTags}</select></label>
-    ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span>${Object.keys(motif).length || tache ? `<button class="${tache ? '' : 'ghost'}" id="evf-a">À traiter (${Object.keys(motif).length})</button>` : ''}<button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
+    ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span>${Object.keys(motif).length || tache ? `<button class="${tache ? '' : 'ghost'}" id="evf-a">À traiter (${Object.keys(motif).length})</button>` : ''}${canEdit() ? `<button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button>` : ''}</div>
   ${tache ? `<div class="issue" style="margin:0 0 10px"><b>À traiter : ${evF.k === 'tout' ? TL.filter(k => aT.some(x => x.k === k)).map(k => esc(TYPES_TACHE[k])).join(', ') || 'rien' : esc(TYPES_TACHE[evF.k] || evF.k)}</b> · ${list.length} restante(s). Touchez une ligne pour la corriger ; une fois corrigée, elle disparaît de cette liste. <button class="mini ghost" id="evf-k">Voir tous les événements</button></div>` : ''}
-  <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
+  <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. ${canEdit() ? 'Touchez une ligne pour la modifier ' : ''}(numéro = ligne du CSV).</p>
   <div class="legende leg-f"><span class="lab">Filtrer par tag :</span>${[['t-ok', 'Tir réussi'], ['t-rate', 'Tir raté'], ['t-lfok', 'LF réussi'], ['t-lfrate', 'LF raté'], ['t-perte', 'Perte de balle'], ['t-to', 'Type de perte'], ['t-faute', 'Faute'], ['t-j', 'Joueur'], ['t-sys', 'Système'], ['t-sysd', 'Défense 1-3-1'], ['t-adv', 'Rebond off adv']].map(([k, l]) => `<button type="button" class="tag ${k}${evF.g === k ? ' on' : evF.g ? ' off' : ''}" data-evg="${k}" aria-pressed="${evF.g === k}">${l}</button>`).join('')}</div>
-  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}${tache && motif[i] ? ` <span class="a-trait">${motif[i].map(k => esc(TYPES_TACHE[k])).join(' · ')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:${canEdit() ? 'pointer' : 'default'}"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}${tache && motif[i] ? ` <span class="a-trait">${motif[i].map(k => esc(TYPES_TACHE[k])).join(' · ')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   for (const k of ['c', 'b', 'j', 't']) $('#evf-' + k).onchange = ev => { evF[k] = ev.target.value; evEditor(m, draft); };
   const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '', g: '' }; evEditor(m, draft); };
   const xk = $('#evf-k'); if (xk) xk.onclick = () => { evF.k = ''; evEditor(m, draft); };
@@ -1281,6 +1281,7 @@ function evEditor(m, draft) {
   z.querySelectorAll('[data-evg]').forEach(b => b.onclick = () => { evF.g = evF.g === b.dataset.evg ? '' : b.dataset.evg; evEditor(m, draft); });
 }
 function openEvent(m, i, draft) {
+  if (!canEdit()) return; // lecteur : consultation seulement
   const isNew = i < 0; const e = isNew ? { c: 'Attaque', b: 'Jeu placé', t: [] } : clone(m.events[i]);
   const dlg = $('#dlg');
   const draw = () => {
@@ -2489,7 +2490,7 @@ document.addEventListener('click', async ev => {
   const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
   const r3 = ev.target.closest('#app tr[data-n3ev]'); if (r3) { N3.ouvrirLigne(r3.dataset.id, r3.dataset.n3ev); return; }
   const row = ev.target.closest('#app tr[data-ev], #app .issue[data-ev]');
-  if (row && !(row.matches('.issue') && ev.target.closest('select, option, button, input, label'))) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
+  if (row && canEdit() && !(row.matches('.issue') && ev.target.closest('select, option, button, input, label'))) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   if (d.act.startsWith('n3') && N3.clic(d)) return;
   if (d.act.startsWith('ent') && ENT.clic(d)) return;
