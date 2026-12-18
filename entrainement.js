@@ -48,35 +48,75 @@ const RE_DUREE = /^(.{2,70}?)\s+(\d{1,3})\s*[’'′`]\s*(?:[–—-]\s*(\d{1,2}
 const RE_LABEL = /^(Description|Objectif|Evolution|Évolution|Focus|Consignes?|Variantes?|Matériel|But)\s*:/i;
 export const cleExo = titre => norm(String(titre).replace(/\s+\d{1,3}\s*[’'′`].*$/, ''));
 // lignes de texte → séances : une date seule (jj/mm/aa) ouvre une séance, « Titre 10’ » ouvre un exercice
-export function lireSeances(lignes) {
+// éléments : chaînes (lignes d'un PDF) ou paragraphes du Word { t, sp (espace après, px), im (schémas ancrés), tbl }
+// chaque séance garde aussi sa « page » (paragraphes + schémas) pour être réaffichée comme dans le Word
+export function lireSeances(elements) {
   const S = []; let s = null, ex = null;
-  for (const brut of lignes) {
-    const t = brut.replace(/\s+/g, ' ').trim(); if (!t) continue;
-    const d = /^(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})$/.exec(t);
-    if (d) { const an = d[3].length === 2 ? 2000 + +d[3] : +d[3]; s = { date: `${an}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`, objectif: '', exos: [] }; S.push(s); ex = null; continue; }
-    if (!s) continue;
-    const o = /^Objectif de s[ée]ance\s*:\s*(.*)$/i.exec(t); if (o) { s.objectif = o[1].trim(); continue; }
-    const l = RE_LABEL.exec(t);
-    if (l) { if (ex) { const k = norm(l[1]).startsWith('desc') ? 'desc' : norm(l[1]).startsWith('obj') ? 'obj' : norm(l[1]).startsWith('evo') ? 'evo' : norm(l[1]).startsWith('focus') ? 'focus' : 'desc'; ex[k] = (ex[k] ? ex[k] + ' ' : '') + t.slice(l[0].length).trim(); ex._der = k; } continue; }
-    const m = RE_DUREE.exec(t);
-    if (m && !/^\d+\s*:/.test(t)) { ex = { titre: m[1].replace(/\s*[–—-]\s*$/, '').trim(), duree: +m[2], desc: '', obj: '', evo: '', focus: '' }; s.exos.push(ex); continue; }
-    if (ex && ex._der && t.length < 160 && !/^[?¿]/.test(t)) ex[ex._der] += ' ' + t; // suite d'une description sur plusieurs lignes
+  for (const el of elements) {
+    const P = typeof el === 'string' ? { t: el, im: [] } : el, lignes = String(P.t || '').split('\n');
+    let kind = null, debut = s;
+    lignes.forEach((brut, li) => {
+      const t = brut.replace(/\s+/g, ' ').trim(); if (!t || P.tbl) return;
+      const d = /^(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})$/.exec(t);
+      if (d) { const an = d[3].length === 2 ? 2000 + +d[3] : +d[3]; s = { date: `${an}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`, objectif: '', exos: [], page: [] }; S.push(s); ex = null; kind = kind || 'date'; return; }
+      if (!s) return;
+      const o = /^Objectif de s[ée]ance\s*:\s*(.*)$/i.exec(t); if (o) { s.objectif = o[1].trim(); kind = kind || 'os'; return; }
+      const l = RE_LABEL.exec(t);
+      if (l) { kind = kind || 'lab'; if (ex) { const k = norm(l[1]).startsWith('desc') ? 'desc' : norm(l[1]).startsWith('obj') ? 'obj' : norm(l[1]).startsWith('evo') ? 'evo' : norm(l[1]).startsWith('focus') ? 'focus' : 'desc'; ex[k] = (ex[k] ? ex[k] + ' ' : '') + t.slice(l[0].length).trim(); ex._der = k; } return; }
+      const m = RE_DUREE.exec(t);
+      if (m && !/^\d+\s*:/.test(t)) { ex = { titre: m[1].replace(/\s*[–—-]\s*$/, '').trim(), duree: +m[2], desc: '', obj: '', evo: '', focus: '' }; s.exos.push(ex); kind = kind || 'ti'; return; }
+      if (ex && ex._der && t.length < 160 && !/^[?¿]/.test(t)) ex[ex._der] += ' ' + t; // suite d'une description sur plusieurs lignes
+      kind = kind || 'tx';
+    });
+    const sp = s || debut; if (!sp || typeof el === 'string') continue;
+    sp.page.push({ t: String(P.t || '').trim(), k: P.tbl ? 'tb' : kind || 'tx', e: sp.exos.length - 1, sp: P.sp || 0, ...(P.im?.length ? { im: P.im } : {}) });
   }
-  S.forEach(x => x.exos.forEach(e => { delete e._der; e.cle = cleExo(e.titre); }));
+  S.forEach(x => { x.exos.forEach(e => { delete e._der; e.cle = cleExo(e.titre); }); if (!x.page.length) delete x.page; });
   // même date deux fois dans le fichier : deuxième séance du jour
   const vu = {}; for (const x of S) { vu[x.date] = (vu[x.date] || 0) + 1; x.id = vu[x.date] > 1 ? `${x.date}-${vu[x.date]}` : x.date; }
   return S.filter(x => x.exos.length);
 }
-async function lignesDocx(file) {
+const EMU = 9525; // 1 px = 9525 EMU
+async function lireDocx(file) {
   const Z = await H.zipLib(), z = await Z.loadAsync(await file.arrayBuffer()), xml = await z.file('word/document.xml').async('string');
-  const doc = new DOMParser().parseFromString(xml, 'application/xml'), W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', L = [];
-  const body = doc.getElementsByTagNameNS(W, 'body')[0];
+  const rels = new DOMParser().parseFromString(await z.file('word/_rels/document.xml.rels').async('string'), 'application/xml'), cible = {};
+  for (const r of rels.getElementsByTagName('Relationship')) cible[r.getAttribute('Id')] = r.getAttribute('Target');
+  const doc = new DOMParser().parseFromString(xml, 'application/xml'), W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', L = [], medias = {};
+  const body = doc.getElementsByTagNameNS(W, 'body')[0], tous = (el, n) => [...el.getElementsByTagName('*')].filter(x => x.localName === n);
   for (const el of body.children) {
-    if (el.localName !== 'p') continue; // tableaux (composition de l'équipe) ignorés
-    let t = ''; for (const r of el.getElementsByTagNameNS(W, '*')) { if (r.localName === 't') t += r.textContent; else if (r.localName === 'tab') t += ' '; else if (r.localName === 'br') t += '\n'; }
-    L.push(...t.split('\n'));
+    if (el.localName === 'tbl') { L.push({ t: tous(el, 'tr').map(tr => tous(tr, 'tc').map(tc => tous(tc, 't').map(x => x.textContent).join('').trim()).filter(Boolean).join(' · ')).filter(Boolean).join('\n'), tbl: true, im: [] }); continue; }
+    if (el.localName !== 'p') continue;
+    let t = ''; for (const r of el.getElementsByTagNameNS(W, '*')) { if (r.localName === 't' && !r.closest?.('txbxContent')) t += r.textContent; else if (r.localName === 'tab') t += ' '; else if (r.localName === 'br') t += '\n'; }
+    const spa = tous(el, 'spacing').find(x => x.parentNode.localName === 'pPr'), after = spa && spa.getAttributeNS(W, 'after') != null ? +spa.getAttributeNS(W, 'after') : 160;
+    const im = [];
+    for (const a of [...tous(el, 'anchor'), ...tous(el, 'inline')]) {
+      const blip = tous(a, 'blip')[0], rid = blip && (blip.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || blip.getAttribute('r:embed')); if (!rid || !cible[rid]) continue;
+      const ext = tous(a, 'extent')[0], pos = n => { const p = tous(a, n)[0], o = p && tous(p, 'posOffset')[0]; return o ? +o.textContent / EMU : 0; };
+      medias[rid] = 'word/' + cible[rid].replace(/^\/?word\//, '');
+      const xf = tous(a, 'xfrm')[0], rot = xf && xf.getAttribute('rot') ? Math.round(+xf.getAttribute('rot') / 60000) : 0, sr = tous(a, 'srcRect')[0], crop = sr ? ['l', 't', 'r', 'b'].map(k => +(sr.getAttribute(k) || 0) / 1000) : null;
+      im.push({ rid, x: Math.round(pos('positionH')), y: Math.round(pos('positionV')), w: Math.round(+ext.getAttribute('cx') / EMU), h: Math.round(+ext.getAttribute('cy') / EMU), flot: a.localName === 'anchor', ...(rot ? { rot } : {}), ...(crop && crop.some(Boolean) ? { crop } : {}) });
+    }
+    L.push({ t, sp: Math.round(after / 15), im });
   }
-  return L;
+  return { L, z, medias };
+}
+// schéma : fond blanc, 560 px au plus, JPEG ; un même schéma (mêmes octets) n'est enregistré qu'une fois
+async function enregistrerSchemas(S, z, medias) {
+  const e = E(), deja = new Set(e.cfg.imgs || []), parRid = {};
+  for (const s of S) for (const p of s.page || []) for (const im of p.im || []) {
+    if (!(im.rid in parRid)) {
+      const f = z.file(medias[im.rid]); if (!f) { parRid[im.rid] = null; continue; }
+      const oct = await f.async('uint8array'), h = await crypto.subtle.digest('SHA-256', oct), id = 'i' + [...new Uint8Array(h)].slice(0, 10).map(b => b.toString(16).padStart(2, '0')).join('');
+      parRid[im.rid] = id;
+      if (!deja.has(id)) { const data = await reduire(new Blob([oct], { type: /\.png$/i.test(medias[im.rid]) ? 'image/png' : 'image/jpeg' })); if (data) { H.ecrire('schemas/' + id, data); deja.add(id); } }
+    }
+    im.id = parRid[im.rid]; delete im.rid;
+  }
+  for (const s of S) for (const p of s.page || []) if (p.im) { p.im = p.im.filter(x => x.id); if (!p.im.length) delete p.im; }
+  if (deja.size !== (e.cfg.imgs || []).length) { e.cfg.imgs = [...deja]; H.ecrire('config/entrainement', e.cfg); }
+}
+function reduire(blob) {
+  return new Promise(res => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { const r = Math.min(1, 560 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * r); c.height = Math.round(i.height * r); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res({ data: c.toDataURL('image/jpeg', .84), w: c.width, h: c.height }); }; i.onerror = () => res(null); i.src = u; });
 }
 let pdfjs = null;
 async function lignesPdf(file) {
@@ -119,7 +159,10 @@ export async function importer(files) {
   const e = E(), connus = e.cfg.connus || {}, res = { nouv: 0, maj: 0, pareil: 0, err: [] };
   const toutes = [];
   for (const f of files) {
-    try { const L = /\.pdf$/i.test(f.name) ? await lignesPdf(f) : await lignesDocx(f); const S = lireSeances(L); if (!S.length) res.err.push(f.name); S.forEach(s => { s.fichier = f.name; toutes.push(s); }); }
+    try {
+      if (/\.pdf$/i.test(f.name)) { const S = lireSeances(await lignesPdf(f)); if (!S.length) res.err.push(f.name); S.forEach(s => { s.fichier = f.name; toutes.push(s); }); }
+      else { const { L, z, medias } = await lireDocx(f), S = lireSeances(L); if (!S.length) res.err.push(f.name); await enregistrerSchemas(S, z, medias); S.forEach(s => { s.fichier = f.name; toutes.push(s); }); }
+    }
     catch (er) { console.error(er); res.err.push(f.name); }
   }
   // un PDF d'une seule séance redonne une séance déjà lue dans le Word : même date, mêmes exercices → identique
@@ -127,13 +170,14 @@ export async function importer(files) {
     const ex = e.seances.find(x => x.id === s.id);
     s.exos.forEach((x, i) => { const k = connus[x.cle], av = ex?.exos.find(y => y.cle === x.cle && y.perso); x.th = av ? av.th : k ? k : proposer(x); x.ok = !!(av || k); if (av) x.perso = true; if (ex?.exos[i]?.cle === x.cle && ex.exos[i].exclu) x.exclu = true; });
     const sig = z => JSON.stringify(z.exos.map(x => [x.titre, x.duree]));
-    if (ex && sig(ex) === sig(s) && ex.objectif === s.objectif) { res.pareil++; continue; }
-    const doc = { id: s.id, date: ex?.dateCorrigee ? ex.date : s.date, objectif: s.objectif, exos: s.exos, fichier: s.fichier, importe: new Date().toLocaleDateString('fr-CA'), saison: saisonDe(s.date), ...(ex?.dateCorrigee ? { dateCorrigee: true } : {}) };
+    if (ex && sig(ex) === sig(s) && ex.objectif === s.objectif) { // même séance : seule la page (texte, schémas) est mise à jour si besoin
+      if (s.page && JSON.stringify(ex.page || null) !== JSON.stringify(s.page)) { ex.page = s.page; H.ecrire('seances/' + ex.id, ex); res.pages = (res.pages || 0) + 1; } else res.pareil++; continue; }
+    const doc = { id: s.id, date: ex?.dateCorrigee ? ex.date : s.date, objectif: s.objectif, exos: s.exos, fichier: s.fichier, ...(s.page ? { page: s.page } : ex?.page ? { page: ex.page } : {}), importe: new Date().toLocaleDateString('fr-CA'), saison: saisonDe(s.date), ...(ex?.dateCorrigee ? { dateCorrigee: true } : {}) };
     H.ecrire('seances/' + doc.id, doc); const i = e.seances.findIndex(x => x.id === doc.id); if (i >= 0) e.seances[i] = doc; else e.seances.push(doc);
     if (ex) res.maj++; else res.nouv++;
   }
   const av = aValider().length;
-  H.toast(`${res.nouv} séance(s) ajoutée(s)${res.maj ? ` · ${res.maj} mise(s) à jour` : ''}${res.pareil ? ` · ${res.pareil} déjà là` : ''}${av ? ` · ${av} exercice(s) à valider` : ''}${res.err.length ? ` · illisible : ${res.err.join(', ')}` : ''}`);
+  H.toast(`${res.nouv} séance(s) ajoutée(s)${res.maj ? ` · ${res.maj} mise(s) à jour` : ''}${res.pages ? ` · ${res.pages} page(s) avec schémas ajoutée(s)` : ''}${res.pareil ? ` · ${res.pareil} déjà là` : ''}${av ? ` · ${av} exercice(s) à valider` : ''}${res.err.length ? ` · illisible : ${res.err.join(', ')}` : ''}`);
   if (av) e.tab = 'valider'; H.render();
 }
 export const saisonDe = d => { const [a, m] = (d || '').split('-').map(Number); return m >= 8 ? `${a}-${a + 1}` : `${a - 1}-${a}`; };
@@ -141,10 +185,20 @@ export const saisonDe = d => { const [a, m] = (d || '').split('-').map(Number); 
 // ---------- calculs ----------
 const seancesSaison = () => E().seances.filter(s => (s.saison || saisonDe(s.date)) === H.saison()).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 const dureeSeance = s => s.exos.reduce((t, x) => t + (x.exclu ? 0 : x.duree || 0), 0);
-function minutesPar(ss) { // minutes attribuées directement à chaque thème (sans cumul)
-  const M = {}; for (const s of ss) for (const x of s.exos) { if (x.exclu) continue; const th = x.th?.length ? x.th : [{ t: '_nc', p: 1 }]; const tot = th.reduce((a, y) => a + (y.p || 0), 0) || 1; for (const y of th) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * (y.p || 0) / tot; }
+// poids de chaque thème d'un exercice : temps partagé (parts qui font 100 %) ou « compte double » (100 % dans chaque thème)
+export const estDouble = th => (th || []).length > 1 && th.reduce((a, y) => a + (y.p || 0), 0) > 1.001;
+function poids(th) { const L = th?.length ? th : [{ t: '_nc', p: 1 }]; if (estDouble(L)) return L.map(y => ({ t: y.t, w: 1 })); const tot = L.reduce((a, y) => a + (y.p || 0), 0) || 1; return L.map(y => ({ t: y.t, w: (y.p || 0) / tot })); }
+function minutesPar(ss) { // minutes attribuées directement à chaque thème (sans cumul) ; un exercice « compte double » compte entier dans chaque thème
+  const M = {}; for (const s of ss) for (const x of s.exos) { if (x.exclu) continue; for (const y of poids(x.th)) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * y.w; }
   return M;
 }
+// temps réel passé sur un thème (et ses sous-thèmes) : un exercice n'y compte jamais plus que sa durée
+function reel(ss, noeud) {
+  const ids = new Set(); if (noeud) (function va(n) { ids.add(n.id); (n.enf || []).forEach(va); })(noeud);
+  let t = 0; for (const s of ss) for (const x of s.exos) { if (x.exclu) continue; const w = noeud ? poids(x.th).filter(y => ids.has(y.t)).reduce((a, y) => a + y.w, 0) : 1; t += (x.duree || 0) * Math.min(1, w); }
+  return t;
+}
+const aDouble = ss => ss.some(s => s.exos.some(x => !x.exclu && estDouble(x.th)));
 const cumul = (n, M) => (M[n.id] || 0) + (n.enf || []).reduce((t, c) => t + cumul(c, M), 0);
 // découpage d'un niveau : enfants du nœud (ou familles), + « sans précision » si du temps est donné au nœud lui-même
 function decoupe(noeud, M, I) {
@@ -158,33 +212,35 @@ const hm = min => { const m = Math.round(min); return m >= 60 ? `${Math.floor(m 
 const lundi = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString('fr-CA'); };
 function aValider() { // exercices proposés, pas encore validés, regroupés par exercice
   const G = {};
-  for (const s of E().seances) for (const x of s.exos) if (!x.ok && !x.exclu) { const g = G[x.cle] = G[x.cle] || { cle: x.cle, titre: x.titre, n: 0, min: 0, th: x.th, ex: x, dates: [] }; g.n++; g.min += x.duree || 0; g.dates.push(s.date); }
+  for (const s of [...E().seances].sort((a, b) => a.date.localeCompare(b.date))) s.exos.forEach((x, i) => { if (x.ok || x.exclu) return; const g = G[x.cle] = G[x.cle] || { cle: x.cle, titre: x.titre, n: 0, min: 0, th: x.th, ex: x, sid: s.id, i, occ: [] }; g.n++; g.min += x.duree || 0; g.occ.push({ sid: s.id, i, date: s.date });
+    // texte le plus complet parmi les occurrences
+    if ((x.desc + x.obj + x.evo + x.focus).length > (g.ex.desc + g.ex.obj + g.ex.evo + g.ex.focus).length) { g.ex = x; g.sid = s.id; g.i = i; } });
   return Object.values(G).sort((a, b) => b.min - a.min);
 }
 export const nbAValider = () => aValider().length;
 
 // ---------- graphiques (SVG) ----------
-function donut(L, tot, actif) {
+function donut(L, tot, actif, vrai = tot) {
   const R = 110, r = 64, cx = 130, cy = 130; let a0 = -Math.PI / 2, h = '';
   const arc = (a, b, R) => [Math.cos(a) * R + cx, Math.sin(a) * R + cy, Math.cos(b) * R + cx, Math.sin(b) * R + cy];
   if (L.length === 1) h = `<circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="${L[0].coul}" stroke-width="${R - r}" data-act="entNoeud" data-k="${L[0].enf ? L[0].id : ''}"/>`;
   else for (const x of L) {
     const a1 = a0 + 2 * Math.PI * x.min / tot, g = a1 - a0 > Math.PI ? 1 : 0, [x0, y0, x1, y1] = arc(a0, a1, R), [x2, y2, x3, y3] = arc(a1, a0, r);
-    h += `<path d="M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${g} 1 ${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} A${r},${r} 0 ${g} 0 ${x3.toFixed(1)},${y3.toFixed(1)} Z" fill="${x.coul}" stroke="#fff" stroke-width="2" ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><title>${esc(x.nom)} : ${hm(x.min)} (${Math.round(100 * x.min / tot)} %)</title></path>`;
-    const am = (a0 + a1) / 2; if (a1 - a0 > 0.32) h += `<text x="${(Math.cos(am) * (R + r) / 2 + cx).toFixed(1)}" y="${(Math.sin(am) * (R + r) / 2 + cy + 5).toFixed(1)}" text-anchor="middle" class="d-pct" fill="${texteSur(x.coul)}" pointer-events="none">${Math.round(100 * x.min / tot)}%</text>`;
+    h += `<path d="M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 ${g} 1 ${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} A${r},${r} 0 ${g} 0 ${x3.toFixed(1)},${y3.toFixed(1)} Z" fill="${x.coul}" stroke="#fff" stroke-width="2" ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><title>${esc(x.nom)} : ${hm(x.min)} (${Math.round(100 * x.min / vrai)} %)</title></path>`;
+    const am = (a0 + a1) / 2; if (a1 - a0 > 0.32) h += `<text x="${(Math.cos(am) * (R + r) / 2 + cx).toFixed(1)}" y="${(Math.sin(am) * (R + r) / 2 + cy + 5).toFixed(1)}" text-anchor="middle" class="d-pct" fill="${texteSur(x.coul)}" pointer-events="none">${Math.round(100 * x.min / vrai)}%</text>`;
     a0 = a1;
   }
-  return `<svg viewBox="0 0 260 260" class="ent-donut">${h}<text x="130" y="124" text-anchor="middle" class="d-tot" pointer-events="none">${hm(tot)}</text><text x="130" y="146" text-anchor="middle" class="d-lab" pointer-events="none" style="font-size:${Math.min(11, Math.floor(118 / Math.max(1, actif.length) * 1.7))}px">${esc(actif)}</text></svg>`;
+  return `<svg viewBox="0 0 260 260" class="ent-donut">${h}<text x="130" y="124" text-anchor="middle" class="d-tot" pointer-events="none">${hm(vrai)}</text><text x="130" y="146" text-anchor="middle" class="d-lab" pointer-events="none" style="font-size:${Math.min(11, Math.floor(118 / Math.max(1, actif.length) * 1.7))}px">${esc(actif)}</text></svg>`;
 }
 function histo(sem, cles, couls, noms) {
   const W = 760, Hh = 250, g = 44, b = 30, n = sem.length; if (!n) return '';
-  const max = Math.max(...sem.map(s => s.tot), 1), pas = max > 300 ? 60 : max > 120 ? 30 : 15, haut = Math.ceil(max / pas) * pas, bw = Math.min(46, (W - g - 10) / n * 0.7);
+  const max = Math.max(...sem.map(s => Math.max(s.tot, Object.values(s.par).reduce((a, b) => a + b, 0))), 1), pas = max > 300 ? 60 : max > 120 ? 30 : 15, haut = Math.ceil(max / pas) * pas, bw = Math.min(46, (W - g - 10) / n * 0.7);
   let h = ''; for (let v = 0; v <= haut; v += pas) { const y = Hh - b - (Hh - b - 16) * v / haut; h += `<line x1="${g}" x2="${W}" y1="${y}" y2="${y}" stroke="#eee"/><text x="${g - 6}" y="${y + 4}" text-anchor="end" class="h-ax">${hm(v)}</text>`; }
   sem.forEach((s, i) => {
     const x = g + (W - g - 10) * (i + 0.5) / n - bw / 2; let y = Hh - b;
     for (const k of cles) { const v = s.par[k] || 0; if (!v) continue; const hh = (Hh - b - 16) * v / haut; y -= hh; h += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" fill="${couls[k]}"><title>Semaine du ${H.frDate(s.lundi).slice(0, 5)} · ${esc(noms[k])} : ${hm(v)}</title></rect>`; }
     h += `<text x="${(x + bw / 2).toFixed(1)}" y="${Hh - b + 16}" text-anchor="middle" class="h-ax">${H.frDate(s.lundi).slice(0, 5)}</text>`;
-    if (s.tot) h += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" class="h-v">${hm(s.tot)}</text>`;
+    if (s.tot) h += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" class="h-v">${hm(s.tot)}</text>`; // temps réel de la semaine
   });
   return `<svg viewBox="0 0 ${W} ${Hh}" class="ent-histo">${h}</svg>`;
 }
@@ -215,16 +271,16 @@ function bilan(toutes) {
   let h = `<div class="selj"><span class="lab">Période</span><span class="chips"><button class="chip ${!f.mois?.length && !f.du && !f.au ? 'on' : ''}" data-act="entMois" data-k="">Toute la saison</button>${mois.map(k => `<button class="chip ${f.mois?.includes(k) ? 'on' : ''}" data-act="entMois" data-k="${k}">${nomMois(k)}</button>`).join('')}</span>
     <label class="mut">du <input type="date" data-entf="du" value="${esc(f.du || '')}"></label><label class="mut">au <input type="date" data-entf="au" value="${esc(f.au || '')}"></label></div>`;
   if (!ss.length) return h + '<p class="mut">Aucune séance sur cette période.</p>';
-  const noeud = f.noeud && I[f.noeud] ? I[f.noeud].n : null, L = decoupe(noeud, M, I), tot = L.reduce((t, x) => t + x.min, 0);
+  const noeud = f.noeud && I[f.noeud] ? I[f.noeud].n : null, L = decoupe(noeud, M, I), tot = L.reduce((t, x) => t + x.min, 0), vrai = reel(ss, noeud) || tot, dbl = aDouble(ss);
   const fil = noeud ? [{ id: '', nom: 'Toutes les thématiques' }, ...I[noeud.id].chemin.map((nom, k, a) => { let x = I[noeud.id]; for (let j = a.length - 1; j > k; j--) x = I[x.p.id]; return { id: x.n.id, nom }; })] : [];
   const totS = ss.reduce((t, s) => t + dureeSeance(s), 0);
-  h += `<div class="ent-tiles"><div><b>${ss.length}</b><span>séance${ss.length > 1 ? 's' : ''}</span></div><div><b>${hm(totS)}</b><span>au total</span></div><div><b>${hm(totS / ss.length)}</b><span>par séance</span></div>${noeud ? `<div><b>${hm(tot)}</b><span>${esc(noeud.nom)} · ${Math.round(100 * tot / totS)} % du temps</span></div>` : ''}</div>`;
+  h += `<div class="ent-tiles"><div><b>${ss.length}</b><span>séance${ss.length > 1 ? 's' : ''}</span></div><div><b>${hm(totS)}</b><span>au total</span></div><div><b>${hm(totS / ss.length)}</b><span>par séance</span></div>${noeud ? `<div><b>${hm(vrai)}</b><span>${esc(noeud.nom)} · ${Math.round(100 * vrai / totS)} % du temps</span></div>` : ''}</div>`;
   if (fil.length) h += `<p class="ent-fil">${fil.map((x, k) => k === fil.length - 1 ? `<b>${esc(x.nom)}</b>` : `<a href="javascript:void 0" data-act="entNoeud" data-k="${esc(x.id)}">${esc(x.nom)}</a>`).join(' › ')}</p>`;
   // camembert + tableau
-  h += `<div class="ent-g"><div class="card ent-c">${donut(L, tot, noeud ? noeud.nom : 'au total')}<p class="mut" style="text-align:center;margin:4px 0 0">Touchez une part pour voir son détail.</p></div>
-  <div class="card ent-t"><table><thead><tr><th class="g">${noeud ? esc(noeud.nom) : 'Thématique'}</th><th>Temps</th><th>%</th><th class="g" style="width:40%"></th></tr></thead><tbody>${L.sort((a, b) => b.min - a.min).map(x => `<tr ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><td class="nom"><span class="pastille" style="background:${x.coul}"></span>${esc(x.nom)}${x.enf ? ' <span class="mut">›</span>' : ''}</td><td class="big">${hm(x.min)}</td><td>${Math.round(100 * x.min / tot)} %</td><td><div class="barre"><i style="width:${(100 * x.min / Math.max(...L.map(y => y.min))).toFixed(1)}%;background:${x.coul}"></i></div></td></tr>`).join('')}</tbody></table></div></div>`;
+  h += `<div class="ent-g"><div class="card ent-c">${donut(L, tot, noeud ? noeud.nom : 'au total', vrai)}<p class="mut" style="text-align:center;margin:4px 0 0">Touchez une part pour voir son détail.</p>${dbl ? '<p class="mut" style="text-align:center;margin:4px 0 0">Les exercices « compte double » comptent en entier dans leurs deux thématiques : les pourcentages peuvent dépasser 100 % à eux tous, le temps total reste le temps réel.</p>' : ''}</div>
+  <div class="card ent-t"><table><thead><tr><th class="g">${noeud ? esc(noeud.nom) : 'Thématique'}</th><th>Temps</th><th>%</th><th class="g" style="width:40%"></th></tr></thead><tbody>${L.sort((a, b) => b.min - a.min).map(x => `<tr ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><td class="nom"><span class="pastille" style="background:${x.coul}"></span>${esc(x.nom)}${x.enf ? ' <span class="mut">›</span>' : ''}</td><td class="big">${hm(x.min)}</td><td>${Math.round(100 * x.min / vrai)} %</td><td><div class="barre"><i style="width:${(100 * x.min / Math.max(...L.map(y => y.min))).toFixed(1)}%;background:${x.coul}"></i></div></td></tr>`).join('')}</tbody></table></div></div>`;
   // semaines
-  const sem = {}; for (const s of ss) { const k = lundi(s.date), Ms = minutesPar([s]), Ls = decoupe(noeud, Ms, I); const o = sem[k] = sem[k] || { lundi: k, par: {}, tot: 0 }; for (const x of Ls) { o.par[x.id] = (o.par[x.id] || 0) + x.min; o.tot += x.min; } }
+  const sem = {}; for (const s of ss) { const k = lundi(s.date), Ms = minutesPar([s]), Ls = decoupe(noeud, Ms, I); const o = sem[k] = sem[k] || { lundi: k, par: {}, tot: 0 }; for (const x of Ls) o.par[x.id] = (o.par[x.id] || 0) + x.min; o.tot += reel([s], noeud); }
   const S = Object.values(sem).sort((a, b) => a.lundi.localeCompare(b.lundi)), couls = Object.fromEntries(L.map(x => [x.id, x.coul])), noms = Object.fromEntries(L.map(x => [x.id, x.nom]));
   h += `<div class="card"><h3>Semaine par semaine${noeud ? ' · ' + esc(noeud.nom) : ''}</h3><div class="ent-leg">${L.map(x => `<span><i style="background:${x.coul}"></i>${esc(x.nom)}</span>`).join('')}</div>${histo(S, L.map(x => x.id), couls, noms)}</div>`;
   // détail complet (tous niveaux)
@@ -232,7 +288,7 @@ function bilan(toutes) {
   h += `<details class="card"><summary style="cursor:pointer"><b>Détail de toutes les thématiques</b></summary><table class="ent-arbre"><thead><tr><th class="g">Thématique</th><th>Temps</th><th>% du total</th></tr></thead><tbody>${themes().map(n => lig(n, 0)).join('')}${M._nc ? `<tr><td class="nom"><span class="pastille" style="background:${NC.coul}"></span>Non classé</td><td>${hm(M._nc)}</td><td>${Math.round(100 * M._nc / totS)} %</td></tr>` : ''}</tbody></table></details>`;
   return h;
 }
-function chipsTh(th, I) { return (th?.length ? th : [{ t: '_nc', p: 1 }]).map(y => `<span class="th-chip" style="border-color:${couleur(y.t, I)}"><i style="background:${couleur(y.t, I)}"></i>${esc(nomTheme(y.t, I))}${th?.length > 1 ? ` <small>${Math.round(100 * y.p)} %</small>` : ''}</span>`).join(' '); }
+function chipsTh(th, I) { return `${(th?.length ? th : [{ t: '_nc', p: 1 }]).map(y => `<span class="th-chip" style="border-color:${couleur(y.t, I)}"><i style="background:${couleur(y.t, I)}"></i>${esc(nomTheme(y.t, I))}${th?.length > 1 ? ` <small>${estDouble(th) ? '100 %' : Math.round(100 * y.p) + ' %'}</small>` : ''}</span>`).join(' ')}${estDouble(th) ? ' <span class="mut" style="font-size:12px">compte double</span>' : ''}`; }
 function optionsTh(sel, I, vide = '— thématique —') {
   const o = (n, prof) => `<option value="${esc(n.id)}" ${sel === n.id ? 'selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(prof)}${esc(n.nom)}</option>` + (n.enf || []).map(c => o(c, prof + 1)).join('');
   return `<option value="">${vide}</option>${themes().map(n => o(n, 0)).join('')}`;
@@ -246,8 +302,8 @@ function vSeances(ss) {
     const dbl = s.exos.filter((x, i) => i && x.cle === s.exos[i - 1].cle && x.duree === s.exos[i - 1].duree).length;
     return tete + `<tr><td colspan="4" style="background:#faf7f7;padding:12px 14px">
       ${ed ? `<div class="row" style="margin-bottom:8px"><label class="mut">Date <input type="date" data-entdate="${esc(s.id)}" value="${esc(s.date)}"></label><span class="grow"></span><button class="mini ghost" data-act="entSuppr" data-k="${esc(s.id)}">Supprimer la séance</button></div>` : ''}
-      ${dbl ? `<div class="issue" style="margin:0 0 8px">Le même exercice est écrit ${dbl + 1} fois de suite : si c’est une copie en trop dans le Word, décochez « compté » sur les lignes en double.</div>` : ''}
-      <table class="ent-ex"><thead><tr><th class="g">Exercice</th><th>Durée</th><th class="g">Thématique</th>${ed ? '<th>Compté</th>' : ''}</tr></thead><tbody>${s.exos.map((x, i) => `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom">${esc(x.titre)}${x.desc ? `<small>${esc(x.desc)}</small>` : ''}${x.focus ? `<small><b>Focus :</b> ${esc(x.focus)}</small>` : ''}</td>
+      ${dbl ? `<div class="issue" style="margin:0 0 8px">Le même exercice est écrit ${dbl + 1} fois de suite. Touchez-le pour revoir la page : si c’est une copie en trop dans le Word, décochez « compté » sur les lignes en double.</div>` : ''}
+      <table class="ent-ex"><thead><tr><th class="g">Exercice</th><th>Durée</th><th class="g">Thématique</th>${ed ? '<th>Compté</th>' : ''}</tr></thead><tbody>${s.exos.map((x, i) => `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom"><a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(s.id)}|${i}">${esc(x.titre)}</a>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}${x.focus ? `<small><b>Focus :</b> ${esc(x.focus)}</small>` : ''}</td>
         <td>${ed ? `<input class="in-t" inputmode="numeric" data-entduree="${esc(s.id)}|${i}" value="${x.duree}" style="width:52px"> min` : x.duree + ' min'}</td>
         <td>${chipsTh(x.th, I)}${x.ok ? '' : ' <span class="pill">proposé</span>'}${ed ? `<div style="margin-top:4px"><select data-entth="${esc(s.id)}|${i}">${optionsTh('', I, 'Changer pour cette séance seulement…')}</select></div>` : ''}</td>
         ${ed ? `<td><input type="checkbox" data-entexclu="${esc(s.id)}|${i}" ${x.exclu ? '' : 'checked'}></td>` : ''}</tr>`).join('')}</tbody></table>
@@ -258,19 +314,21 @@ function vValider(av) {
   const I = index(), e = E(), conn = Object.keys(e.cfg.connus || {}).length;
   if (!av.length) return `<div class="issue ok">Tous les exercices sont validés.${conn ? ` ${conn} exercice(s) connus : ils seront reconnus automatiquement dans les prochaines séances.` : ''}</div>${conn ? vConnus(I) : ''}`;
   const pret = av.filter(g => g.th?.length).length;
-  let h = `<div class="row" style="margin-bottom:10px"><p class="mut grow" style="margin:0">Chaque exercice est regroupé avec toutes les séances où il revient. Vérifiez la thématique proposée, corrigez-la si besoin, puis validez : elle sera retenue pour les prochaines séances. Un exercice peut compter pour deux thématiques (temps partagé).</p>${pret ? `<button data-act="entValTout">Valider les ${pret} propositions</button>` : ''}</div>`;
+  let h = `<div class="row" style="margin-bottom:10px"><p class="mut grow" style="margin:0">Chaque exercice est regroupé avec toutes les séances où il revient. Vérifiez la thématique proposée, corrigez-la si besoin, puis validez : elle sera retenue pour les prochaines séances. Un exercice peut compter pour deux thématiques : temps partagé entre les deux, ou « compte double » (le temps compte en entier dans chacune, sans gonfler le temps total d’entraînement).</p>${pret ? `<button data-act="entValTout">Valider les ${pret} propositions</button>` : ''}</div>`;
   h += av.map(g => { const th = g.th || [], k = esc(g.cle);
-    return `<div class="card ent-v"><div class="row" style="align-items:flex-start"><div class="grow"><b>${esc(g.titre)}</b> <span class="mut">· ${g.n} fois · ${hm(g.min)}</span> <span style="margin-left:6px">${chipsTh(th, I)}</span>${g.ex.desc ? `<p class="mut" style="margin:4px 0 0">${esc(g.ex.desc)}</p>` : ''}${g.ex.obj ? `<p class="mut" style="margin:2px 0 0"><b>Objectif :</b> ${esc(g.ex.obj)}</p>` : ''}</div></div>
+    return `<div class="card ent-v"><div class="row" style="align-items:flex-start"><div class="grow"><a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(g.sid)}|${g.i}"><b>${esc(g.titre)}</b></a> <span class="mut">· ${g.n} fois · ${hm(g.min)}</span> <span style="margin-left:6px">${chipsTh(th, I)}</span>${[['desc', 'Description'], ['obj', 'Objectif'], ['evo', 'Évolution'], ['focus', 'Focus']].filter(([k]) => g.ex[k]).map(([k, l]) => `<p class="mut" style="margin:3px 0 0"><b>${l} :</b> ${esc(g.ex[k])}</p>`).join('')}
+      <p style="margin:6px 0 0;font:600 13px 'Sans'">Voir la séance : ${g.occ.map(o => `<a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(o.sid)}|${o.i}">${esc(H.frDate(o.date).slice(0, 5))}</a>`).join(' · ')}</p></div></div>
     <div class="row ent-vs"><label>Thématique<br><select data-entv="${k}|0">${optionsTh(th[0]?.t || '', I)}</select></label>
       <label>2e thématique (facultatif)<br><select data-entv="${k}|1">${optionsTh(th[1]?.t || '', I, '— aucune —')}</select></label>
-      ${th[1] ? `<label>Part de la 1re<br><select data-entvp="${k}">${[25, 33, 50, 67, 75].map(p => `<option value="${p}" ${Math.round(100 * th[0].p) === p ? 'selected' : ''}>${p} %</option>`).join('')}</select></label>` : ''}
+      ${th[1] ? `<label>Temps<br><select data-entvp="${k}"><option value="double" ${estDouble(th) ? 'selected' : ''}>Compte double : en entier dans les deux</option>${[25, 33, 50, 67, 75].map(p => `<option value="${p}" ${!estDouble(th) && Math.round(100 * th[0].p) === p ? 'selected' : ''}>Partagé : ${p} % / ${100 - p} %</option>`).join('')}</select></label>` : ''}
       <span class="grow"></span><button ${th.length ? '' : 'disabled'} data-act="entVal" data-k="${k}">Valider</button></div></div>`; }).join('');
   return h + (conn ? vConnus(I) : '');
 }
 function vConnus(I) {
   const C = E().cfg.connus || {}, L = Object.entries(C).sort((a, b) => a[0].localeCompare(b[0]));
-  return `<details class="card"><summary style="cursor:pointer"><b>Exercices déjà validés (${L.length})</b> <span class="mut">· reconnus automatiquement à chaque import</span></summary><table class="ent-ex"><tbody>${L.map(([k, th]) => `<tr><td class="nom">${esc(titreDe(k))}</td><td>${chipsTh(th, I)}</td><td><button class="mini ghost" data-act="entOublie" data-k="${esc(k)}">Revoir</button></td></tr>`).join('')}</tbody></table></details>`;
+  return `<details class="card"><summary style="cursor:pointer"><b>Exercices déjà validés (${L.length})</b> <span class="mut">· reconnus automatiquement à chaque import</span></summary><table class="ent-ex"><tbody>${L.map(([k, th]) => `<tr><td class="nom">${(o => o ? `<a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(o)}">${esc(titreDe(k))}</a>` : esc(titreDe(k)))(occDe(k))}</td><td>${chipsTh(th, I)}</td><td><button class="mini ghost" data-act="entOublie" data-k="${esc(k)}">Revoir</button></td></tr>`).join('')}</tbody></table></details>`;
 }
+const occDe = cle => { for (const s of [...E().seances].sort((a, b) => b.date.localeCompare(a.date))) { const i = s.exos.findIndex(x => x.cle === cle); if (i >= 0) return s.id + '|' + i; } return null; };
 const titreDe = cle => { for (const s of E().seances) for (const x of s.exos) if (x.cle === cle) return x.titre; return cle; };
 function vThemes() {
   const I = index(), M = minutesPar(E().seances);
@@ -295,6 +353,7 @@ export function clic(d) {
   const e = E(), I = index();
   switch (d.act) {
     case 'entTab': e.tab = d.k; H.render(); return true;
+    case 'entFiche': { const [sid, i] = d.k.split('|'); ouvrirFiche(sid, i); return true; }
     case 'entNoeud': e.f = { ...(e.f || {}), noeud: d.k && !d.k.includes(':') ? d.k : '' }; H.render(); return true;
     case 'entMois': { const f = e.f = e.f || {}; f.du = f.au = ''; f.mois = !d.k ? [] : f.mois?.includes(d.k) ? f.mois.filter(x => x !== d.k) : [...(f.mois || []), d.k]; H.render(); return true; }
     case 'entOuv': e.ouv = e.ouv === d.k ? '' : d.k; H.render(); return true;
@@ -325,10 +384,10 @@ export async function change(d, t) {
   if (d.entv !== undefined) { // proposition modifiée avant validation (toutes les occurrences de l'exercice)
     const [cle, k] = d.entv.split('|'), g = aValider().find(x => x.cle === cle); if (!g) return true;
     let th = [...(g.th || [])]; if (k === '0') th[0] = t.value ? { t: t.value, p: th[1] ? th[0]?.p || 0.5 : 1 } : null; else th[1] = t.value ? { t: t.value, p: 0 } : null;
-    th = th.filter(Boolean); if (th.length === 2) { const p = th[0].p && th[0].p < 1 ? th[0].p : 0.5; th[0].p = p; th[1].p = +(1 - p).toFixed(4); } else if (th.length === 1) th[0].p = 1;
+    const dbl = estDouble(g.th); th = th.filter(Boolean); if (th.length === 2) { if (dbl) { th[0].p = 1; th[1].p = 1; } else { const p = th[0].p && th[0].p < 1 ? th[0].p : 0.5; th[0].p = p; th[1].p = +(1 - p).toFixed(4); } } else if (th.length === 1) th[0].p = 1;
     for (const s of e.seances) { let ch = false; for (const x of s.exos) if (x.cle === cle && !x.ok) { x.th = th; ch = true; } if (ch) sauveSeance(s); }
     H.render(); return true; }
-  if (d.entvp !== undefined) { const g = aValider().find(x => x.cle === d.entvp); if (!g || g.th.length < 2) return true; const p = +t.value / 100, th = [{ t: g.th[0].t, p }, { t: g.th[1].t, p: +(1 - p).toFixed(4) }];
+  if (d.entvp !== undefined) { const g = aValider().find(x => x.cle === d.entvp); if (!g || g.th.length < 2) return true; const p = +t.value / 100, th = t.value === 'double' ? [{ t: g.th[0].t, p: 1 }, { t: g.th[1].t, p: 1 }] : [{ t: g.th[0].t, p }, { t: g.th[1].t, p: +(1 - p).toFixed(4) }];
     for (const s of e.seances) { let ch = false; for (const x of s.exos) if (x.cle === d.entvp && !x.ok) { x.th = th; ch = true; } if (ch) sauveSeance(s); } H.render(); return true; }
   const ref = v => { const [sid, i] = v.split('|'); const s = e.seances.find(x => x.id === sid); return s ? [s, s.exos[+i]] : []; };
   if (d.entth !== undefined) { const [s, x] = ref(d.entth); if (x && t.value) { x.th = [{ t: t.value, p: 1 }]; x.ok = true; x.perso = true; sauveSeance(s); H.render(); } return true; }
@@ -336,4 +395,54 @@ export async function change(d, t) {
   if (d.entexclu !== undefined) { const [s, x] = ref(d.entexclu); if (x) { if (t.checked) delete x.exclu; else x.exclu = true; sauveSeance(s); H.render(); } return true; }
   if (d.entdate !== undefined) { const s = e.seances.find(x => x.id === d.entdate); if (s && t.value) { s.date = t.value; s.dateCorrigee = true; s.saison = saisonDe(t.value); sauveSeance(s); H.render(); } return true; }
   return false;
+}
+
+// ---------- fiche d'un exercice : tout le texte + la page de la séance (schémas à leur place, exercice surligné) ----------
+const cacheImg = {};
+async function schema(id) { if (!(id in cacheImg)) cacheImg[id] = H.lireDoc('schemas/' + id).catch(() => null); return cacheImg[id]; }
+const LARG = 605; // largeur de texte de la page Word (21 cm − 2 × 2,5 cm), en px
+function pageHtml(s, ei) {
+  if (!s.page?.length) return `<p class="mut">La page de cette séance n’est pas disponible${/\.pdf$/i.test(s.fichier || '') ? ' (séance lue dans un PDF)' : ''} : réimportez le Word des séances pour la revoir avec les schémas.</p>`;
+  const lab = t => t.replace(/^(Description|Objectif|Evolution|Évolution|Focus|Consignes?|Variantes?)\s*:/i, '<b>$1 :</b>');
+  return `<div class="ent-pw"><div class="ent-page" data-pg="${esc(s.id)}">${s.page.map((p, i) => `<div class="pg pg-${p.k}${p.e === ei && ei >= 0 ? ' hl' : ''}" data-pi="${i}" style="margin-bottom:${Math.min(24, p.sp || 0)}px">${p.k === 'tb' ? p.t.split('\n').map(l => `<div>${esc(l)}</div>`).join('') : lab(esc(p.t)).replace(/\n/g, '<br>') || '&nbsp;'}</div>`).join('')}</div></div>`;
+}
+// place les schémas comme dans Word (décalage depuis leur paragraphe), puis resserre le texte qui passe à côté (plusieurs passes)
+async function mettreEnPage(racine, s) {
+  const pg = racine.querySelector('.ent-page'); if (!pg || !s.page) return;
+  const ims = []; s.page.forEach((p, i) => (p.im || []).forEach(im => ims.push({ ...im, pi: i })));
+  // cadre du schéma (taille Word), recadrage (srcRect, en %) et rotation autour du centre, comme dans Word
+  const els = ims.map(im => { const c = document.createElement('div'); c.className = 'pg-img'; c.style.width = im.w + 'px'; c.style.height = im.h + 'px'; if (im.rot) c.style.transform = `rotate(${im.rot}deg)`;
+    const g = document.createElement('img'), [l, t, r, b] = im.crop || [0, 0, 0, 0], kx = 1 / Math.max(0.05, 1 - (l + r) / 100), ky = 1 / Math.max(0.05, 1 - (t + b) / 100);
+    Object.assign(g.style, { position: 'absolute', width: im.w * kx + 'px', height: im.h * ky + 'px', left: -im.w * kx * l / 100 + 'px', top: -im.h * ky * t / 100 + 'px' }); g.alt = 'schéma'; c.append(g); pg.append(c);
+    schema(im.id).then(d => { if (d?.data) g.src = d.data; }); return c; });
+  // boîte occupée à l'écran (après rotation de 90°, largeur et hauteur s'échangent autour du même centre)
+  const vue = (im, top, left) => { const q = Math.abs(im.rot || 0) % 180 === 90; return q ? { top: top + (im.h - im.w) / 2, bas: top + (im.h + im.w) / 2, left: left + (im.w - im.h) / 2, droite: left + (im.w + im.h) / 2 } : { top, bas: top + im.h, left, droite: left + im.w }; };
+  const paras = [...pg.querySelectorAll('.pg')];
+  for (let passe = 0; passe < 4; passe++) {
+    const boites = ims.map((im, k) => { const p = paras[im.pi], top = p.offsetTop + (im.flot === false ? p.offsetHeight : im.y), left = im.flot === false ? 0 : Math.max(0, im.x); els[k].style.top = top + 'px'; els[k].style.left = left + 'px'; return vue(im, top, left); });
+    let change = false;
+    for (const p of paras) { const t = p.offsetTop, b = t + Math.max(18, p.offsetHeight), gene = boites.filter(x => x.bas > t && x.top < b && x.left > 120);
+      const mw = gene.length ? Math.min(...gene.map(x => x.left)) - 12 : LARG; if (p._mw !== mw) { p._mw = mw; p.style.maxWidth = mw + 'px'; change = true; } }
+    if (!change) break;
+  }
+  const bas = Math.max(...paras.map(p => p.offsetTop + p.offsetHeight), ...ims.map((im, k) => vue(im, parseFloat(els[k].style.top), 0).bas)); pg.style.height = bas + 8 + 'px';
+  // page plus large que l'écran : réduite pour tenir
+  const w = racine.querySelector('.ent-pw'); if (w) { const k = Math.min(1, (w.clientWidth - 2) / (LARG + 32)); pg.style.transform = `scale(${k})`; pg.style.transformOrigin = '0 0'; w.style.height = (bas + 40) * k + 'px'; }
+  const hl = pg.querySelector('.hl'); if (hl) setTimeout(() => hl.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
+}
+export function ouvrirFiche(sid, i) {
+  const e = E(), I = index(), s = e.seances.find(x => x.id === sid), x = s?.exos[+i]; if (!x) return;
+  const autres = e.seances.filter(z => z.exos.some(y => y.cle === x.cle)).sort((a, b) => a.date.localeCompare(b.date));
+  document.querySelector('.ent-ov')?.remove();
+  const ov = document.createElement('div'); ov.className = 'ent-ov';
+  ov.innerHTML = `<div class="ent-ov-b"><div class="row" style="align-items:flex-start"><div class="grow"><span class="lab">${esc(H.frDate(s.date))}${s.objectif ? ' · ' + esc(s.objectif) : ''}</span><h2 style="margin:2px 0 6px">${esc(x.titre)} <span class="mut" style="font-size:20px">${x.duree} min</span></h2>${chipsTh(x.th, I)}</div><button class="ghost" data-ovx>Fermer</button></div>
+    <div class="ent-txt">${[['desc', 'Description'], ['obj', 'Objectif'], ['evo', 'Évolution'], ['focus', 'Focus']].filter(([k]) => x[k]).map(([k, l]) => `<p><b>${l} :</b> ${esc(x[k])}</p>`).join('') || '<p class="mut">Pas de texte pour cet exercice.</p>'}</div>
+    ${autres.length > 1 ? `<div class="selj" style="margin:10px 0"><span class="lab">Aussi le</span><span class="chips">${autres.map(z => { const j = z.exos.findIndex(y => y.cle === x.cle); return `<button class="chip ${z.id === s.id ? 'on' : ''}" data-ovs="${esc(z.id)}|${j}">${esc(H.frDate(z.date).slice(0, 5))}</button>`; }).join('')}</span></div>` : ''}
+    <h3 style="margin:14px 0 8px">La séance du ${esc(H.frDate(s.date))}, comme dans le Word</h3>${pageHtml(s, +i)}</div>`;
+  document.body.append(ov); document.body.style.overflow = 'hidden';
+  const fermer = () => { ov.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', esc_); };
+  const esc_ = ev => { if (ev.key === 'Escape') fermer(); };
+  document.addEventListener('keydown', esc_);
+  ov.addEventListener('click', ev => { if (ev.target === ov || ev.target.closest('[data-ovx]')) fermer(); const b = ev.target.closest('[data-ovs]'); if (b) { const [a, j] = b.dataset.ovs.split('|'); fermer(); ouvrirFiche(a, j); } });
+  mettreEnPage(ov, s);
 }
