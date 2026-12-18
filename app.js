@@ -1251,7 +1251,10 @@ function evEditor(m, draft) {
   const estJ = r => r?.startsWith('j:');
   const boutons = evF.c ? BTN[evF.c] : [...new Set(m.events.map(e => e.b))];
   if (evF.b && !boutons.includes(evF.b)) evF.b = '';
-  const tache = evF.k && evF.km === m.id ? new Set(aTraiter(m).filter(x => x.k === evF.k).map(x => x.i)) : null;
+  // actions à traiter (tirs à vérifier, pertes sans type, actions sans joueur) : bouton « À traiter » ou raccourci depuis l'onglet À traiter
+  const TL = ['tir', 'perteSansType', 'sansJoueur'], aT = aTraiter(m).filter(x => TL.includes(x.k)), motif = {};
+  for (const x of aT) (motif[x.i] = motif[x.i] || []).push(x.k);
+  const tache = evF.k && evF.km === m.id ? new Set(aT.filter(x => evF.k === 'tout' || x.k === evF.k).map(x => x.i)) : null;
   const list = m.events.map((e, i) => ({ e, i })).filter(({ e, i }) => (!tache || tache.has(i)) && (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)) && (!evF.g || e.t.some(t => tagCls(t) === evF.g)));
   const opt = (v, cur, lab = v) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(lab)}</option>`;
   const groupesTags = GROUPES.filter(([g]) => g !== 'Joueurs').map(([g, fn]) => { const ts = tagsDe(fn); return ts.length ? `<optgroup label="${esc(g)}">${ts.map(t => opt(t, evF.t)).join('')}</optgroup>` : ''; }).join('');
@@ -1261,14 +1264,15 @@ function evEditor(m, draft) {
     <label>Bouton<br><select id="evf-b"><option value="">Tous</option>${boutons.map(b => opt(b, evF.b)).join('')}</select></label>
     <label>Joueur<br><select id="evf-j"><option value="">Tous</option>${tagsDe(estJ).map(t => opt(t, evF.j)).join('')}</select></label>
     <label>Tag<br><select id="evf-t"><option value="">Tous</option>${groupesTags}</select></label>
-    ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
-  ${tache ? `<div class="issue" style="margin:0 0 10px"><b>À traiter : ${esc(TYPES_TACHE[evF.k] || evF.k)}</b> · ${list.length} restante(s). Touchez une ligne pour la corriger ; une fois corrigée, elle disparaît de cette liste. <button class="mini ghost" id="evf-k">Voir tous les événements</button></div>` : ''}
+    ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span>${Object.keys(motif).length || tache ? `<button class="${tache ? '' : 'ghost'}" id="evf-a">À traiter (${Object.keys(motif).length})</button>` : ''}<button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
+  ${tache ? `<div class="issue" style="margin:0 0 10px"><b>À traiter : ${evF.k === 'tout' ? TL.filter(k => aT.some(x => x.k === k)).map(k => esc(TYPES_TACHE[k])).join(', ') || 'rien' : esc(TYPES_TACHE[evF.k] || evF.k)}</b> · ${list.length} restante(s). Touchez une ligne pour la corriger ; une fois corrigée, elle disparaît de cette liste. <button class="mini ghost" id="evf-k">Voir tous les événements</button></div>` : ''}
   <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
   <div class="legende leg-f"><span class="lab">Filtrer par tag :</span>${[['t-ok', 'Tir réussi'], ['t-rate', 'Tir raté'], ['t-lfok', 'LF réussi'], ['t-lfrate', 'LF raté'], ['t-perte', 'Perte de balle'], ['t-to', 'Type de perte'], ['t-faute', 'Faute'], ['t-j', 'Joueur'], ['t-sys', 'Système'], ['t-sysd', 'Défense 1-3-1'], ['t-adv', 'Rebond off adv']].map(([k, l]) => `<button type="button" class="tag ${k}${evF.g === k ? ' on' : evF.g ? ' off' : ''}" data-evg="${k}" aria-pressed="${evF.g === k}">${l}</button>`).join('')}</div>
-  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}${tache && motif[i] ? ` <span class="a-trait">${motif[i].map(k => esc(TYPES_TACHE[k])).join(' · ')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   for (const k of ['c', 'b', 'j', 't']) $('#evf-' + k).onchange = ev => { evF[k] = ev.target.value; evEditor(m, draft); };
   const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '', g: '' }; evEditor(m, draft); };
   const xk = $('#evf-k'); if (xk) xk.onclick = () => { evF.k = ''; evEditor(m, draft); };
+  const xa = $('#evf-a'); if (xa) xa.onclick = () => { if (tache) evF.k = ''; else { evF = { c: '', b: '', j: '', t: '', g: '', k: 'tout', km: m.id }; } evEditor(m, draft); };
   z.querySelectorAll('[data-evg]').forEach(b => b.onclick = () => { evF.g = evF.g === b.dataset.evg ? '' : b.dataset.evg; evEditor(m, draft); });
 }
 function openEvent(m, i, draft) {
