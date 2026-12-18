@@ -99,15 +99,15 @@ function demarrer(u) {
   subs.forEach(f => f()); subs = [];
   st.role = (u.email || '').toLowerCase() === PROPRIO ? 'proprio' : 'lecteur';
   const err = e => { if (e.code === 'permission-denied') { st.role = 'refuse'; render(); } else console.warn(e); };
-  subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; filtrerSaison(); sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'joueurs'), s => { st.all.j = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.j = 1; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'matchs'), s => { st.all.m = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }, err));
-  subs.push(F.onSnapshot(F.collection(db, 'calendrier'), s => { st.all.c = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.c = 1; sched(); }, err));
-  subs.push(F.onSnapshot(F.doc(db, 'config', 'nm3'), s => { st.n3.cfg = s.exists() ? s.data() : {}; sched(); }, () => { }));
-  subs.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }, () => { }));
-  subs.push(F.onSnapshot(F.collection(db, 'nm3_cal'), s => { st.n3.cal = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }, () => { }));
-  subs.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), s => { st.n3.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }); sched(); }, () => { }));
-  if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); sched(); }, () => { }));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'main'), suivi('config/main', s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; filtrerSaison(); sched(); }), err));
+  subs.push(F.onSnapshot(F.collection(db, 'joueurs'), suivi('joueurs', s => { st.all.j = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.j = 1; sched(); }), err));
+  subs.push(F.onSnapshot(F.collection(db, 'matchs'), suivi('matchs', s => { st.all.m = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } return m; }); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; sched(); }), err));
+  subs.push(F.onSnapshot(F.collection(db, 'calendrier'), suivi('calendrier', s => { st.all.c = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.c = 1; sched(); }), err));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'nm3'), suivi('config/nm3', s => { st.n3.cfg = s.exists() ? s.data() : {}; sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), suivi('nm3_joueurs', s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_cal'), suivi('nm3_cal', s => { st.n3.cal = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', s => { st.n3.matchs = s.docs.map(d => { const m = { ...d.data(), id: d.id }; try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }); sched(); }), () => { }));
+  if (st.role === 'proprio') subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), suivi('lecteurs', s => { st.lecteurs = s.docs.map(d => d.id); sched(); }), () => { }));
   render();
 }
 const MSG_AUTH = {
@@ -162,9 +162,41 @@ function vCompte() {
   <div class="row"><span class="grow"></span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
 }
 // écritures : on n'attend pas le serveur (hors ligne, elles partent plus tard)
+// ---- annuler / rétablir (Ctrl+Z, Ctrl+Y) ----
+// miroir : dernier instantané reçu de chaque document ; .data() redonne une copie neuve, donc l'état d'avant la modification
+const miroir = {};
+function suivi(chemin, cb) { return s => {
+  if (s.docs) { const vus = new Set(); for (const d of s.docs) { miroir[chemin + '/' + d.id] = d; vus.add(chemin + '/' + d.id); } for (const k of Object.keys(miroir)) if (k.startsWith(chemin + '/') && !vus.has(k)) delete miroir[k]; }
+  else if (s.exists()) miroir[chemin] = s; else delete miroir[chemin];
+  cb(s);
+}; }
+const histo = { annul: [], retab: [] };
+// une action de l'utilisateur peut écrire plusieurs documents (match + joueurs…) : écritures rapprochées = une seule étape
+function noter(chemin, apres) {
+  const avant = miroir[chemin] ? clone(miroir[chemin].data()) : null, now = Date.now(), der = histo.annul[histo.annul.length - 1];
+  let g = der && now - der.t < 700 ? der : null; if (!g) { g = { t: now, ops: [] }; histo.annul.push(g); }
+  const ex = g.ops.find(o => o.chemin === chemin); if (ex) ex.apres = apres; else g.ops.push({ chemin, avant, apres });
+  g.t = now; if (histo.annul.length > 60) histo.annul.shift(); histo.retab = []; majHisto();
+}
+function appliquer(ops, sens) {
+  for (const o of sens === 'annul' ? [...ops].reverse() : ops) { const [c, id] = o.chemin.split('/'), v = sens === 'annul' ? o.avant : o.apres, ref = F.doc(db, c, id);
+    (v == null ? F.deleteDoc(ref) : F.setDoc(ref, clone(v))).catch(e => toast('Échec : ' + e.code)); }
+}
+const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/')[0]))]; const L = { matchs: 'match', nm3_matchs: 'match NM3', joueurs: 'joueur', nm3_joueurs: 'joueur NM3', calendrier: 'calendrier', nm3_cal: 'calendrier NM3', config: 'réglages', lecteurs: 'partage' }; return cs.map(c => L[c] || c).join(', ') + (g.ops.length > 1 ? ` (${g.ops.length} éléments)` : ''); };
+function annuler() { if (!canEdit()) return; const g = histo.annul.pop(); if (!g) { toast('Rien à annuler'); return; } appliquer(g.ops, 'annul'); histo.retab.push(g); majHisto(); toast('Annulé : ' + libEtape(g)); }
+function retablir() { if (!canEdit()) return; const g = histo.retab.pop(); if (!g) { toast('Rien à rétablir'); return; } appliquer(g.ops, 'retab'); g.t = 0; histo.annul.push(g); majHisto(); toast('Rétabli : ' + libEtape(g)); }
+function majHisto() { const a = $('#h-annul'), r = $('#h-retab'), z = $('footer .histo'); if (z) z.hidden = !st.user || !canEdit(); if (a) { a.disabled = !histo.annul.length; a.title = histo.annul.length ? 'Annuler (Ctrl+Z) : ' + libEtape(histo.annul[histo.annul.length - 1]) : 'Rien à annuler'; } if (r) { r.disabled = !histo.retab.length; r.title = histo.retab.length ? 'Rétablir (Ctrl+Y) : ' + libEtape(histo.retab[histo.retab.length - 1]) : 'Rien à rétablir'; } }
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = (e.key || '').toLowerCase();
+  if (k !== 'z' && k !== 'y') return;
+  // dans une case de texte, Ctrl+Z annule la frappe (comportement normal du navigateur)
+  const t = e.target; if (t && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|color|range)$/i.test(t.type))) return;
+  if ($('#dlg')?.open) return;
+  e.preventDefault(); if (k === 'z' && !e.shiftKey) annuler(); else retablir();
+});
 function ecrire(chemin, data) { if (!canEdit()) { toast('Lecture seule'); return; } const [c, id] = chemin.split('/');
-  if ((c === 'matchs' || c === 'calendrier') && data && !data.saison) data.saison = saisonActive(); F.setDoc(F.doc(db, c, id), clone(data)).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
-function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
+  if ((c === 'matchs' || c === 'calendrier') && data && !data.saison) data.saison = saisonActive(); const v = clone(data); noter(chemin, v); F.setDoc(F.doc(db, c, id), v).catch(e => toast('Échec de l’enregistrement : ' + e.code)); }
+function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); noter(chemin, null); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
 function saveMatch(m) {
   if (m.source === 'feuille') { m.minutesOK = minutesOK(m); m.stats = statsFeuille(m); }
   else if (m.source !== 'excel') { m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); }
@@ -203,7 +235,7 @@ function render() {
   const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
   $('#hp').innerHTML = `<span class="sais-w eq-w"><span class="pill blanc eq-b" role="button" tabindex="0" data-act="equipeMenu" title="Changer d’équipe">${esc(estNM3() ? 'NM3 BBCO' : st.cfg.equipe)} <i class="sais-f">▾</i></span>${st.menuE ? `<span class="sais-m">${[['U18', st.cfg.equipe || 'U18MR BBCO'], ['NM3', 'NM3 BBCO']].map(([k, l]) => `<button class="${st.eq === k ? 'on' : ''}" data-act="equipeGo" data-k="${k}">${esc(l)}</button>`).join('')}</span>` : ''}</span>${estNM3() ? '<span class="pill noir">Saison 2026-2027</span>' : `<span class="sais-w"><span class="pill noir sais-b" role="button" tabindex="0" data-act="saisonMenu" title="Changer de saison">Saison ${esc(saisonActive())} <i class="sais-f">▾</i></span>${st.menuS ? `<span class="sais-m">${saisonsConnues().map(x => `<button class="${x === saisonActive() ? 'on' : ''}" data-act="saisonGo" data-k="${x}">Saison ${x}${x === (st.cfg.saison || SAISON_1) ? ' <small>en cours</small>' : ''}</button>`).join('')}${canEdit() ? '<button class="sais-n" data-act="saisonNew">+ Nouvelle saison</button>' : ''}</span>` : ''}</span>`}${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
   { const h1 = document.querySelector('header h1, h1'); if (h1) h1.textContent = estNM3() ? 'Stats NM3' : 'Stats U18'; }
-  $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
+  majHisto(); $('#etat').textContent = !st.user ? '' : !navigator.onLine ? 'Hors ligne · données locales' : st.sync === 'envoi' ? 'Synchronisation…' : 'Synchronisé';
   if (st.user === undefined) { app.innerHTML = '<p class="mut">Chargement…</p>'; return; }
   if (!st.user) { let mail = ''; try { mail = localStorage.getItem('bbco-mail') || ''; } catch (e) { }
     app.innerHTML = `<div class="card login"><h2>Connexion</h2><p>Vous ne vous connectez qu’une fois par appareil : la session est ensuite gardée.</p>
@@ -467,7 +499,7 @@ function issuesHtml(m, items, ign = false) {
     if (!ign && x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
     if (!ign && x.k === 'sansJoueur') act = `<select data-tojoueur="${x.i}"><option value="">Joueur…</option>${jCols.map(c => `<option value="${esc(c.k)}">${c.j ? esc((c.j.num != null ? '#' + c.j.num + ' ' : '') + nomJ(c.j)) : esc(c.k)}</option>`).join('')}</select>`;
     const b = enreg ? btnIgn(m, x, ign) : '';
-    return `<div class="issue ${ign ? 'ignoree' : 'bad'}"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
+    return `<div class="issue ${ign ? 'ignoree' : 'bad'} clic" data-ev="${x.i}" data-draft="${enreg ? '' : 1}" title="Toucher pour modifier l’action (même panneau que dans Événements)"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
   }).join('');
 }
 const btnIgn = (m, x, ign) => ign ? (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k] ? '' : `<button class="mini ghost" data-act="ignX" data-key="${esc(x.key)}" data-on="0" data-id="${esc(m.id)}">Rétablir</button>`)
@@ -1099,7 +1131,7 @@ function traiterHtml(m) {
     const L = actifs.filter(x => x.k === k); if (!L.length) continue;
     h += `<div class="card tache"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">${esc(TYPES_TACHE[k])} <span class="pill">${L.length}</span></h3>
       ${TACHE_TOUJOURS.includes(k) ? '<span class="mut">à renseigner dans Événements ou ici, ligne par ligne</span>' : `<button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
-      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button>`}</div>`;
+      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button>`}${['tir', 'perteSansType', 'sansJoueur'].includes(k) ? `<button class="mini" data-act="tacheEv" data-k="${k}" data-id="${esc(m.id)}">Ouvrir dans Événements</button>` : ''}</div>`;
     if (k === 'tir' || k === 'perteSansType' || k === 'sansJoueur') {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
@@ -1219,21 +1251,24 @@ function evEditor(m, draft) {
   const estJ = r => r?.startsWith('j:');
   const boutons = evF.c ? BTN[evF.c] : [...new Set(m.events.map(e => e.b))];
   if (evF.b && !boutons.includes(evF.b)) evF.b = '';
-  const list = m.events.map((e, i) => ({ e, i })).filter(({ e }) => (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)) && (!evF.g || e.t.some(t => tagCls(t) === evF.g)));
+  const tache = evF.k && evF.km === m.id ? new Set(aTraiter(m).filter(x => x.k === evF.k).map(x => x.i)) : null;
+  const list = m.events.map((e, i) => ({ e, i })).filter(({ e, i }) => (!tache || tache.has(i)) && (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)) && (!evF.g || e.t.some(t => tagCls(t) === evF.g)));
   const opt = (v, cur, lab = v) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(lab)}</option>`;
   const groupesTags = GROUPES.filter(([g]) => g !== 'Joueurs').map(([g, fn]) => { const ts = tagsDe(fn); return ts.length ? `<optgroup label="${esc(g)}">${ts.map(t => opt(t, evF.t)).join('')}</optgroup>` : ''; }).join('');
-  const actif = evF.c || evF.b || evF.j || evF.t || evF.g;
+  const actif = evF.c || evF.b || evF.j || evF.t || evF.g || tache;
   z.innerHTML = `<div class="card"><div class="row filtres-ev">
     <label>Catégorie<br><select id="evf-c"><option value="">Toutes</option>${Object.keys(BTN).map(c => opt(c, evF.c)).join('')}</select></label>
     <label>Bouton<br><select id="evf-b"><option value="">Tous</option>${boutons.map(b => opt(b, evF.b)).join('')}</select></label>
     <label>Joueur<br><select id="evf-j"><option value="">Tous</option>${tagsDe(estJ).map(t => opt(t, evF.j)).join('')}</select></label>
     <label>Tag<br><select id="evf-t"><option value="">Tous</option>${groupesTags}</select></label>
     ${actif ? '<button class="ghost" id="evf-x">Effacer les filtres</button>' : ''}<span class="grow"></span><button class="ghost" data-act="evAdd" data-draft="${draft ? 1 : ''}">Ajouter</button></div>
+  ${tache ? `<div class="issue" style="margin:0 0 10px"><b>À traiter : ${esc(TYPES_TACHE[evF.k] || evF.k)}</b> · ${list.length} restante(s). Touchez une ligne pour la corriger ; une fois corrigée, elle disparaît de cette liste. <button class="mini ghost" id="evf-k">Voir tous les événements</button></div>` : ''}
   <p class="mut">${list.length} événement(s)${actif ? ' sur ' + m.events.length : ''}. Touchez une ligne pour la modifier (numéro = ligne du CSV).</p>
   <div class="legende leg-f"><span class="lab">Filtrer par tag :</span>${[['t-ok', 'Tir réussi'], ['t-rate', 'Tir raté'], ['t-lfok', 'LF réussi'], ['t-lfrate', 'LF raté'], ['t-perte', 'Perte de balle'], ['t-to', 'Type de perte'], ['t-faute', 'Faute'], ['t-j', 'Joueur'], ['t-sys', 'Système'], ['t-sysd', 'Défense 1-3-1'], ['t-adv', 'Rebond off adv']].map(([k, l]) => `<button type="button" class="tag ${k}${evF.g === k ? ' on' : evF.g ? ' off' : ''}" data-evg="${k}" aria-pressed="${evF.g === k}">${l}</button>`).join('')}</div>
   <div class="scroll"><table class="ev"><thead><tr><th>Ligne</th><th>Catégorie</th><th>Bouton</th><th>Tags</th></tr></thead><tbody>${list.map(({ e, i }) => `<tr data-ev="${i}" data-draft="${draft ? 1 : ''}" class="r-${catCls(e.c)}" style="cursor:pointer"><td>${i + 2}</td><td><span class="cat c-${catCls(e.c)}">${esc(e.c)}</span></td><td><span class="btn-ev ${btnCls(e.c, e.b)}">${esc(e.b)}</span></td><td>${e.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div></div>`;
   for (const k of ['c', 'b', 'j', 't']) $('#evf-' + k).onchange = ev => { evF[k] = ev.target.value; evEditor(m, draft); };
   const x = $('#evf-x'); if (x) x.onclick = () => { evF = { c: '', b: '', j: '', t: '', g: '' }; evEditor(m, draft); };
+  const xk = $('#evf-k'); if (xk) xk.onclick = () => { evF.k = ''; evEditor(m, draft); };
   z.querySelectorAll('[data-evg]').forEach(b => b.onclick = () => { evF.g = evF.g === b.dataset.evg ? '' : b.dataset.evg; evEditor(m, draft); });
 }
 function openEvent(m, i, draft) {
@@ -2439,8 +2474,8 @@ document.addEventListener('click', async ev => {
   if (st.menuS && !ev.target.closest('.sais-w')) { st.menuS = false; render(); }
   if (st.menuE && !ev.target.closest('.eq-w')) { st.menuE = false; render(); }
   const cvz = ev.target.closest('#cards canvas, #vis canvas'); if (cvz) { ouvrirVue(cvz); return; }
-  const row = ev.target.closest('#app tr[data-ev]');
-  if (row) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
+  const row = ev.target.closest('#app tr[data-ev], #app .issue[data-ev]');
+  if (row && !(row.matches('.issue') && ev.target.closest('select, option, button, input, label'))) { openEvent(row.dataset.draft ? st.draft : curMatch(), +row.dataset.ev, !!row.dataset.draft); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   if (d.act.startsWith('n3') && N3.clic(d)) return;
   switch (d.act) {
@@ -2478,6 +2513,9 @@ document.addEventListener('click', async ev => {
       toast(`${n} match(s) enregistré(s)`); render(); break;
     }
     case 'tab': st.tab[d.id] = d.k; render(); break;
+    case 'annuler': annuler(); break;
+    case 'retablir': retablir(); break;
+    case 'tacheEv': evF = { c: '', b: '', j: '', t: '', g: '', k: d.k, km: d.id }; st.tab[d.id] = 'events'; render(); setTimeout(() => $('#evzone')?.scrollIntoView({ behavior: 'smooth' }), 100); break;
     case 'saisonMenu': st.menuS = !st.menuS; render(); break;
     case 'partielOn': { const m = matchPartiel(d); if (!m) break; if (d.k === '1') m.partiel = m.partiel || { qt: [], note: '' }; else delete m.partiel; savePartiel(m, d.eq); render(); break; }
     case 'partielQt': { const m = matchPartiel(d); if (!m?.partiel) break; const q = +d.q, L = m.partiel.qt || []; m.partiel = { ...m.partiel, qt: (L.includes(q) ? L.filter(x => x !== q) : [...L, q]).sort() }; savePartiel(m, d.eq); render(); break; }

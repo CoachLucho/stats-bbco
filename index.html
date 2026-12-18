@@ -37,6 +37,7 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+footer .histo{display:flex;gap:6px}footer .histo button{all:unset;cursor:pointer;font:700 12px "Sans";letter-spacing:.06em;color:#e9bd6c;padding:4px 10px;border:1px solid #555;border-radius:6px}footer .histo button:disabled{opacity:.3;cursor:default}footer .histo button:not(:disabled):hover{background:#333}.issue.clic{cursor:pointer}.issue.clic:hover{outline:2px solid var(--rouge)}
 @media(max-width:700px){.direct .grow{flex-basis:calc(100% - 30px)}.direct .btn-file,.direct>button{flex:1}}
 .cov-c{min-width:190px;max-width:330px}.cov-c .cov-d{margin-top:3px;line-height:1.3}.cov-a{text-align:right}.cov-a .mini{margin:2px 0 2px 4px}
 .btn-file{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px;padding:10px 18px;min-height:44px;background:var(--rouge);color:#fff;font:700 13px "Sans";letter-spacing:.08em;text-transform:uppercase;border:2px solid var(--rouge)}.btn-file.ghost{background:#fff;color:var(--rouge)}.direct{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--ligne,#e6dcdc);border-radius:10px;padding:10px 14px;margin-bottom:12px}.direct.vif{background:#fff4f4;border:2px solid var(--rouge)}.direct .dot{width:12px;height:12px;border-radius:50%;background:var(--rouge);box-shadow:0 0 0 0 rgba(200,16,46,.6);animation:pulse 1.6s infinite}.direct b{font:800 16px "Sans";letter-spacing:.12em;text-transform:uppercase;color:var(--rouge);margin-right:10px}.direct .grow span{font:500 14px "Sans";color:#555}.direct .btn-file{min-width:170px;font-size:15px}@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(200,16,46,0)}100%{box-shadow:0 0 0 0 rgba(200,16,46,0)}}
@@ -257,7 +258,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-edit>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.1.11</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.1.12</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
