@@ -493,7 +493,8 @@ function vMatchs() {
     const pro = prochain && l === prochain;
     return head + `<tr class="avenir">${titre}<td>${lieu}</td><td class="mut">–</td><td>${pro ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
-  return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
+  const nInc = ed ? Object.keys(tagsInconnus(st.all.m)).length : 0;
+  return (nInc ? `<div class="issue bad" style="margin-bottom:12px"><b>${nInc} tag(s) Donkidunk non reconnu(s)</b> dans les matchs enregistrés (orthographe changée, nouveau play…). <button class="mini" data-act="allerTags">Les régler (Réglages › Tags Donkidunk)</button></div>` : '') + `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
   ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span><span class="pill">${esc(frDate(prochain.date))}${prochain.c?.heure ? ' · ' + esc(prochain.c.heure) : ''} · ${esc(prochain.c?.adversaire || '')} · ${prochain.c?.domicile ? 'domicile' : 'extérieur'}</span></div>` : ''}
   ${ed && nManq ? `<p class="mut" style="margin:-4px 0 12px">${nManq} match(s) joué(s) sans statistiques : bouton « Importer » sur la ligne, ou onglet Importer pour en faire plusieurs d’un coup.</p>` : ''}
   <div class="card scroll" style="padding:0"><table><tbody>${rows}</tbody></table></div>`;
@@ -599,12 +600,12 @@ function vDraft(m) {
   m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m);
   const e = m.stats.equipe, o = m.officiel || {};
   const exist = st.matchs.find(x => x.id === m.id);
-  const unk = m.cols.filter(c => !m.roles[c]);
+  const unk = m.cols.filter(c => !roleTag(m, c));
   const jOpts = st.joueurs.map(j => `<option value="j:${j.id}">${esc(nomJ(j))}</option>`).join('');
   let h = `<div class="bloc"><div class="grow"><h3>${esc(libCode(m))} · ${esc(m.adversaire || 'adversaire ?')}</h3><span class="lab" style="color:#ddd">${esc(frDate(m.date))} · ${m.events.length} événements · ${e.poss} possessions</span></div>${m.calId ? '<span class="pill">Reconnu dans le calendrier</span>' : '<span class="pill or">Hors calendrier</span>'}</div>
   <div class="card row"><label class="grow">Adversaire<br><input id="d-adv" value="${esc(m.adversaire || '')}" style="width:100%"></label><label>Date<br><input id="d-date" type="date" value="${esc(m.date || '')}"></label></div>
   <h3 style="margin:18px 0 8px">Contrôles</h3>`;
-  if (unk.length) h += `<div class="issue bad"><b>Tags inconnus dans le CSV.</b> Indiquez ce qu’ils représentent : ce sera retenu pour les prochains matchs.${unk.map(c => `<div class="row" style="margin-top:8px"><b class="grow">${esc(c)}</b><select data-role="${esc(c)}"><option value="">Choisir…</option><optgroup label="Joueur de l’effectif">${jOpts}</optgroup><option value="new">Nouveau joueur</option><option value="sysA">Système d’attaque</option><option value="sysD">Système de défense</option><option value="to">Type de perte de balle</option><option value="ign">Ignorer</option></select></div>`).join('')}</div>`;
+  if (unk.length) h += blocTagsInconnus(tagsInconnus([m]), 'Tags inconnus dans le CSV.');
   if (m.autoFix) h += `<div class="issue ok">${m.autoFix} type(s) de perte posé(s) sans « Perte de balle » : la perte a été comptée automatiquement.</div>`;
   h += issuesHtml(m);
   if (m.fusion) h += `<div class="issue ok"><b>${m.fusion === 'suivi' ? 'Match déjà présent dans le suivi annuel' : 'Match déjà enregistré'}</b> : score officiel, minutes et absences conservés. Les événements, formes de jeu et systèmes de cet Excel vont compléter le match.</div>`;
@@ -941,11 +942,53 @@ function vLot() {
     <td>${it.saved ? '<b>Enregistré</b>' : `<button class="mini ghost" data-act="lotVoir" data-i="${i}">Voir / corriger</button>`}</td></tr>`;
   }).join('');
   const nSel = L.items.filter(it => it.ok && !it.saved).length;
-  return `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0" class="grow">Fichiers réunis</h3><span class="mut">${L.fichiers.length} fichier(s) réunis</span><button class="mini ghost" data-act="lotVider">Vider la liste</button></div>
+  return blocTagsInconnus(tagsInconnus(L.items.filter(it => !it.saved).map(it => it.m)), 'Tags inconnus dans ces CSV.') + `<div class="card"><div class="row" style="align-items:center"><h3 style="margin:0" class="grow">Fichiers réunis</h3><span class="mut">${L.fichiers.length} fichier(s) réunis</span><button class="mini ghost" data-act="lotVider">Vider la liste</button></div>
   <p class="mut" style="margin:6px 0 12px">Vous pouvez ajouter d’autres fichiers (d’un autre dossier) avec « Ajouter des fichiers » : ils s’ajoutent à cette liste et chaque fichier rejoint son match.</p>
   ${L.items.length ? `<div class="deco scroll"><table style="font:500 15px 'Sans'"><thead><tr><th></th><th class="g">Match</th><th>Fichiers trouvés</th><th>Score (tags)</th><th>À traiter</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div>
   <div class="row" style="margin-top:12px"><button data-act="lotSave" ${nSel ? '' : 'disabled'}>Enregistrer les ${nSel} match(s) coché(s)</button><span class="mut grow">Les points « À traiter » (écart de score, tirs en double, pertes sans type, minutes…) restent à régler ensuite dans chaque match, onglet « À traiter ».</span></div>` : '<p class="mut">Aucun match complet trouvé.</p>'}
   ${L.seuls.length ? `<h4 style="margin:16px 0 6px">Fichiers non utilisés</h4><ul class="mut" style="margin:0">${L.seuls.map(s => `<li><b>${esc(s.nom)}</b> : ${esc(s.raison)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+// ---------------- tags du CSV que rien ne reconnaît (orthographe changée dans Donkidunk, nouveau play…) ----------------
+function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+// ce à quoi le tag ressemble le plus : un nom de joueur (alias ou prénom) ou un tag connu
+function suggestionTag(tag) {
+  const n = S.norm(tag); if (!n) return null; let best = null;
+  const essai = (cand, role, lib) => { const c = S.norm(cand); if (!c) return; const d = lev(n, c), lim = Math.max(1, Math.floor(Math.min(n.length, c.length) / 4)), inc = n.length >= 3 && c.length >= 3 && (c.startsWith(n) || n.startsWith(c));
+    if ((d <= lim || inc) && (!best || d < best.d)) best = { d, role, lib, cand }; };
+  const js = [...st.joueurs, ...st.all.j.filter(j => !st.joueurs.some(x => x.id === j.id))];
+  for (const j of js) for (const a of [...(j.alias || []), j.prenom].filter(Boolean)) essai(a, 'j:' + j.id, nomJ(j));
+  for (const [k, r] of Object.entries({ ...S.DEFAULT_ROLES, ...(st.cfg.roles || {}) })) if (r && r !== 'ign') essai(k, r, S.ROLES[r] || r);
+  return best;
+}
+const roleTag = (m, c) => m.roles?.[c] || S.roleOf(c, st.cfg, st.joueurs);
+// tags sans signification dans une liste de matchs : { tag: { n: actions, ms: [ids] } }
+function tagsInconnus(ms) {
+  const R = {};
+  for (const m of ms) for (const c of m.cols || []) if (!roleTag(m, c)) { const x = R[c] || (R[c] = { n: 0, ms: [] }); x.ms.push(m.id); x.n += (m.events || []).filter(e => e.t.includes(c)).length; }
+  return R;
+}
+function blocTagsInconnus(R, titre) {
+  const L = Object.keys(R).sort((a, b) => R[b].n - R[a].n); if (!L.length) return '';
+  const jOpts = [...st.joueurs].map(j => `<option value="j:${j.id}">${esc(nomJ(j))}</option>`).join('');
+  const rOpts = Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}">${esc(l)}</option>`).join('');
+  return `<div class="issue bad tag-inc"><b>${titre}</b> Donkidunk a envoyé des tags que l’appli ne connaît pas : sans signification, leurs actions comptent « sans joueur » ou ne comptent pas. Dites ce que c’est une fois, c’est retenu pour tous les matchs (déjà enregistrés et à venir).
+  ${L.map(c => { const x = R[c], sg = suggestionTag(c); return `<div class="row tag-l"><div class="grow"><b>« ${esc(c)} »</b> <span class="mut">${x.n} action(s)${x.ms.length > 1 ? ` · ${x.ms.length} matchs` : ''}</span>
+    <div class="mut">${sg ? (sg.role.startsWith('j:') ? `Ressemble au joueur ${esc(sg.lib)}${(jById(sg.role.slice(2))?.alias || []).length ? `, connu jusqu’ici sous « ${esc(jById(sg.role.slice(2)).alias.join(' », « '))} »` : ''} : orthographe changée dans Donkidunk ?` : `Ressemble au tag « ${esc(sg.cand)} » (${esc(sg.lib)}) : orthographe changée dans Donkidunk ?`) : 'Aucun joueur ni tag de ce nom : nouveau joueur, nouveau play, nouvelle défense… ?'}</div></div>
+    ${sg ? `<button class="mini" data-act="tagOk" data-k="${esc(c)}" data-r="${esc(sg.role)}">Oui : ${esc(sg.lib)}</button>` : ''}
+    <select data-tagfix="${esc(c)}"><option value="">${sg ? 'Autre…' : 'Choisir…'}</option><optgroup label="Joueur de l’effectif">${jOpts}</optgroup><option value="new">Nouveau joueur</option><optgroup label="Tag">${rOpts}</optgroup></select></div>`; }).join('')}</div>`;
+}
+// donne une signification au tag partout : réglages (ou alias du joueur), brouillons d'import, matchs enregistrés
+function attribuerTag(col, v) {
+  let role = v;
+  if (v === 'new') { const j = { id: (S.norm(col).toLowerCase() || 'j') + Date.now().toString(36).slice(-3), prenom: col, nom: '', num: null, alias: [col], actif: true }; st.joueurs.push(j); saveJoueur(j); role = 'j:' + j.id; }
+  else if (v.startsWith('j:')) { const base = st.all.j.find(x => x.id === v.slice(2)); if (base && !(base.alias || []).some(a => S.norm(a) === S.norm(col))) { const j = { ...jById(base.id) }; j.alias = [...(j.alias || []), col]; saveJoueur(j); } }
+  else { st.cfg.roles = { ...(st.cfg.roles || {}), [col]: v }; saveCfg(); }
+  const maj = m => { m.roles = { ...(m.roles || {}), [col]: role }; if (m.source !== 'excel' && m.events) try { if (m.source !== 'feuille') m.minutesOK = minutesOK(m); m.stats = S.statsMatch(m); } catch (e) { } };
+  if (st.draft?.cols?.includes(col)) maj(st.draft);
+  for (const it of st.lot?.items || []) if (it.m.cols?.includes(col)) maj(it.m);
+  let n = 0; for (const m0 of st.all.m) if (m0.cols?.includes(col) && m0.roles?.[col] !== role) { const m = clone(m0); maj(m); ecrire('matchs/' + m.id, m); n++; }
+  render(); toast(`« ${col} » = ${role.startsWith('j:') ? nomJ(jById(role.slice(2))) : S.ROLES[role] || role}${n ? ` · ${n} match(s) enregistré(s) mis à jour` : ''}`);
 }
 // ---------------- vue : match ----------------
 function vMatch(id) {
@@ -2408,6 +2451,11 @@ function vReglages() {
   if (vue === 'partage') h += `</div>${ACC.vAcces()}<div class="rg rg-une">`;
   if (vue === 'sauve') h += sec('Sauvegarde', 'U18 et NM3 · joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données des deux équipes, à garder de côté ou à restaurer sur un autre compte. Chaque fichier va toujours dans la bonne équipe, que vous soyez sur U18 ou NM3 : un fichier NM3 ne touche pas aux U18, un fichier U18 ne touche pas à la NM3.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
   if (vue === 'ign') h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
+  if (vue === 'tags') { const inc = tagsInconnus(st.all.m);
+    if (Object.keys(inc).length) h += `<section class="grp rg-s rg-full" style="grid-column:1/-1"><div class="rg-c">${blocTagsInconnus(inc, 'Tags non reconnus dans les matchs enregistrés.')}</div></section>`;
+    h += sec('Joueurs : noms dans Donkidunk', 'un joueur peut avoir plusieurs noms (orthographes, surnoms)', `<p class="mut" style="margin:0 0 10px">Si vous changez l’orthographe d’un joueur dans Donkidunk, ajoutez ici le nouveau nom : les matchs déjà enregistrés avec ce nom sont mis à jour.</p><div class="rg-al">${st.joueurs.map(j => `<div class="row rg-al-l"><b class="grow">${j.num != null ? j.num + ' · ' : ''}${esc(nomJ(j))}</b><span class="chips">${(j.alias || []).map(a => `<span class="chip">${esc(a)}${ed ? ` <button class="x-del" data-act="aliasDel" data-j="${esc(j.id)}" data-k="${esc(a)}" title="Retirer">✕</button>` : ''}</span>`).join('') || '<span class="mut">aucun</span>'}</span>${ed ? `<input id="al-${esc(j.id)}" placeholder="Nouveau nom" style="width:130px"><button class="mini" data-act="aliasAdd" data-j="${esc(j.id)}">+</button>` : ''}</div>`).join('')}</div>`);
+    if (ed) h += sec('Ajouter un tag', 'nouveau play, nouvelle défense…', `<p class="mut" style="margin:0 0 10px">Pour préparer un bouton que vous allez créer dans Donkidunk. Sinon, l’appli le repère toute seule au prochain import et vous demande ce qu’il représente.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="tg-new" placeholder="Nom exact dans Donkidunk"><select id="tg-role"><option value="">Ce que c’est…</option>${Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}">${esc(l)}</option>`).join('')}</select><button data-act="tagAdd">+ Ajouter</button></div>`);
+  }
   if (vue === 'tags') h += sec('Tags Donkidunk', `${Object.keys(roles).length} tags · signification de chaque colonne du CSV`, `<div class="rg-tags">${Object.keys(roles).sort((a, b) => a.localeCompare(b)).map(k => `<label class="rg-tag"><span>${esc(k)}</span><select data-rolecfg="${esc(k)}" ${ed ? '' : 'disabled'}>${Object.entries(S.ROLES).map(([r, l]) => `<option value="${r}" ${roles[k] === r ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>`);
   h += `</div>`;
   return h;
@@ -2577,7 +2625,10 @@ app.addEventListener('change', async ev => {
   }
   else if (d.cfg) { st.cfg[d.cfg] = d.cfg === 'tolMin' ? +t.value : t.value; saveCfg(); }
   else if (d.obj) { st.cfg.objectifs = { ...(st.cfg.objectifs || {}), [d.obj]: t.value === '' ? null : +t.value }; saveCfg(); }
-  else if (d.rolecfg) { st.cfg.roles = { ...(st.cfg.roles || {}), [d.rolecfg]: t.value }; saveCfg(); }
+  else if (d.rolecfg) { const c = d.rolecfg, v = t.value, ms = st.all.m.filter(m => m.cols?.includes(c) && m.roles?.[c] !== v);
+    if (ms.length && confirm(`« ${c} » = ${S.ROLES[v] || v}. Appliquer aussi aux ${ms.length} match(s) déjà enregistré(s) qui ont ce tag ?`)) { t.blur(); st.pending = false; attribuerTag(c, v); }
+    else { st.cfg.roles = { ...(st.cfg.roles || {}), [c]: v }; saveCfg(); } }
+  else if (d.tagfix !== undefined) { if (t.value) { t.blur(); st.pending = false; attribuerTag(d.tagfix, t.value); } }
   else if (d.restore !== undefined && t.files[0]) restaurer(t.files[0]);
   else if (d.cm) { const [s, id] = d.cm.split('|'); const L = st.cmp[s]; st.cmp[s] = t.checked ? [...new Set([...L, id])] : L.filter(x => x !== id); render(); }
   else if (d.cset) { st.cmp[d.cset] = t.value; render(); }
@@ -2644,6 +2695,11 @@ document.addEventListener('click', async ev => {
     case 'logout': U.signOut(auth); location.hash = ''; break;
     case 'oubli': oubli(); break;
     case 'creer': st.creer = true; render(); break;
+    case 'allerTags': st.tab.rgV = 'tags'; location.hash = 'reglages'; break;
+    case 'tagOk': attribuerTag(d.k, d.r); break;
+    case 'aliasDel': { const j = { ...jById(d.j) }; if (!confirm(`Retirer « ${d.k} » des noms de ${nomJ(j)} ? Les matchs déjà enregistrés gardent ce joueur.`)) break; j.alias = (j.alias || []).filter(a => a !== d.k); saveJoueur(j); render(); break; }
+    case 'aliasAdd': { const v = ($('#al-' + d.j)?.value || '').trim(); if (!v) { toast('Écrivez le nom tel qu’il est dans Donkidunk'); break; } const r = S.roleOf(v, st.cfg, st.joueurs); if (r && r !== 'j:' + d.j) { toast(`« ${v} » est déjà utilisé (${r.startsWith('j:') ? nomJ(jById(r.slice(2))) : S.ROLES[r] || r})`); break; } attribuerTag(v, 'j:' + d.j); break; }
+    case 'tagAdd': { const v = ($('#tg-new')?.value || '').trim(), r = $('#tg-role')?.value; if (!v || !r) { toast('Écrivez le tag et choisissez ce qu’il représente'); break; } const ex = S.roleOf(v, st.cfg, st.joueurs); if (ex) { toast(`« ${v} » existe déjà (${ex.startsWith('j:') ? nomJ(jById(ex.slice(2))) : S.ROLES[ex] || ex})`); break; } attribuerTag(v, r); break; }
     case 'creerX': st.creer = false; render(); break;
     case 'accVerifie': verifie(); break;
     case 'accRenvoi': U.sendEmailVerification(auth.currentUser, { url: location.origin + location.pathname }).then(() => toast('E-mail de confirmation renvoyé'), e => toast('Envoi impossible : ' + msgAuth(e))); break;
