@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.3.5 | 19/12/2026 | Accès : invitations préparées (un lien par personne, accès réglé à l’avance, demande reliée à l’invitation, acceptation en un clic) | voir commit |
+| v1.3.6 | 19/12/2026 | NM3 : pastilles sur valeurs brutes (même 1 possession), remises en jeu sans pastille, nombres bruts colorés ; lecture rapide classée par pts/poss puis pertes/poss puis possessions, meilleur joueur, meilleur play brut + joué ≥ N fois. U18 : matchs sans CSV, tirs réussis affichés avec « – » pour les tentés, ligne Équipe tirée de la feuille (fautes provoquées) | voir commit |
+| v1.3.5 | 19/12/2026 | Accès : invitations préparées (un lien par personne, accès réglé à l’avance, demande reliée à l’invitation, acceptation en un clic) | `4198e26` |
 | v1.3.4 | 19/12/2026 | NM3 : pastilles jaunes/rouges revues (toutes les colonnes en %, par possession, nombre d’actions pris en compte), colonne Fautes / poss., bloc « Lecture rapide » (meilleur cinq, trio, duo, avec / sans chaque joueur, plays) | `f67596c` |
 | v1.3.3 | 18/12/2026 | prénom et nom demandés dès la création du compte, demande d'accès envoyée automatiquement après confirmation de l'adresse (affichée v1.2.11 à l’époque ; numéro 1.3.3 affiché à partir du commit `c601cb3`) | `ef0408b` |
 | v1.3.2 | 18/12/2026 | message d'invitation (objet et texte) modifiable dans Réglages › Accès › Inviter (affichée v1.2.10 à l’époque) | `5451612` |
