@@ -100,8 +100,9 @@ export function statsMatch(m) {
   const ajoute = (g, rr, foul) => { addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; };
   const jl = id => (J[id] = J[id] || Z());
   for (const e of m.events || []) {
+    // pl : joueurs de l'action, chacun une seule fois (un joueur tagué sous deux noms Donkidunk ne compte pas double)
     const rr = {}, pl = [], sysA = [], sysD = [], tos = [];
-    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) pl.push(r.slice(2)); else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
+    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) { if (!pl.includes(r.slice(2))) pl.push(r.slice(2)); } else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
     const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
     if (e.c === 'Attaque') {
       poss++;

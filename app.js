@@ -4,6 +4,7 @@ import * as CAL from './calffbb.js';
 import * as N3 from './nm3.js';
 import * as ENT from './entrainement.js';
 import * as ACC from './acces.js';
+import * as AIDE from './aide.js';
 import { drawTeam, drawPlayer, drawMatch, drawSystemes, drawOrga, orgaH, OW, mmss, W, H, MW, MH } from './cards.js';
 
 // ---------------- configuration ----------------
@@ -188,6 +189,15 @@ function abonnerProprio() {
   subs.push(F.onSnapshot(F.collection(db, 'journal'), s => { A.journal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.quand || '').localeCompare(a.quand || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); if (!s.metadata.fromCache) { lect = [...st.lecteurs]; migrer(); } }, () => { }));
 }
+// déconnexion : on efface aussi les données gardées sur l'appareil (ordinateur partagé), sauf si des modifications faites sans Internet ne sont pas encore envoyées
+async function deconnecter() {
+  let envoye = true;
+  try { envoye = await Promise.race([F.waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 3000))]); } catch (e) { }
+  if (!envoye && !confirm('Des modifications faites sans Internet ne sont pas encore envoyées. Si vous vous déconnectez maintenant, elles seront perdues.\n\nConnectez-vous d’abord à Internet et attendez « Synchronisé ».\n\nSe déconnecter quand même ?')) return;
+  try { await U.signOut(auth); } catch (e) { }
+  try { await F.terminate(db); await F.clearIndexedDbPersistence(db); } catch (e) { console.warn('effacement des données locales', e); }
+  location.hash = ''; location.reload();
+}
 const MSG_AUTH = {
   'auth/invalid-credential': 'e-mail ou mot de passe incorrect', 'auth/wrong-password': 'mot de passe incorrect', 'auth/user-not-found': 'aucun compte pour cet e-mail',
   'auth/invalid-email': 'adresse e-mail invalide', 'auth/too-many-requests': 'trop d’essais, réessayez dans quelques minutes', 'auth/network-request-failed': 'pas de connexion Internet',
@@ -356,7 +366,14 @@ function sched() {
 app.addEventListener('focusout', () => setTimeout(() => { if (st.pending && !app.contains(document.activeElement)) { st.pending = false; render(); } }, 0));
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 function route() { const h = location.hash.slice(1) || 'matchs'; const i = h.indexOf('-'); return i > 0 && ['m', 'j', 'n'].includes(h.slice(0, i)) ? [h.slice(0, i), h.slice(i + 1)] : [h, null]; }
-function render() {
+// après chaque dessin : tri des tableaux, titres fixes, légendes repliées, explications des calculs ; puis fin de l'écran de chargement
+function render() { renderInner(); try { AIDE.apresRendu(app); } catch (e) { console.warn('aide', e); } finChargement(); }
+function finChargement() {
+  const sp = document.getElementById('splash'); if (!sp || sp.dataset.fin) return;
+  if (/^(Chargement|Vérification de l’accès)/.test(app.textContent.trim())) return;
+  sp.dataset.fin = 1; sp.classList.add('fini'); setTimeout(() => sp.remove(), 450);
+}
+function renderInner() {
   syncPhases();
   const [v, id] = route();
   const connecte = st.user && (st.role === 'proprio' || st.role === 'membre');
@@ -392,7 +409,9 @@ function render() {
   if (st.role === 'refuse') { app.innerHTML = `<div class="card login"><h2>Accès non autorisé</h2><p>Le compte ${esc(st.user.email)} n’a pas accès à ces statistiques. Demandez à l’entraîneur de vous ajouter.</p><button class="ghost" data-act="logout">Changer de compte</button></div>`; return; }
   if (!st.role) { app.innerHTML = '<p class="mut">Vérification de l’accès…</p>'; return; }
   if (membre() && !(st.moi.equipes || []).length) { app.innerHTML = `<div class="card login"><h2>Aucune équipe</h2><p>Votre accès ne comprend encore aucune équipe. Contactez l’entraîneur.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`; return; }
-  if (!st.loaded.m) { app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
+  // on attend les données principales pour dessiner la page une seule fois (sinon elle « saute » à chaque paquet reçu)
+  if (!st.attenteMax) st.attenteMax = Date.now() + 5000;
+  if (!st.loaded.m || (!(st.loaded.j && st.loaded.cfg && st.loaded.c) && Date.now() < st.attenteMax)) { setTimeout(sched, 600); app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
   if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: vReglages, compte: vCompte, n: N3.vMatch };
     const v3 = (v === 'reglages' && !canEdit()) || (v === 'import' && !peut('csvNM3')) || ongletCache(v) ? premierOnglet() : v;
     app.innerHTML = (V[v3] || V[premierOnglet()] || N3.vMatchs)(id); return; }
@@ -437,9 +456,10 @@ function aTraiter(m, tout = false) {
   if (m.source !== 'excel' && m.events) {
     for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType' || c.type === 'sansJoueur') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
     // une action avec 2 joueurs ou plus compte pour chacun (somme des joueurs > total de l'équipe)
-    m.events.forEach((ev, i) => { const pl = ev.t.filter(t => (m.roles || {})[t]?.startsWith('j:')); if (pl.length > 1 && ['Attaque', 'Défense', 'Rebond'].includes(ev.c)) out.push({ k: 'deuxJoueurs', key: 'deuxJoueurs:' + i, i, msg: `${pl.length} joueurs sur la même action (${pl.join(' + ')}) : elle compte pour chacun` }); });
+    m.events.forEach((ev, i) => { const R = m.roles || {}, ids = [...new Set(ev.t.filter(t => R[t]?.startsWith('j:')).map(t => R[t]))];
+      if (ids.length > 1 && ['Attaque', 'Défense', 'Rebond'].includes(ev.c)) out.push({ k: 'deuxJoueurs', key: 'deuxJoueurs:' + i, i, msg: `${ids.length} joueurs sur la même action (${ids.map(r => nomJ(jById(r.slice(2))) || r.slice(2)).join(' + ')}) : elle compte pour chacun` }); });
     const e = m.stats?.equipe, o = m.officiel || {};
-    if (e && o.fautesAdv != null && e.fpTags != null && e.fpTags !== o.fautesAdv && !m.partiel) out.push({ k: 'fp', key: 'fp', msg: `Fautes provoquées : ${e.fpTags} dans les tags (fautes et lancers francs obtenus en attaque), ${o.fautesAdv} sur la feuille de match (fautes de l’adversaire). Une faute adverse commise pendant qu’il attaque (passage en force…) peut expliquer un écart : ignorez alors la tâche.` });
+    if (e && o.fautesAdv != null && e.fpTags != null && e.fpTags !== o.fautesAdv && !m.partiel) out.push({ k: 'fp', key: 'fp', cands: e.fpTags < o.fautesAdv ? candidatsFP(m) : [], msg: `Fautes provoquées : ${e.fpTags} dans les tags (fautes et lancers francs obtenus en attaque), ${o.fautesAdv} sur la feuille de match (fautes de l’adversaire).${e.fpTags < o.fautesAdv ? ' Il en manque peut-être sur des fautes offensives adverses (passage en force…) notées seulement comme ballons gagnés : à vérifier à la vidéo.' : ' Il y en a plus dans les tags que sur la feuille.'}` });
     if (e && o.ptsNous != null && !m.ecartOk && m.partiel) { // vidéo partielle : score comparé sur les quart-temps filmés seulement
       const qs = (m.partiel.qt || []).map(q => o.qt?.[q - 1]);
       if (qs.length && qs.every(Boolean)) { const n = qs.reduce((a, q) => a + q.n, 0), x = qs.reduce((a, q) => a + q.e, 0), lib = m.partiel.qt.map(q => QT_LIB[q - 1]).join(' + ');
@@ -459,6 +479,13 @@ function aTraiter(m, tout = false) {
   return out.filter(x => !ignoree(m, x));
 }
 
+// actions à revoir pour une faute provoquée manquante : ballons gagnés de type « Autre » (ou sans type si le match n'en a pas)
+function candidatsFP(m) {
+  const R = m.roles || {}, aTypes = Object.values(R).includes('to'), out = [];
+  m.events.forEach((ev, i) => { if (ev.c !== 'Défense') return; const tos = ev.t.filter(t => R[t] === 'to'); if (!ev.t.some(t => R[t] === 'perte') && !tos.length) return;
+    if (tos.some(t => /autre/i.test(t)) || (!aTypes && !tos.length)) out.push(i); });
+  return out;
+}
 // documents du match : ceux qu'on a (en gris), ceux qui manquent et les minutes non comptées (pastilles jaunes)
 function docsMatch(m, horsCal) {
   const o = m.officiel || {}, res = Array.isArray(o.joueurs) && o.joueurs.length > 0, feu = Array.isArray(o.qt) && o.qt.some(Boolean), csv = m.source === 'csv';
@@ -656,7 +683,7 @@ function issuesHtml(m, items, ign = false) {
     if (!ign && x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
     if (!ign && x.k === 'deuxJoueurs') act = ev.t.filter(t => roles[t]?.startsWith('j:')).map(t => `<button class="mini" data-act="keepJ" data-i="${x.i}" data-t="${esc(t)}">Garder seulement « ${esc(t)} »</button>`).join(' ');
     if (!ign && x.k === 'sansJoueur') act = `<select data-tojoueur="${x.i}"><option value="">Joueur…</option>${jCols.map(c => `<option value="${esc(c.k)}">${c.j ? esc((c.j.num != null ? '#' + c.j.num + ' ' : '') + nomJ(c.j)) : esc(c.k)}</option>`).join('')}</select>`;
-    const b = enreg ? btnIgn(m, x, ign) : '';
+    const b = enreg && x.k !== 'fpCand' ? btnIgn(m, x, ign) : '';
     return `<div class="issue ${ign ? 'ignoree' : 'bad'} clic" data-ev="${x.i}" data-draft="${enreg ? '' : 1}" title="Toucher pour modifier l’action (même panneau que dans Événements)"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
   }).join('');
 }
@@ -1330,6 +1357,8 @@ function traiterHtml(m) {
     if (TACHES_EV.includes(k)) {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
+    } else if (k === 'fp') { const x = L[0], cs = x.cands || [];
+      h += `<div class="issue bad" style="margin-top:10px">${esc(x.msg)}</div>${cs.length ? `<p class="mut" style="margin:10px 0 4px">${cs.length} ballon${cs.length > 1 ? 's' : ''} gagné${cs.length > 1 ? 's' : ''} ${Object.values(m.roles || {}).includes('to') ? 'de type « Autre »' : 'sans type'} à revoir à la vidéo (faute offensive adverse ?). Touchez une ligne pour l’ouvrir.</p>${issuesHtml(m, cs.map(i => ({ k: 'fpCand', key: 'fpCand:' + i, i, msg: 'ballon gagné : faute offensive adverse ?' })))}` : ''}`;
     } else if (k === 'score') h += `<div class="issue bad" style="margin-top:10px">${L.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
     else h += `<div style="margin-top:10px">${L.map(x => `<div class="issue bad"><div class="row"><span class="grow">${esc(x.msg)}</span>${k === 'csv' && canEdit() ? `<button class="mini" data-act="csvPour" data-id="${esc(m.id)}">Importer le CSV</button>` : ''}${btnIgn(m, x, false)}</div></div>`).join('')}${k === 'minutes' ? '<p class="mut" style="margin:6px 0 0">À corriger dans « Temps de jeu » ci-dessous.</p>' : k === 'absence' ? '<p class="mut" style="margin:6px 0 0">À préciser dans « Absences » ci-dessous.</p>' : ''}</div>`;
     h += `</div>`;
@@ -2697,7 +2726,7 @@ document.addEventListener('click', async ev => {
   if (d.act.startsWith('acc') && ACC.clic(d)) return;
   switch (d.act) {
     case 'login': connexion(); break;
-    case 'logout': U.signOut(auth); location.hash = ''; break;
+    case 'logout': deconnecter(); break;
     case 'oubli': oubli(); break;
     case 'creer': st.creer = true; render(); break;
     case 'allerTags': st.tab.rgV = 'tags'; location.hash = 'reglages'; break;

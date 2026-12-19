@@ -14,7 +14,7 @@
 @font-face{font-family:"Sans";src:url(fonts/LiberationSans-Bold.woff) format('woff'),url(fonts/LiberationSans-Bold.ttf) format('truetype');font-weight:700}
 @font-face{font-family:"Narrow";src:url(fonts/LiberationSansNarrow-Regular.woff) format('woff'),url(fonts/LiberationSansNarrow-Regular.ttf) format('truetype');font-weight:400}
 @font-face{font-family:"Narrow";src:url(fonts/LiberationSansNarrow-Bold.woff) format('woff'),url(fonts/LiberationSansNarrow-Bold.ttf) format('truetype');font-weight:700}
-:root{--rouge:#b5121b;--rouge-f:#8b0d17;--noir:#141414;--gris:#f4f0f0;--bord:#e2d8d8;--texte:#1e1e1e;--mut:#8a8a8a;--or:#e9bd6c;--ok:#1d7a43;--warn:#b26a00;color-scheme:light}
+:root{--rouge:#b5121b;--rouge-f:#8b0d17;--noir:#141414;--gris:#f4f0f0;--bord:#e2d8d8;--texte:#1e1e1e;--mut:#6b6b6b;--or:#e9bd6c;--ok:#1d7a43;--warn:#b26a00;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--gris);color:var(--texte);font:16px/1.45 "Narrow","Arial Narrow",sans-serif;overflow-x:clip;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom)}
 h1,h2,h3{font-family:"Cond",sans-serif;font-weight:400;text-transform:uppercase;line-height:1.05;margin:0;letter-spacing:.01em}
@@ -114,6 +114,39 @@ table.fixe{table-layout:fixed;width:100%}.deco.sai table.fixe{min-width:1150px}t
 .deco.sai table,.deco.sai .fr{font-size:19px}.deco.sai td.big{font-size:23px}.deco.sai th,.deco.sai td{padding-left:4px;padding-right:4px}.deco.sai th{font-size:10.5px;letter-spacing:.08em}.deco.sai td.nom{font-size:14px;white-space:normal;min-width:110px;line-height:1.25}.deco.sai td.pc2 .xb{min-width:44px}.om.omp{white-space:normal;flex-wrap:wrap;row-gap:1px}.om.omp em{font-style:normal;font-weight:500}
 .qtm{display:inline-flex;align-items:baseline;gap:2px;font:600 13px "Sans";border:1px solid var(--bord);border-radius:6px;padding:2px 5px;white-space:nowrap}.qtm i{font:700 9px "Sans";color:var(--mut);font-style:normal;margin-right:2px}.qtm b.qok{color:#185FA5}.qtm b.qko{color:#BA7517}
 .issue.ignoree{opacity:.6;border-left-color:#bbb;background:#f6f4f4}.card.ignorees summary{list-style-position:inside}.card.tache h3 .pill{vertical-align:middle;margin-left:6px}
+
+/* v1.3.10 : tri par en-tête, titres fixes, légendes repliées, explications des calculs, affichage compact, écran de chargement, bandeau de mise à jour */
+table.tri-ok>thead th{cursor:pointer;user-select:none}
+table.tri-ok>thead th::after{content:" ⇅";opacity:.35;font-size:.9em}
+table.tri-ok>thead th.tri-asc::after{content:" ▲";opacity:1;color:#e9bd6c}
+table.tri-ok>thead th.tri-desc::after{content:" ▼";opacity:1;color:#e9bd6c}
+table.tri-ok>thead th.tri-asc,table.tri-ok>thead th.tri-desc{background:#3a0a0d}
+td.tri-col{background-image:linear-gradient(#fff3d670,#fff3d670)}
+.vue-fiches table.tri-ok>thead th::after{content:none}
+#app thead{position:relative;z-index:2}
+#app thead.flotte{z-index:6;box-shadow:0 3px 0 #b5121b}
+.leg-w{display:flex;justify-content:flex-end;margin:6px 0 14px}
+.leg-w>div[hidden]{display:none}
+button.leg-b{border:1px solid #c9bcbc;background:#fff;color:#141414;border-radius:16px;padding:4px 12px;font:700 11.5px "Sans";letter-spacing:.05em;cursor:pointer;width:auto;height:auto;min-height:0;box-shadow:none;text-transform:none}
+button.def-b{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-height:0;padding:0;margin:0 0 0 6px;border-radius:50%;border:1px solid #c9bcbc;background:#fff;color:#6b6b6b;font:700 11px "Sans";letter-spacing:0;cursor:pointer;vertical-align:middle;box-shadow:none;flex:none;text-transform:none}
+.bulle{position:absolute;z-index:60;background:#fff;border:1px solid #e2d8d8;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 16px;font:400 14px/1.5 "Sans";color:#1e1e1e;text-align:left}
+.bulle ul{margin:4px 0 8px;padding-left:18px}.bulle li{margin:3px 0}
+.bulle-t{display:block;font:700 11px "Sans";letter-spacing:.1em;text-transform:uppercase;color:#8b0d17;margin-top:4px}
+.xb.peu{background:#eee;color:#6b6b6b}
+body.compact #app td{padding-top:3px!important;padding-bottom:3px!important;font-size:15px!important;line-height:1.15!important}
+body.compact #app td .xb{font-size:15px!important;padding:0 6px!important}
+body.compact #app th{padding-top:4px!important;padding-bottom:4px!important}
+.btns-h{position:absolute;top:calc(8px + env(safe-area-inset-top));right:16px;z-index:3;display:flex;gap:6px}
+.btns-h .btn-vue{position:static}
+.vue-fiches #b-compact{display:none}
+#splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#c8141e,#7d0c12);color:#fff;transition:opacity .4s}
+#splash img{width:132px;height:132px;border-radius:50%;background:#fff;padding:18px;object-fit:contain;box-shadow:0 10px 30px #0006;animation:sp 1.6s ease-in-out infinite}
+#splash .sp-t{font:800 30px "Cond";letter-spacing:.04em;text-transform:uppercase}
+#splash .sp-c{font:700 11px "Sans";letter-spacing:.3em;text-transform:uppercase;opacity:.85}
+#splash.fini{opacity:0;pointer-events:none}
+@keyframes sp{50%{transform:scale(1.05)}}
+.maj{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:150;background:#141414;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;display:flex;gap:12px;align-items:center;font:400 14px "Sans";box-shadow:0 8px 24px #0005;white-space:nowrap}
+.maj button{background:#b5121b;color:#fff;border:0;border-radius:999px;padding:6px 14px;font:700 12px "Sans";letter-spacing:.06em;text-transform:uppercase;cursor:pointer;width:auto;min-height:0}
 </style>
 </head>
 <body>
@@ -266,14 +299,15 @@ html.vue-fiches #app .ev tbody tr>*{color:inherit}
 @media(max-width:360px){html.vue-fiches #app table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;background:var(--noir);border-color:var(--noir);padding:8px 12px;margin:16px 0 8px}html.vue-fiches #app table tbody tr>th[colspan]:only-child{color:#fff!important;font:700 12px "Sans"!important;letter-spacing:.14em;text-transform:uppercase;border-bottom:0!important}html.vue-fiches #app table tbody tr>th[colspan]:only-child::before{content:none}html.vue-fiches #app table tbody tr.manque{border-left:5px solid var(--rouge);background:#fff6f5}
 </style>
-<header><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button><div class="in">
+<div id="splash"><img src="img/bbco.png" alt=""><div class="sp-t">Stats BBCO</div><div class="sp-c">Chargement…</div></div>
+<header><div class="btns-h"><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button></div><div class="in">
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
  <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
 </div>
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.9</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.10</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
@@ -348,6 +382,6 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 })();
 </script>
 <script type="module" src="app.js"></script>
-<script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>
+<script>if('serviceWorker' in navigator){const dejaControle=!!navigator.serviceWorker.controller;let recharge=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(dejaControle&&!recharge){recharge=true;var b=document.createElement('div');b.className='maj';b.innerHTML='Nouvelle version de l’appli disponible <button type="button">Mettre à jour</button>';b.querySelector('button').onclick=function(){location.reload()};document.body.appendChild(b)}});setTimeout(function(){var sp=document.getElementById('splash');if(sp){sp.classList.add('fini');setTimeout(function(){sp.remove()},450)}},8000);addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script>
 </body>
 </html>
