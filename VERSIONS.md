@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.3.6 | 19/12/2026 | NM3 : pastilles sur valeurs brutes (même 1 possession), remises en jeu sans pastille, nombres bruts colorés ; lecture rapide classée par pts/poss puis pertes/poss puis possessions, meilleur joueur, meilleur play brut + joué ≥ N fois. U18 : matchs sans CSV, tirs réussis affichés avec « – » pour les tentés, ligne Équipe tirée de la feuille (fautes provoquées) | voir commit |
+| v1.3.7 | 19/12/2026 | NM3 : ★ sur la meilleure ligne parmi celles d'au moins N possessions (seuil simple). Accès : option « accès automatique » d'une invitation, réservée à son adresse e-mail (nouvelles règles Firebase). Matchs : la pastille compte les matchs à traiter | voir commit |
+| v1.3.6 | 19/12/2026 | NM3 : pastilles sur valeurs brutes (même 1 possession), remises en jeu sans pastille, nombres bruts colorés ; lecture rapide classée par pts/poss puis pertes/poss puis possessions, meilleur joueur, meilleur play brut + joué ≥ N fois. U18 : matchs sans CSV, tirs réussis affichés avec « – » pour les tentés, ligne Équipe tirée de la feuille (fautes provoquées) | `a305d9f` |
 | v1.3.5 | 19/12/2026 | Accès : invitations préparées (un lien par personne, accès réglé à l’avance, demande reliée à l’invitation, acceptation en un clic) | `4198e26` |
 | v1.3.4 | 19/12/2026 | NM3 : pastilles jaunes/rouges revues (toutes les colonnes en %, par possession, nombre d’actions pris en compte), colonne Fautes / poss., bloc « Lecture rapide » (meilleur cinq, trio, duo, avec / sans chaque joueur, plays) | `f67596c` |
 | v1.3.3 | 18/12/2026 | prénom et nom demandés dès la création du compte, demande d'accès envoyée automatiquement après confirmation de l'adresse (affichée v1.2.11 à l’époque ; numéro 1.3.3 affiché à partir du commit `c601cb3`) | `ef0408b` |

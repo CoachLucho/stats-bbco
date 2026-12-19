@@ -37,6 +37,7 @@ th{font-family:"Sans";font-weight:700;font-size:10.5px;letter-spacing:.12em;text
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13.5px}h2{font-size:25px}}
 tr.avenir td{color:#8a8481}tr.avenir td b{color:#5c5654}tr.manque td:first-child{box-shadow:inset 4px 0 0 var(--rouge)}tr.manque{background:#fff6f5}
+.etoile{color:#b07d00;font-weight:700}.acc-auto{display:flex;gap:10px;align-items:flex-start;margin:6px 0 10px;padding:8px 10px;border:1px dashed #d9c27a;border-radius:8px;background:#fffaf0;font-size:14px;line-height:1.4}.acc-auto input{width:auto;flex:none;margin:3px 0 0}
 .acc-inv-l{flex-basis:100%;order:-1;background:#fff7e0;border:1px solid #f0d58a;border-radius:8px;padding:8px 10px}
 .lr h3{margin:0 0 8px}.lr .lr-l{padding:6px 0;border-top:1px solid #f0eaea;line-height:1.7}.lr .lr-l:first-of-type{border-top:0}.lr .lr-l .xb{margin-right:4px}.lr .lr-ch .xb{display:inline-block;margin:2px 3px 2px 0}.lr-d{margin-top:8px}.lr-d summary{cursor:pointer;font:700 12px "Sans";color:var(--rouge);padding:4px 0}
 .acc-msg-ed{width:100%;font:13.5px/1.5 "Sans";padding:10px;border:1.5px solid var(--bord);border-radius:8px;resize:vertical;box-sizing:border-box}
@@ -272,7 +273,7 @@ html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;b
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.6</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.7</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

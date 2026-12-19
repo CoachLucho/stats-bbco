@@ -180,10 +180,13 @@ const classe = (x, y) => (ppp(y) - ppp(x)) || (tpp(x) - tpp(y)) || (y.poss - x.p
 // tableau d'efficacité (même colonnes que l'Excel « Efficacité play ») ; lignes = [{ lab, a, sous }]
 function tableEff(lignes, total, titreCol) {
   const C = couleurs(lignes);
+  // ★ seuil simple : meilleure ligne parmi celles d'au moins N possessions (5 % des possessions du tableau, 3 minimum), remises en jeu exclues
+  const totP = lignes.reduce((x, l) => x + (l.a?.poss || 0), 0), N = Math.max(3, Math.round(totP * 0.05));
+  const elig = lignes.filter(l => !l.rj && l.a && l.a.poss >= N).sort((x, y) => classe(x.a, y.a)), etoile = elig.length >= 2 ? elig[0] : null;
   const xb = (e, v) => `<span class="xb ${e || ''}">${v}</span>`;
   const nd = [...lignes.map(l => l.a), total].some(a => a && a.pnd);
   const ligne = (l, tot) => { const a = l.a, g = (k, v) => tot ? v : xb(C[k](l), v), rien = a.pnd && a.pnd === a.poss, D = v => rien ? '<span class="mut">–</span>' : v;
-    return `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l.lab}${l.sous ? `<div class="mut" style="font:400 12px 'Sans'">${l.sous}</div>` : ''}</td>
+    return `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l === etoile ? `<span class="etoile" title="Meilleur parmi les lignes d’au moins ${N} possessions">★</span> ` : ''}${l.lab}${l.sous ? `<div class="mut" style="font:400 12px 'Sans'">${l.sous}</div>` : ''}</td>
     <td>${D(a.m2 + '/' + a.a2)}</td><td class="pc2">${D(g('p2', pcT(a.m2, a.a2)))}</td>
     <td>${D(a.m3 + '/' + a.a3)}</td><td class="pc2">${D(g('p3', pcT(a.m3, a.a3)))}</td>
     <td>${tirsM(a)}/${tirsA(a)}</td><td class="pc2">${g('pt', pcT(tirsM(a), tirsA(a)))}</td>
@@ -192,7 +195,7 @@ function tableEff(lignes, total, titreCol) {
     <td class="big">${g('ppp', f2(ratio(a.pts, a.poss)))}</td><td>${D(g('top', f2(ratio(a.to, possDet(a)))))}</td><td>${D(g('fpp', f2(ratio(a.f, possDet(a)))))}</td></tr>`; };
   return `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g">${titreCol}</th><th>2 pts</th><th>%</th><th>3 pts</th><th>%</th><th>Tirs</th><th>%</th><th>LF</th><th>%</th><th>TO</th><th>Fautes</th><th>Pts</th><th>Poss.</th><th>Pts / poss.</th><th>TO / poss.</th><th>Fautes / poss.</th></tr></thead>
   <tbody>${lignes.map(l => ligne(l)).join('')}${total ? ligne({ lab: 'Total', a: total }, true) : ''}</tbody></table></div>
-  <p class="mut leg-ext">Possessions = actions notées. Points = 2 pts + 3 pts + lancers francs marqués. Fautes = fautes provoquées (tag « Fautes » ou lancers francs obtenus, une par possession). <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon de chaque colonne (valeur brute, même sur une seule possession). Les remises en jeu (RJ Fond, RJ Côté) n’ont pas de pastille : ce n’est pas un choix de jeu.${nd ? ' <b>Match « plays seulement »</b> (tableau par play, sans détail) : compté dans les possessions, les tirs et les points, pas dans 2 pts, 3 pts, LF, TO et fautes ; TO / poss. calculé sans ses possessions.' : ''}</p>`;
+  <p class="mut leg-ext">Possessions = actions notées. Points = 2 pts + 3 pts + lancers francs marqués. Fautes = fautes provoquées (tag « Fautes » ou lancers francs obtenus, une par possession). <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon de chaque colonne (valeur brute, même sur une seule possession). Les remises en jeu (RJ Fond, RJ Côté) n’ont pas de pastille : ce n’est pas un choix de jeu.${etoile ? ` <span class="etoile">★</span> = meilleure ligne parmi celles d’au moins ${N} possessions (5 % des ${totP} possessions du tableau, 3 minimum) : points par possession, puis moins de pertes, puis plus de possessions.` : ''}${nd ? ' <b>Match « plays seulement »</b> (tableau par play, sans détail) : compté dans les possessions, les tirs et les points, pas dans 2 pts, 3 pts, LF, TO et fautes ; TO / poss. calculé sans ses possessions.' : ''}</p>`;
 }
 // ---------- lecture rapide : ce qui ressort, en quelques lignes ----------
 function lectureRapide(cinq, play) {

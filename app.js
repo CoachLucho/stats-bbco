@@ -119,7 +119,7 @@ function changerSaison(s) { st.saison = s; LS.set('saison', s); st.cmp.A = []; s
 let subsData = [], sigAcces = '';
 function stopData() { subsData.forEach(f => f()); subsData = []; }
 function demarrer(u) {
-  subs.forEach(f => f()); subs = []; stopData(); sigAcces = ''; st.moi = null; st.maDemande = null; st.maDemandeLu = false; st.demandeAuto = false; demarrer.co = 0;
+  subs.forEach(f => f()); subs = []; stopData(); sigAcces = ''; st.moi = null; st.maDemande = null; st.maDemandeLu = false; st.demandeAuto = false; demarrer.co = 0; demarrer.auto = 0;
   const mail = (u.email || '').toLowerCase();
   if (mail === PROPRIO) { st.role = 'proprio'; abonnerDonnees(); abonnerProprio(); render(); return; }
   // compte e-mail + mot de passe : il faut d'abord confirmer l'adresse (sinon n'importe qui pourrait prendre l'adresse de quelqu'un)
@@ -138,6 +138,8 @@ function demarrer(u) {
     }
     // ancien « lecteur » (avant les fiches d'accès) : tout en lecture, en attendant que le propriétaire ouvre l'appli
     try { const l = await F.getDoc(F.doc(db, 'lecteurs', mail)); if (l.exists()) { st.moi = { email: mail, equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [], ancien: true }; st.role = 'membre'; if (sigAcces !== 'ancien') { sigAcces = 'ancien'; abonnerDonnees(); } render(); return; } } catch (e) { }
+    // accès automatique préparé par le propriétaire pour cette adresse : la fiche est copiée telle quelle (une seule tentative)
+    if (!demarrer.auto) { demarrer.auto = 1; try { const ia = await F.getDoc(F.doc(db, 'invitAuto', mail)); if (ia.exists() && ia.data().fiche) { await F.setDoc(F.doc(db, 'acces', mail), ia.data().fiche); return; } } catch (e) { console.warn('accès automatique', e); } }
     stopData(); sigAcces = ''; st.moi = null; st.role = 'attente'; render();
   }, e => { st.role = 'refuse'; render(); }));
   subs.push(F.onSnapshot(F.doc(db, 'demandes', mail), s => { st.maDemande = s.exists() ? s.data() : null; st.maDemandeLu = true; if (st.role === 'attente') render(); }, () => { }));
@@ -179,12 +181,12 @@ function abonnerProprio() {
     for (const e of lect) { if (!A.personnes.some(p => p.email === e)) F.setDoc(F.doc(db, 'acces', e), { email: e, prenom: '', nom: '', role: 'ancien lecteur', profil: prof.id, profilNom: prof.nom, ...ACC.depuisProfil(prof), actif: true, modifie: false, creeLe: new Date().toISOString() }).catch(() => { }); F.deleteDoc(F.doc(db, 'lecteurs', e)).catch(() => { }); }
     lect = [];
   };
-  subs.push(F.onSnapshot(F.collection(db, 'acces'), suivi('acces', s => { A.personnes = s.docs.map(d => ({ ...d.data(), email: d.id })); if (!s.metadata.fromCache) { accOK = true; migrer(); } sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'acces'), suivi('acces', s => { A.personnes = s.docs.map(d => ({ ...d.data(), email: d.id })); if (!s.metadata.fromCache) { accOK = true; migrer(); ACC.rapprocherAuto(); } sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'profils'), suivi('profils', s => { A.profils = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => rgP(a) - rgP(b) || (a.nom || '').localeCompare(b.nom || ''));
     if (!s.metadata.fromCache && !s.docs.length && !profOK) for (const p of ACC.PROFILS_DEPART) F.setDoc(F.doc(db, 'profils', p.id), p).catch(() => { });
     if (!s.metadata.fromCache) { profOK = true; migrer(); } sched(); }), () => { }));
   subs.push(F.onSnapshot(F.doc(db, 'config', 'acces'), suivi('config/acces', s => { A.cfgAcces = s.exists() ? s.data() : {}; A.msg = A.cfgAcces.msg || null; sched(); }), () => { }));
-  subs.push(F.onSnapshot(F.collection(db, 'invitations'), suivi('invitations', s => { A.invitations = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'invitations'), suivi('invitations', s => { A.invitations = s.docs.map(d => ({ ...d.data(), id: d.id })); if (!s.metadata.fromCache) ACC.rapprocherAuto(); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'demandes'), s => { A.demandes = s.docs.map(d => ({ ...d.data(), email: d.id })).sort((a, b) => (a.le || '').localeCompare(b.le || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'journal'), s => { A.journal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.quand || '').localeCompare(a.quand || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); if (!s.metadata.fromCache) { lect = [...st.lecteurs]; migrer(); } }, () => { }));
@@ -364,8 +366,8 @@ function render() {
   if (connecte && !voitEquipe(st.eq) && voitEquipe(st.eq === 'NM3' ? 'U18' : 'NM3')) { st.eq = st.eq === 'NM3' ? 'U18' : 'NM3'; }
   $('#nav').hidden = !connecte;
   document.querySelectorAll('#nav a').forEach(a => { const k = a.getAttribute('href').slice(1); a.hidden = (a.hasAttribute('data-edit') && !canEdit()) || (a.hasAttribute('data-imp') && !peutImporter()) || (estNM3() && a.hasAttribute('data-u18')) || ongletCache(k); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' || v === 'n' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
-  const nb = canEdit() && !estNM3() ? st.matchs.reduce((s, m) => s + aTraiter(m).length, 0) : 0;
-  const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge">${nb}</span>` : '');
+  const nb = canEdit() && !estNM3() ? st.matchs.filter(m => aTraiter(m).length).length : 0; // nombre de matchs qui ont quelque chose à traiter
+  const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge" title="${nb} match${nb > 1 ? 's' : ''} à traiter">${nb}</span>` : '');
   const nd = canEdit() ? st.acc.demandes.length : 0, ar = $('#nav a[href="#reglages"]'); if (ar) ar.innerHTML = 'Réglages' + (nd ? `<span class="badge" title="Demandes d’accès">${nd}</span>` : '');
   $('#hp').innerHTML = `<span class="sais-w eq-w"><span class="pill blanc eq-b" role="button" tabindex="0" data-act="equipeMenu" title="Changer d’équipe">${esc(estNM3() ? 'NM3 BBCO' : st.cfg.equipe)} <i class="sais-f">▾</i></span>${st.menuE ? `<span class="sais-m">${[['U18', st.cfg.equipe || 'U18MR BBCO'], ['NM3', 'NM3 BBCO']].filter(([k]) => !connecte || voitEquipe(k)).map(([k, l]) => `<button class="${st.eq === k ? 'on' : ''}" data-act="equipeGo" data-k="${k}">${esc(l)}</button>`).join('')}</span>` : ''}</span>${estNM3() ? '<span class="pill noir">Saison 2026-2027</span>' : `<span class="sais-w"><span class="pill noir sais-b" role="button" tabindex="0" data-act="saisonMenu" title="Changer de saison">Saison ${esc(saisonActive())} <i class="sais-f">▾</i></span>${st.menuS ? `<span class="sais-m">${saisonsConnues().map(x => `<button class="${x === saisonActive() ? 'on' : ''}" data-act="saisonGo" data-k="${x}">Saison ${x}${x === (st.cfg.saison || SAISON_1) ? ' <small>en cours</small>' : ''}</button>`).join('')}${canEdit() ? '<button class="sais-n" data-act="saisonNew">+ Nouvelle saison</button>' : ''}</span>` : ''}</span>`}${st.role === 'lecteur' ? '<span class="pill or">Lecture seule</span>' : ''}`;
   { const h1 = document.querySelector('header h1, h1'); if (h1) h1.textContent = estNM3() ? 'Stats NM3' : 'Stats U18'; }

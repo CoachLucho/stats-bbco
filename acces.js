@@ -70,7 +70,8 @@ function invitationDe(d) {
   const nm = L.find(i => normNom(i.prenom, i.nom) && normNom(i.prenom, i.nom) === normNom(d.prenom, d.nom)); if (nm) return { i: nm, par: 'nom' };
   return null;
 }
-const etatInv = i => { if (i.statut === 'acceptee') return `<span class="pill" style="background:#dcf3e3">accès donné${i.demande ? ' · ' + esc(i.demande) : ''}</span>`;
+const etatInv = i => { if (i.statut === 'acceptee') return `<span class="pill" style="background:#dcf3e3">accès donné${i.auto ? ' automatiquement' : ''}${i.demande ? ' · ' + esc(i.demande) : ''}</span>`;
+  if (i.auto && i.email) return `<span class="pill or">accès automatique prêt</span>`;
   const d = (A().demandes || []).find(x => invitationDe(x)?.i.id === i.id); if (d) return `<span class="pill or">demande reçue</span>`;
   return i.envoyeLe ? `<span class="mut">envoyée le ${esc(H.frDate(i.envoyeLe.slice(0, 10)))}</span>` : '<span class="mut">préparée, pas encore envoyée</span>'; };
 function vInvitations() {
@@ -88,13 +89,37 @@ function vInvitation(i) {
     <label>Prénom<br><input data-accinv="prenom" value="${esc(i.prenom || '')}"></label><label>Nom<br><input data-accinv="nom" value="${esc(i.nom || '')}"></label>
     <label>E-mail (facultatif)<br><input data-accinv="email" type="email" value="${esc(i.email || '')}"></label><label>Rôle / précision<br><input data-accinv="role" value="${esc(i.role || '')}" placeholder="ex. parent d’Eliott"></label><span class="grow"></span>${etatInv(i)}</div>
     <p class="mut">Lien personnel : <b>${esc(lienInvitation(i.id))}</b></p>
+    ${i.statut === 'acceptee' ? '' : `<label class="acc-auto${i.email ? '' : ' mut'}"><input type="checkbox" data-accinv="auto"${i.auto ? ' checked' : ''}${i.email ? '' : ' disabled'}><span><b>Accès automatique</b> : dès que <b>${esc(i.email || 'l’adresse e-mail de l’invitation')}</b> se connecte (adresse confirmée), elle reçoit l’accès préparé, sans demande à accepter. Une autre adresse qui utilise le lien n’obtient rien : elle fait une demande, comme d’habitude.${i.email ? '' : ' <i>Indiquez d’abord l’e-mail.</i>'}</span></label>`}
     ${i.statut === 'acceptee' ? '' : `<div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accInvEnv" data-k="${e}">Envoyer par e-mail</button><button class="ghost" data-act="accInvPart" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accInvCop" data-k="${e}">Copier le message</button></div>`}
     <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Message envoyé</summary><pre class="acc-msg">${esc(msg)}</pre></details></div>
   <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><h3 class="grow" style="margin:0">Accès préparé</h3><label>Profil de départ<br><select data-accinv="profil">${optProfils(a.profils, i.profil)}</select></label><button class="ghost mini" data-act="accInvRepro" data-k="${e}">Repartir de ce profil</button></div>
-    <p class="mut">${i.modifie ? 'Accès ajusté pour cette personne (différent du profil).' : 'Accès identique au profil.'} Il lui sera donné tel quel quand vous accepterez sa demande.</p>${editeur(i, 'data-accinvc', true, 'data-accinv')}</div>
+    <p class="mut">${i.modifie ? 'Accès ajusté pour cette personne (différent du profil).' : 'Accès identique au profil.'} Il lui sera donné tel quel quand vous accepterez sa demande${i.auto && i.email ? ', ou dès sa connexion (accès automatique coché)' : ''}.</p>${editeur(i, 'data-accinvc', true, 'data-accinv')}</div>
   <p><button class="ghost" data-act="accInvSuppr" data-k="${e}">Supprimer l’invitation</button></p>`;
 }
-const ecrireInv = i => H.ecrire('invitations/' + i.id, i);
+// accès automatique (option d'une invitation) : réservé à l'adresse e-mail de l'invitation. Le propriétaire publie la fiche prête
+// (invitAuto/<email>) ; quand cette adresse, confirmée, se connecte, l'appli copie la fiche telle quelle (la base refuse toute différence).
+const LISTES_ACC = ['equipes', 'saisons', 'verrous', 'masques', 'droits', 'joueursU18', 'joueursNM3'];
+const ficheInv = i => ({ email: i.email, prenom: i.prenom || '', nom: i.nom || '', role: i.role || '', profil: i.profil || '', profilNom: i.profilNom || '',
+  ...Object.fromEntries(LISTES_ACC.map(k => [k, [...(i[k] || [])]])), restreintJ: !!i.restreintJ, actif: true, modifie: !!i.modifie, creeLe: i.creeLe || '', invitation: i.id, auto: true });
+const ecrireInv = i => {
+  const mailAuto = i.auto && i.email && i.statut !== 'acceptee' ? i.email : '';
+  if (i.autoMail && i.autoMail !== mailAuto) H.effacer('invitAuto/' + i.autoMail);
+  const n = { ...i, autoMail: mailAuto };
+  if (mailAuto) H.ecrire('invitAuto/' + mailAuto, { fiche: ficheInv(n), inv: i.id });
+  H.ecrire('invitations/' + i.id, n);
+};
+// propriétaire : une personne entrée par accès automatique → invitation marquée « accès donné », demande éventuelle effacée
+const autoFaits = new Set();
+export function rapprocherAuto() {
+  const a = A(); if (!a?.personnes || !a.invitations) return;
+  for (const i of a.invitations) {
+    if (!i.auto || i.statut === 'acceptee' || autoFaits.has(i.id)) continue;
+    const p = a.personnes.find(x => x.invitation === i.id && x.auto); if (!p) continue;
+    autoFaits.add(i.id); ecrireInv({ ...i, statut: 'acceptee', demande: p.email, accepteLe: p.derniereCo || new Date().toISOString() });
+    if ((a.demandes || []).some(d => d.email === p.email)) H.effacer('demandes/' + p.email);
+    H.toast(`${[p.prenom, p.nom].filter(Boolean).join(' ') || p.email} a reçu son accès automatique`);
+  }
+}
 const nouveauCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 const mailto = (a, sujet, corps) => `mailto:${encodeURIComponent(a || '')}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
 export async function partager(texte) {
@@ -271,7 +296,7 @@ export function clic(d) {
       if (d.act === 'accInvEnv') location.href = mailto(i.email, sujetInvitation(), msg); else if (d.act === 'accInvPart') partager(msg); else navigator.clipboard?.writeText(msg).then(() => H.toast('Message copié'), () => prompt('Copiez le message :', msg));
       if (!i.envoyeLe) ecrireInv({ ...i, envoyeLe: new Date().toISOString(), statut: 'envoyee' }); return true; }
     case 'accInvRepro': { const i = (a.invitations || []).find(x => x.id === d.k), prof = a.profils.find(x => x.id === i?.profil); if (!i || !prof) return true; ecrireInv({ ...i, ...depuisProfil(prof), profilNom: prof.nom, modifie: false }); H.render(); return true; }
-    case 'accInvSuppr': { const i = (a.invitations || []).find(x => x.id === d.k); if (!i || !confirm(`Supprimer l’invitation de ${[i.prenom, i.nom].filter(Boolean).join(' ')} ? Son lien restera valable pour créer un compte et faire une demande, mais l’accès préparé sera perdu.`)) return true; H.effacer('invitations/' + i.id); a.invOuv = null; H.render(); return true; }
+    case 'accInvSuppr': { const i = (a.invitations || []).find(x => x.id === d.k); if (!i || !confirm(`Supprimer l’invitation de ${[i.prenom, i.nom].filter(Boolean).join(' ')} ? Son lien restera valable pour créer un compte et faire une demande, mais l’accès préparé sera perdu.`)) return true; if (i.autoMail) H.effacer('invitAuto/' + i.autoMail); H.effacer('invitations/' + i.id); a.invOuv = null; H.render(); return true; }
     case 'accPartager': { const p = a.personnes.find(x => x.email === d.k); partager(messageInvitation(p?.prenom)); return true; }
     case 'accMsgOk': { const t = document.querySelector('#acc-texte')?.value ?? '', sj = (document.querySelector('#acc-sujet')?.value || '').trim();
       if (!t.includes('{lien}') && !confirm('Le message ne contient pas {lien} : la personne ne recevra pas le lien de l’appli. Enregistrer quand même ?')) return true;
@@ -304,6 +329,7 @@ export function change(d, t) {
   if (d.accinv !== undefined || d.accinvc !== undefined) { const i = (a.invitations || []).find(x => x.id === a.invOuv); if (!i) return true; const n = { ...i };
     if (d.accinvc !== undefined) { const [k, val] = d.accinvc.split('|'); const L = new Set(n[k] || []); if (t.checked) L.add(val); else L.delete(val); n[k] = [...L]; }
     else if (d.accinv === 'restreintJ') n.restreintJ = t.checked;
+    else if (d.accinv === 'auto') n.auto = t.checked;
     else if (d.accinv === 'profil') { const prof = a.profils.find(x => x.id === t.value); n.profil = t.value; n.profilNom = prof?.nom || ''; }
     else n[d.accinv] = d.accinv === 'email' ? t.value.trim().toLowerCase() : t.value.trim();
     n.modifie = differe(n, a.profils.find(x => x.id === n.profil)); ecrireInv(n); H.render(); return true; }

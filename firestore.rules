@@ -22,8 +22,15 @@ service cloud.firestore {
     // ---- gestion des accès : réservée au propriétaire ----
     match /acces/{email} {
       allow read: if proprio() || (connecte() && mail() == email);
-      allow create, delete: if proprio();
+      // accès automatique : la personne invitée (adresse confirmée) crée sa fiche, seulement identique à celle préparée par le propriétaire
+      allow create: if proprio() || (connecte() && mail() == email && exists(/databases/$(database)/documents/invitAuto/$(email))
+        && request.resource.data == get(/databases/$(database)/documents/invitAuto/$(email)).data.fiche);
+      allow delete: if proprio();
       allow update: if proprio() || (connecte() && mail() == email && seuls(['derniereCo']));
+    }
+    match /invitAuto/{email} {
+      allow read: if proprio() || (connecte() && mail() == email);
+      allow write: if proprio();
     }
     match /demandes/{email} {
       allow read: if proprio() || (connecte() && mail() == email);
