@@ -46,7 +46,9 @@ st.eq = LS.get('equipe', 'U18') === 'NM3' ? 'NM3' : 'U18';
 st.n3 = { cfg: {}, joueurs: [], matchs: [], cal: [], tab: {}, imp: null };
 st.ent = { cfg: {}, seances: [], tab: 'bilan' }; // entraînement U18 : séances et thématiques
 st.moi = null; st.maDemande = null; // accès de la personne connectée (fiche acces/<email>)
-st.acc = { personnes: [], profils: [], demandes: [], journal: [], tab: null, ouvert: null, profil: null }; // page Accès du propriétaire
+// lien d'invitation personnel (?inv=code) : gardé sur l'appareil jusqu'à l'envoi de la demande d'accès
+try { const q = new URLSearchParams(location.search).get('inv'); if (q) { localStorage.setItem('bbco-inv', q.replace(/[^a-z0-9]/gi, '')); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) { }
+st.acc = { personnes: [], profils: [], demandes: [], journal: [], invitations: [], tab: null, ouvert: null, profil: null }; // page Accès du propriétaire
 const estNM3 = () => st.eq === 'NM3';
 const canEdit = () => st.role === 'proprio';
 // ---- droits d'une personne (fiche d'accès) ; le propriétaire a tout ----
@@ -182,6 +184,7 @@ function abonnerProprio() {
     if (!s.metadata.fromCache && !s.docs.length && !profOK) for (const p of ACC.PROFILS_DEPART) F.setDoc(F.doc(db, 'profils', p.id), p).catch(() => { });
     if (!s.metadata.fromCache) { profOK = true; migrer(); } sched(); }), () => { }));
   subs.push(F.onSnapshot(F.doc(db, 'config', 'acces'), suivi('config/acces', s => { A.cfgAcces = s.exists() ? s.data() : {}; A.msg = A.cfgAcces.msg || null; sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.collection(db, 'invitations'), suivi('invitations', s => { A.invitations = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'demandes'), s => { A.demandes = s.docs.map(d => ({ ...d.data(), email: d.id })).sort((a, b) => (a.le || '').localeCompare(b.le || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'journal'), s => { A.journal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.quand || '').localeCompare(a.quand || '')); sched(); }, () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'lecteurs'), s => { st.lecteurs = s.docs.map(d => d.id); if (!s.metadata.fromCache) { lect = [...st.lecteurs]; migrer(); } }, () => { }));
@@ -2656,7 +2659,8 @@ function restaurer(file) {
       for (const m of x.matchs || []) { const { stats, ...sauve } = m; ecrire('nm3_matchs/' + m.id, sauve); n++; } }
     if (d.acces) { // fiches d'accès et profils
       for (const p of d.acces.profils || []) { ecrire('profils/' + p.id, p); n++; }
-      for (const p of d.acces.personnes || []) { if (p.email) { ecrire('acces/' + p.email, p); n++; } } }
+      for (const p of d.acces.personnes || []) { if (p.email) { ecrire('acces/' + p.email, p); n++; } }
+      for (const i of d.acces.invitations || []) { if (i.id) { ecrire('invitations/' + i.id, i); n++; } } }
     if (d.entrainement) { // séances et thématiques d'entraînement (U18)
       const x = d.entrainement; if (x.config && Object.keys(x.config).length) { st.ent.cfg = { ...st.ent.cfg, ...x.config, connus: { ...(st.ent.cfg.connus || {}), ...(x.config.connus || {}) } }; ecrire('config/entrainement', st.ent.cfg); n++; }
       for (const se of x.seances || []) { ecrire('seances/' + se.id, se); n++; } }
@@ -2855,7 +2859,7 @@ document.addEventListener('click', async ev => {
     case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
     case 'lectDel': effacer('lecteurs/' + d.e); break;
     case 'backup': {
-      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, entrainement: { config: st.ent.cfg, seances: st.ent.seances }, acces: { personnes: st.acc.personnes, profils: st.acc.profils }, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
+      const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, entrainement: { config: st.ent.cfg, seances: st.ent.seances }, acces: { personnes: st.acc.personnes, profils: st.acc.profils, invitations: st.acc.invitations }, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
       const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;
     }
   }
