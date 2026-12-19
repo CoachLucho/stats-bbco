@@ -42,9 +42,18 @@ let bulle = null;
 function fermerBulle() { if (bulle) { bulle.remove(); bulle = null; } }
 function ouvrirBulle(btn, html, larg = 400) {
   fermerBulle(); bulle = document.createElement('div'); bulle.className = 'bulle'; bulle.innerHTML = html; document.body.append(bulle);
+  // dans la partie visible de l'écran, au-dessus du bouton de préférence, jamais sur la bande noire du bas
   const r = btn.getBoundingClientRect(), w = Math.min(larg, innerWidth - 16); bulle.style.width = w + 'px';
-  let x = btn.tagName === 'TH' ? r.left + scrollX + r.width / 2 - w / 2 : r.right + scrollX - w; x = Math.max(scrollX + 8, Math.min(x, scrollX + innerWidth - w - 8)); bulle.style.left = x + 'px'; bulle.style.top = (r.bottom + scrollY + 6) + 'px';
+  const pied = document.querySelector('footer')?.getBoundingClientRect(), bas = Math.min(innerHeight, pied && pied.top > 0 ? pied.top : innerHeight) - 8;
+  bulle.style.maxHeight = Math.max(120, bas - 8) + 'px';
+  let x = btn.tagName === 'TH' ? r.left + r.width / 2 - w / 2 : r.right - w; x = Math.max(8, Math.min(x, innerWidth - w - 8));
+  const h = bulle.offsetHeight;
+  let y = r.top - h - 6;                       // au-dessus
+  if (y < 8) y = r.bottom + 6;                 // sinon en dessous
+  if (y + h > bas) y = Math.max(8, bas - h);   // sinon calée dans la zone visible
+  bulle.style.left = x + 'px'; bulle.style.top = y + 'px';
 }
+addEventListener('scroll', () => { if (bulle) fermerBulle(); }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('.leg-b, .def-b');
   if (b) { e.preventDefault(); e.stopPropagation(); if (bulle && bulle._src === b) { fermerBulle(); return; }
@@ -64,16 +73,21 @@ const defTh = th => ENTETES[th.textContent.trim().toUpperCase()];
 let survol = 0, appui = 0, appuiFait = false;
 document.addEventListener('mouseover', e => {
   const th = e.target.closest?.('#app thead th'); clearTimeout(survol);
-  if (!th || !defTh(th) || matchMedia('(pointer: coarse)').matches) return;
+  if (!th || !defTh(th) || dernierDoigt > Date.now() - 800) return; // au doigt : c'est l'appui long qui ouvre
   survol = setTimeout(() => { if (th.matches(':hover')) { ouvrirBulle(th, `<ul>${ligneDef(defTh(th))}</ul>`, 320); bulle.classList.add('bulle-p'); bulle._src = th; } }, 350);
 });
 document.addEventListener('mouseout', e => { const th = e.target.closest?.('#app thead th'); if (th && bulle?._src === th && !th.contains(e.relatedTarget)) fermerBulle(); });
-document.addEventListener('touchstart', e => {
+// appui long au doigt ou au stylet : téléphone, tablette et ordinateur à écran tactile
+let dernierDoigt = 0, x0 = 0, y0 = 0;
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return; dernierDoigt = Date.now();
   const th = e.target.closest?.('#app thead th'); appuiFait = false; clearTimeout(appui); if (!th || !defTh(th)) return;
+  x0 = e.clientX; y0 = e.clientY;
   appui = setTimeout(() => { appuiFait = true; ouvrirBulle(th, `<ul>${ligneDef(defTh(th))}</ul>`, 320); bulle.classList.add('bulle-p'); bulle._src = th; }, 500);
 }, { passive: true });
-document.addEventListener('touchend', () => clearTimeout(appui), { passive: true });
-document.addEventListener('touchmove', () => clearTimeout(appui), { passive: true });
+document.addEventListener('pointerup', () => clearTimeout(appui), { passive: true });
+document.addEventListener('pointercancel', () => clearTimeout(appui), { passive: true });
+document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clearTimeout(appui); }, { passive: true });
 document.addEventListener('contextmenu', e => { if (e.target.closest?.('#app thead th') && appuiFait) e.preventDefault(); });
 
 // ---------- tri par en-tête ----------

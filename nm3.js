@@ -425,22 +425,22 @@ function joueursHtml(m) {
   const nomJ = j => `${j.num != null ? '<span class="mut">#' + j.num + '</span> ' : ''}<b>${esc(j.prenom)}</b> ${esc(j.nom || '')}`;
   if (modif) return `${btnFeuille(m)}<div class="card"><div class="row"><h3 class="grow" style="margin:0">Stats des joueurs</h3>${aIndiv(m) ? `<button class="mini" data-act="n3indOk" data-id="${esc(m.id)}">Terminé</button>` : ''}</div>
     <p class="mut">Saisissez ce que vous avez (post du club, feuille de stats…) ; une case vide = stat inconnue, elle ne compte pas dans les moyennes. Tirs, 3 pts et LF : « réussis/tentés », par exemple 7/9.</p>
-    <div class="scroll"><table class="n3-ind"><thead><tr><th class="g">Joueur</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${INDR.map(([, l]) => `<th>${l}</th>`).join('')}<th>MVP</th></tr></thead><tbody>${J.map(j => { const x = I[j.id] || {};
-      return `<tr><td class="g">${nomJ(j)}</td>${IND.map(([k]) => `<td><input inputmode="numeric" data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${k === 'sec' ? mmss(x.sec) : x[k] ?? ''}"${k === 'sec' ? ' placeholder="mm:ss"' : ''}></td>`).join('')}${INDR.map(([k]) => `<td><input data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${fr(x, k)}" placeholder="–"></td>`).join('')}<td><input type="checkbox" data-n3ind="mvp" data-id="${esc(m.id)}" data-j="${esc(j.id)}" ${x.mvp ? 'checked' : ''}></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="scroll"><table class="n3-ind"><thead><tr><th class="g">Joueur</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${INDR.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${J.map(j => { const x = I[j.id] || {};
+      return `<tr><td class="g">${nomJ(j)}</td>${IND.map(([k]) => `<td><input inputmode="numeric" data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${k === 'sec' ? mmss(x.sec) : x[k] ?? ''}"${k === 'sec' ? ' placeholder="mm:ss"' : ''}></td>`).join('')}${INDR.map(([k]) => `<td><input data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${fr(x, k)}" placeholder="–"></td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
     <p class="mut" style="margin-bottom:0">Source : <input data-n3ind="src" data-id="${esc(m.id)}" value="${esc(m.indivSrc || '')}" placeholder="ex. Instagram du club" style="width:280px"></p></div>`;
   const L = J.filter(j => I[j.id]).map(j => ({ j, x: I[j.id] })).sort((a, b) => (b.x.pts ?? -1) - (a.x.pts ?? -1) || (b.x.ev ?? -1) - (a.x.ev ?? -1));
   const cols = [...IND, ...INDR].filter(([k]) => L.some(({ x }) => x[k] != null || x[k + 'a'] != null || x[k + 'm'] != null));
   const best = Object.fromEntries(IND.filter(([k]) => !SANS_COULEUR.includes(k)).map(([k]) => [k, Math.max(...L.map(({ x }) => x[k] ?? -1))]));
   return `${ed ? btnFeuille(m) : ''}<div class="row" style="margin-bottom:8px"><p class="mut grow" style="margin:0">${L.length} joueur(s)${m.indivSrc ? ' · source : ' + esc(m.indivSrc) : ''} · une case vide = stat non communiquée.</p>${ed ? `<button class="mini ghost" data-act="n3indEd" data-id="${esc(m.id)}">Modifier</button>` : ''}</div>
-  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(({ j, x }) => `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}${x.mvp ? ' <span class="pill or">MVP</span>' : ''}</td>${cols.map(([k]) => { const r = INDR.some(y => y[0] === k); const v = r ? fr(x, k) : valInd(k, x[k]); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null || v === '' ? '<span class="mut">–</span>' : !r && L.length > 1 && v === best[k] && v > 0 ? `<span class="xb best">${v}</span>` : v}${r && x[k + 'a'] ? ` <small class="mut">${pcT(x[k + 'm'] || 0, x[k + 'a'])}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(({ j, x }) => `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}</td>${cols.map(([k]) => { const r = INDR.some(y => y[0] === k); const v = r ? fr(x, k) : valInd(k, x[k]); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null || v === '' ? '<span class="mut">–</span>' : !r && L.length > 1 && v === best[k] && v > 0 ? `<span class="xb best">${v}</span>` : v}${r && x[k + 'a'] ? ` <small class="mut">${pcT(x[k + 'm'] || 0, x[k + 'a'])}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 // ---------- feuille de match et résumé e-Marque (même lecture que les U18) ----------
-async function importerFeuille(id, files) {
+async function importerFeuille(id, files, lu = null) {
   const n = N(); let m = n.matchs.find(x => x.id === id);
   if (!m) { const c = n.cal.find(x => x.id === id); if (!c) return; m = nouveauMatch(c); n.matchs.push(m); }
-  H.toast('Lecture des PDF…');
   let R = null, Fe = null;
-  try { ({ R, Fe } = await H.lirePdfs(files)); } catch (e) { console.error(e); H.toast('Lecture impossible : ' + (e.message || e)); return; }
+  if (lu) ({ R, Fe } = lu);
+  else { H.toast('Lecture des PDF…'); try { ({ R, Fe } = await H.lirePdfs(files)); } catch (e) { console.error(e); H.toast('Lecture impossible : ' + (e.message || e)); return; } }
   if (!R && !Fe) { H.toast('PDF non reconnu : il faut le résumé ou la feuille de match e-Marque'); return; }
   const kw = norm(H.st.cfg?.motCle || 'BEAUVAIS');
   // équipe A = locaux ; on se repère au nom du club, sinon au lieu du match
@@ -492,7 +492,7 @@ export function vImport() {
   if (!n.joueurs.length) return h + `<div class="card"><p>L’effectif NM3 est vide : restaurez le fichier NM3 (Réglages › Sauvegarde) ou ajoutez les joueurs dans Réglages › Effectif.</p></div>`;
   h += `<div class="card"><h3 style="margin-top:0">Importer un match</h3>
   <p class="mut" style="margin-top:0">Un ou plusieurs matchs, en une ou plusieurs fois : CSV Donkidunk ou Excel de chaque match (onglet « Export »). Chaque fichier est rangé avec son match du calendrier grâce à son nom (date « jj.mm.aa » ou nom de l’adversaire) ; sinon, choisissez le match dans la liste. Les abréviations des joueurs sont reconnues seules ; celles qui sont nouvelles sont à vérifier avant d’enregistrer.</p>
-  <label class="drop"><span class="lab">${L.length ? `${L.length} fichier(s) déjà réunis` : 'Fichiers du match'}</span><br><b>${L.length ? 'Ajouter des fichiers' : 'Choisir les fichiers'} (.csv, .xlsx)</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm" multiple data-n3file></label></div>`;
+  <label class="drop"><span class="lab">${L.length ? `${L.length} fichier(s) déjà réunis` : 'Fichiers du match'}</span><br><b>${L.length ? 'Ajouter des fichiers' : 'Choisir les fichiers'} (.csv, .xlsx, feuilles de match .pdf)</b><br><input type="file" accept=".csv,text/csv,.xlsx,.xlsm,.pdf,application/pdf" multiple data-n3file></label></div>`;
   const cur = L.find(d => d.uid === n.cur);
   if (cur) return h + `<p><button class="ghost mini" data-act="n3retour">← Retour à la liste des fichiers</button></p>` + vDraft(cur);
   if (L.length) h += vLot(L);
@@ -538,7 +538,25 @@ function devinerMatch(nom, pris = []) {
   const libre = c.filter(x => x.date < auj() && !pris.includes(x.id) && !N().matchs.some(m => m.id === x.id));
   return (libre[0] || c.find(x => x.date < auj()) || c[0])?.id || '';
 }
+// résumés et feuilles de match e-Marque déposés dans Importer : reliés au match du calendrier NM3 par leur date
+async function lirePdfsImport(pdfs) {
+  const n = N(), groupes = new Map(), perdus = [];
+  for (const f of pdfs) {
+    H.toast(`Lecture de ${f.name}…`);
+    let lu; try { lu = await H.lirePdfs([f]); } catch (e) { perdus.push(`${f.name} (illisible)`); continue; }
+    if (!lu.R && !lu.Fe) { perdus.push(`${f.name} (ni résumé ni feuille e-Marque)`); continue; }
+    const d = String(lu.R?.date || lu.Fe?.date || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    const iso = d ? `${d[3].length === 2 ? '20' + d[3] : d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}` : '';
+    const c = iso && n.cal.find(x => x.date === iso); if (!c) { perdus.push(`${f.name} (aucun match NM3 le ${iso || 'jour indiqué'})`); continue; }
+    const g = groupes.get(c.id) || { R: null, Fe: null, files: [] }; if (lu.R) g.R = lu.R; if (lu.Fe) g.Fe = lu.Fe; g.files.push(f); groupes.set(c.id, g);
+  }
+  for (const [id, g] of groupes) await importerFeuille(id, g.files, { R: g.R, Fe: g.Fe });
+  if (perdus.length) setTimeout(() => alert(`PDF non utilisés :\n\n${perdus.join('\n')}`), 400);
+}
 export async function lireFichiers(files) {
+  const pdfs = files.filter(f => /\.pdf$/i.test(f.name)); files = files.filter(f => !/\.pdf$/i.test(f.name));
+  if (pdfs.length) await lirePdfsImport(pdfs);
+  if (!files.length) return;
   const n = N(); n.lot = n.lot || []; const seul = files.length === 1 ? n.cible : null;
   for (const file of files) {
     try {
@@ -624,8 +642,8 @@ function saisonJoueurs(sel) {
   L.sort((a, b) => (val(b, 'pts') ?? -1) - (val(a, 'pts') ?? -1));
   const cols = INDR.filter(([k]) => L.some(r => r.s[k + 'a']));
   return `<div class="row barre-sel" style="margin:0 0 10px"><span class="seg2">${[['moy', 'Moyennes'], ['tot', 'Totaux']].map(([k, l]) => `<button class="${(tot ? 'tot' : 'moy') === k ? 'on' : ''}" data-act="n3sj" data-k="${k}">${l}</button>`).join('')}</span><span class="mut">${ms.length} match(s) avec des stats de joueurs</span></div>
-  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th><th>Matchs</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${cols.map(([, l]) => `<th>${l}</th>`).join('')}<th>MVP</th></tr></thead><tbody>${L.map(r => { const j = jN(r.id);
-    return `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}</td><td>${r.n}</td>${IND.map(([k]) => { const v = val(r, k); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null ? '<span class="mut">–</span>' : `<span class="xb ${C[k](v)}">${k === 'sec' ? mmss(v) : fmt(v)}</span>`}${!tot && r.c[k] && r.c[k] < r.n ? ` <small class="mut">(${r.c[k]})</small>` : ''}</td>`; }).join('')}${cols.map(([k]) => `<td>${r.s[k + 'a'] ? `${r.s[k + 'm']}/${r.s[k + 'a']} <small class="mut">${pcT(r.s[k + 'm'], r.s[k + 'a'])}</small>` : '<span class="mut">–</span>'}</td>`).join('')}<td>${r.mvp || '<span class="mut">–</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th><th>Matchs</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(r => { const j = jN(r.id);
+    return `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}</td><td>${r.n}</td>${IND.map(([k]) => { const v = val(r, k); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null ? '<span class="mut">–</span>' : `<span class="xb ${C[k](v)}">${k === 'sec' ? mmss(v) : fmt(v)}</span>`}${!tot && r.c[k] && r.c[k] < r.n ? ` <small class="mut">(${r.c[k]})</small>` : ''}</td>`; }).join('')}${cols.map(([k]) => `<td>${r.s[k + 'a'] ? `${r.s[k + 'm']}/${r.s[k + 'a']} <small class="mut">${pcT(r.s[k + 'm'], r.s[k + 'a'])}</small>` : '<span class="mut">–</span>'}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
   <p class="mut leg-ext">Stats communiquées par le club (posts, feuilles de stats) : tous les joueurs ne sont pas donnés à chaque match. Moyenne de chaque stat sur les matchs où elle est connue ; entre parenthèses, ce nombre de matchs quand il est plus petit que « Matchs ». <span class="xb best">Jaune</span> meilleur, <span class="xb worst">rouge</span> moins bon (moyennes : joueurs avec au moins 2 matchs pour cette stat).</p>`;
 }
 const idsSel = cote => { const n = N(), k = cote ? 'cmp' + cote : 'sel'; if (!Array.isArray(n[k])) n[k] = preset('tout'); return n[k].filter(id => matchsAnalyses().some(m => m.id === id)); };
