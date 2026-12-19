@@ -140,33 +140,12 @@ export function drawPlayer(c, d) {
 }
 // ---- feuille de match (paysage, à projeter ou envoyer) ----
 const f2 = x => (x == null || isNaN(x)) ? '-' : x.toFixed(2).replace('.', ',');
-const VERT = '#1d7a43', VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
+const VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
 const OB_BLEU = '#185FA5', OB_BLEU_J = '#378ADD', OB_OR = '#BA7517', OB_OR_J = '#EF9F27';
 function lisereQT(c, d, x, y, w, h, r, q) {
   if (d.qtOff == null) return;
   const moitie = (y0, hh, ok) => { c.save(); c.beginPath(); c.rect(x - 6, y0, w + 12, hh); c.clip(); rr(c, x, y, w, h, r); c.lineWidth = 4; c.strokeStyle = ok ? OB_BLEU_J : OB_OR_J; c.stroke(); c.restore(); };
   moitie(y - 6, h / 2 + 6, q.n >= d.qtOff); moitie(y + h / 2, h / 2 + 6, q.e <= d.qtDef);
-}
-function enteteMatch(c, d, titre) {
-  const { m, logos, adv } = d; const e = m.stats.equipe, o = m.officiel || {};
-  c.fillStyle = GRIS; c.fillRect(0, 0, MW, c.canvas.height);
-  if (d.fondMatch) c.drawImage(d.fondMatch, 0, 0, MW, 300); else { c.fillStyle = RED; c.fillRect(0, 0, MW, 300); }
-  rond(c, logos.bbco, 150, 150, 110);
-  txt(c, (d.sousTitre || '').toUpperCase(), 300, 92, `bold 26px ${SA}`, '#fff', 'left', 780, 6);
-  txt(c, `BBCO – ${(adv || 'ADVERSAIRE').toUpperCase()}`, 296, 182, `88px ${CO}`, '#fff', 'left', 780);
-  if (titre) txt(c, titre, 300, 244, `bold 24px ${SA}`, '#e9bd6c', 'left', 780, 4);
-  // score dans un cartouche noir, BBCO en vert (victoire) ou rouge (défaite)
-  const avecQT = o.qt && o.qt.some(Boolean), sx = avecQT ? 1110 : 1180, sw = avecQT ? 370 : 680; c.fillStyle = NOIR; rr(c, sx, 62, sw, 176, 18); c.fill();
-  const col = e.pts > e.ptsAdv ? VERT_C : e.pts < e.ptsAdv ? ROUGE_C : '#fff';
-  const a = String(e.pts), b = String(e.ptsAdv), sep = ' – '; let fs = 124, wa, ws, wb;
-  do { c.font = `${fs}px ${CO}`; wa = c.measureText(a).width; ws = c.measureText(sep).width; wb = c.measureText(b).width; fs -= 4; } while (wa + ws + wb > sw - 50 && fs > 40);
-  const F = `${fs + 4}px ${CO}`, x0 = sx + (sw - (wa + ws + wb)) / 2;
-  txt(c, a, x0, 196, F, col, 'left'); txt(c, sep, x0 + wa, 196, F, '#fff', 'left'); txt(c, b, x0 + wa + ws, 196, F, '#fff', 'left');
-  (o.qt || []).forEach((q, i) => {
-    if (!q) return; const x = 1500 + i * 102; c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x, 62, 92, 176, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke(); lisereQT(c, d, x, 62, 92, 176, 14, q);
-    txt(c, 'QT' + (i + 1), x + 46, 104, `bold 24px ${SA}`, '#e9bd6c', 'center', 0, 2);
-    txt(c, String(q.n), x + 46, 160, `52px ${CO}`, q.n > q.e ? VERT_C : q.n < q.e ? ROUGE_C : '#fff'); txt(c, String(q.e), x + 46, 212, `40px ${CO}`, '#fff');
-  });
 }
 function piedMatch(c, d) {
   const HH = c.canvas.height; c.fillStyle = NOIR; c.fillRect(0, HH - 46, MW, 46);

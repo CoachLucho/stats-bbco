@@ -10,11 +10,9 @@ service cloud.firestore {
     function fiche() { return /databases/$(database)/documents/acces/$(mail()); }
     function A() { return get(fiche()).data; }
     function membre() { return connecte() && exists(fiche()) && A().get('actif', true) != false; }
-    // ancien « lecteur » (avant les fiches) : lecture complète, le temps que le propriétaire ouvre l'appli (migration automatique)
-    function ancien() { return connecte() && exists(/databases/$(database)/documents/lecteurs/$(mail())); }
-    function equipe(e) { return proprio() || ancien() || (membre() && e in A().get('equipes', [])); }
-    function ouvert(v) { return proprio() || ancien() || (membre() && !(v in A().get('verrous', []))); }
-    function saisonOk(s) { return proprio() || ancien() || (membre() && (A().get('saisons', []).size() == 0 || s in A().get('saisons', []))); }
+    function equipe(e) { return proprio() || (membre() && e in A().get('equipes', [])); }
+    function ouvert(v) { return proprio() || (membre() && !(v in A().get('verrous', []))); }
+    function saisonOk(s) { return proprio() || (membre() && (A().get('saisons', []).size() == 0 || s in A().get('saisons', []))); }
     function droit(d) { return membre() && d in A().get('droits', []); }
     function trace() { return request.resource.data.get('modifiePar', '') == mail(); }
     function seuls(L) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(L); }
@@ -41,10 +39,6 @@ service cloud.firestore {
     match /journal/{id} {
       allow read, update, delete: if proprio();
       allow create: if proprio() || (membre() && request.resource.data.qui == mail());
-    }
-    match /lecteurs/{email} {
-      allow read: if proprio() || (connecte() && mail() == email);
-      allow write: if proprio();
     }
 
     // ---- réglages ----

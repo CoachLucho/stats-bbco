@@ -16,7 +16,6 @@ export const DEFAULT_ROLES = {
 export const BOUTONS_JEU = ['Jeu placé', 'Transition', 'Surnombre'];
 export const PHASES = ['P1', 'P2', 'P3', 'PF'];
 export const CODES = ['A1', 'A2', 'A3', 'A4', 'A5', 'R1', 'R2', 'R3', 'R4', 'R5', '1/2 F', 'F'];
-export const COMPS = { REG: 'Championnat régional', COUPE: "Coupe de l'Oise" };
 export const CODES_COUPE = ['T1', 'T2', 'T3', 'T4', 'T5', '1/8', '1/4', '1/2', 'F'];
 // clé de tri : date si connue, sinon ordre phase / journée
 export const cle = m => m.date ? m.date : `0-${m.competition === 'COUPE' ? 9 : PHASES.indexOf(m.phase)}-${String(Math.max(0, (m.competition === 'COUPE' ? CODES_COUPE : CODES).indexOf(m.code))).padStart(2, '0')}`;

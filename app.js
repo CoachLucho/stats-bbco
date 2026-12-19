@@ -30,7 +30,6 @@ const app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = x => (x == null || isNaN(x)) ? '–' : (Math.round(x * 10) / 10).toLocaleString('fr-FR');
 const pct = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
-const pc1 = x => x == null ? '–' : Math.round(100 * x) + ' %';
 const clone = o => JSON.parse(JSON.stringify(o));
 // ---------------- saisons ----------------
 // Les données sans champ « saison » appartiennent à la saison 2026-2027 (première saison de l'appli).
@@ -136,8 +135,6 @@ function demarrer(u) {
       if (!demarrer.co) { demarrer.co = 1; F.setDoc(F.doc(db, 'acces', mail), { derniereCo: new Date().toISOString() }, { merge: true }).catch(() => { }); }
       render(); return;
     }
-    // ancien « lecteur » (avant les fiches d'accès) : tout en lecture, en attendant que le propriétaire ouvre l'appli
-    try { const l = await F.getDoc(F.doc(db, 'lecteurs', mail)); if (l.exists()) { st.moi = { email: mail, equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [], ancien: true }; st.role = 'membre'; if (sigAcces !== 'ancien') { sigAcces = 'ancien'; abonnerDonnees(); } render(); return; } } catch (e) { }
     // accès automatique préparé par le propriétaire pour cette adresse : la fiche est copiée telle quelle (une seule tentative)
     if (!demarrer.auto) { demarrer.auto = 1; try { const ia = await F.getDoc(F.doc(db, 'invitAuto', mail)); if (ia.exists() && ia.data().fiche) { await F.setDoc(F.doc(db, 'acces', mail), ia.data().fiche); return; } } catch (e) { console.warn('accès automatique', e); } }
     stopData(); sigAcces = ''; st.moi = null; st.role = 'attente'; render();
@@ -425,10 +422,11 @@ function minutesOK(m) {
 
 // ---------------- à traiter ----------------
 // tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
-const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', tir: 'Tirs à vérifier', sansJoueur: 'Actions sans joueur', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
+const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', fp: 'Écart de fautes provoquées avec la feuille', tir: 'Tirs à vérifier', sansJoueur: 'Actions sans joueur', deuxJoueurs: 'Actions avec plusieurs joueurs', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
 const ORDRE_TACHE = Object.keys(TYPES_TACHE);
-// pertes de balle sans type : toujours signalées (on peut seulement ignorer une ligne précise, pas tout le type)
-const TACHE_TOUJOURS = ['perteSansType'];
+// toutes les tâches peuvent être ignorées : une par une, par type sur un match, ou par type sur tous les matchs
+const TACHE_TOUJOURS = [];
+const TACHES_EV = ['tir', 'perteSansType', 'sansJoueur', 'deuxJoueurs']; // tâches liées à une action (ligne du CSV)
 const ignoree = (m, x) => !!((!TACHE_TOUJOURS.includes(x.k) && (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k])) || m.ignores?.[x.key]);
 function aTraiter(m, tout = false) {
   const out = [];
@@ -438,7 +436,10 @@ function aTraiter(m, tout = false) {
   }
   if (m.source !== 'excel' && m.events) {
     for (const c of S.controles(m.events, m.roles || {})) if (c.type === 'tir' || c.type === 'perteSansType' || c.type === 'sansJoueur') out.push({ k: c.type, key: c.type + ':' + c.i, i: c.i, msg: c.msg });
+    // une action avec 2 joueurs ou plus compte pour chacun (somme des joueurs > total de l'équipe)
+    m.events.forEach((ev, i) => { const pl = ev.t.filter(t => (m.roles || {})[t]?.startsWith('j:')); if (pl.length > 1 && ['Attaque', 'Défense', 'Rebond'].includes(ev.c)) out.push({ k: 'deuxJoueurs', key: 'deuxJoueurs:' + i, i, msg: `${pl.length} joueurs sur la même action (${pl.join(' + ')}) : elle compte pour chacun` }); });
     const e = m.stats?.equipe, o = m.officiel || {};
+    if (e && o.fautesAdv != null && e.fpTags != null && e.fpTags !== o.fautesAdv && !m.partiel) out.push({ k: 'fp', key: 'fp', msg: `Fautes provoquées : ${e.fpTags} dans les tags (fautes et lancers francs obtenus en attaque), ${o.fautesAdv} sur la feuille de match (fautes de l’adversaire). Une faute adverse commise pendant qu’il attaque (passage en force…) peut expliquer un écart : ignorez alors la tâche.` });
     if (e && o.ptsNous != null && !m.ecartOk && m.partiel) { // vidéo partielle : score comparé sur les quart-temps filmés seulement
       const qs = (m.partiel.qt || []).map(q => o.qt?.[q - 1]);
       if (qs.length && qs.every(Boolean)) { const n = qs.reduce((a, q) => a + q.n, 0), x = qs.reduce((a, q) => a + q.e, 0), lib = m.partiel.qt.map(q => QT_LIB[q - 1]).join(' + ');
@@ -511,7 +512,6 @@ function vMatchs() {
 }
 
 // ---------------- vue : import ----------------
-const optsH = (arr, v) => arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
 function vImport() {
   const f = st.files || {}, nb = st.lot?.fichiers.length;
   const cib = f.cible && st.cal.find(x => x.id === f.cible);
@@ -640,7 +640,8 @@ function vDraft(m) {
   return h;
 }
 function issuesHtml(m, items, ign = false) {
-  items = items || aTraiter(m).filter(x => x.k === 'tir' || x.k === 'perteSansType' || x.k === 'sansJoueur');
+  items = items || aTraiter(m).filter(x => TACHES_EV.includes(x.k));
+  const roles = m.roles || {};
   const jCols = Object.keys(m.roles || {}).filter(k => m.roles[k]?.startsWith('j:')).map(k => ({ k, j: jById(m.roles[k].slice(2)) }));
   // joueurs du match sans colonne dans le CSV (aucun tag à leur nom) : proposés aussi, la colonne est créée au choix
   const avecCol = new Set(jCols.map(c => c.j?.id));
@@ -653,6 +654,7 @@ function issuesHtml(m, items, ign = false) {
     let act = '';
     if (!ign && x.k === 'tir') act = ev.t.filter(t => ['r2m', 'r2r', 'r3m', 'r3r'].includes(roles[t])).map(t => `<button class="mini" data-act="keepShot" data-i="${x.i}" data-t="${esc(t)}">Garder « ${esc(t)} »</button>`).join(' ');
     if (!ign && x.k === 'perteSansType') act = `<select data-totype="${x.i}"><option value="">Type de perte…</option>${typeCols.map(t => `<option>${esc(t)}</option>`).join('')}</select>`;
+    if (!ign && x.k === 'deuxJoueurs') act = ev.t.filter(t => roles[t]?.startsWith('j:')).map(t => `<button class="mini" data-act="keepJ" data-i="${x.i}" data-t="${esc(t)}">Garder seulement « ${esc(t)} »</button>`).join(' ');
     if (!ign && x.k === 'sansJoueur') act = `<select data-tojoueur="${x.i}"><option value="">Joueur…</option>${jCols.map(c => `<option value="${esc(c.k)}">${c.j ? esc((c.j.num != null ? '#' + c.j.num + ' ' : '') + nomJ(c.j)) : esc(c.k)}</option>`).join('')}</select>`;
     const b = enreg ? btnIgn(m, x, ign) : '';
     return `<div class="issue ${ign ? 'ignoree' : 'bad'} clic" data-ev="${x.i}" data-draft="${enreg ? '' : 1}" title="Toucher pour modifier l’action (même panneau que dans Événements)"><b>Ligne ${x.i + 2}</b> (${esc(ev.c)} · ${esc(ev.b)}) : ${esc(x.msg)}<div class="ev" style="margin:6px 0">${ev.t.map(t => `<span class="tag ${tagCls(t)}">${esc(t)}</span>`).join(' ')}</div><div class="row">${act}<span class="grow"></span>${b}</div></div>`;
@@ -1089,14 +1091,6 @@ function carteObj(o) {
   <div class="obj-v">${fmtObj(o.v, o.pc)}</div><div class="obj-c">objectif ${o.sens === 'min' ? '≥' : '≤'} ${o.c}${o.pc ? ' %' : ''}${o.ecart ? ` · <b>${o.ecart}</b>` : ''}</div>
 </div>`;
 }
-function objectifsHtml(m) {
-  const L = objectifsMatch(m), mes = L.filter(o => o.ok != null), n = mes.filter(o => o.ok).length;
-  const qt = (m.officiel?.qt || []).map((q, i) => q ? { i, n: q.n, e: q.e } : null).filter(Boolean);
-  const groupes = [...new Set(L.map(o => o.g))];
-  const qtHtml = qt.length ? `<div class="obj-qt"><span class="mut">Par quart-temps (marqués ≥ ${st.cfg.objectifs?.qtOff ?? OBJ_QT.off}, encaissés ≤ ${st.cfg.objectifs?.qtDef ?? OBJ_QT.def}) :</span>${qt.map(q => { const okO = q.n >= (st.cfg.objectifs?.qtOff ?? OBJ_QT.off), okD = q.e <= (st.cfg.objectifs?.qtDef ?? OBJ_QT.def); return `<span class="obj-q"><i>QT${q.i + 1}</i><b class="${okO ? 'qok' : 'qko'}">${q.n}</b>-<b class="${okD ? 'qok' : 'qko'}">${q.e}</b></span>`; }).join('')}</div>` : '';
-  return `<section class="grp large" style="margin-bottom:14px"><h4><span>Objectifs du match</span><span>${n} / ${mes.length} atteints</span></h4>
-  <div class="objs">${groupes.map(g => `<div class="obj-g"><div class="obj-gt">${esc(g)}</div><div class="obj-row">${L.filter(o => o.g === g).map(carteObj).join('')}</div></div>`).join('')}</div><p class="mut" style="padding:0 14px 12px;margin:0">Objectifs par quart-temps : liseré bleu (atteint) ou orange autour de chaque carton QT, en haut de la page (moitié gauche : points marqués ≥ ${qtObj('off')}, moitié droite : encaissés ≤ ${qtObj('def')}).</p></section>`;
-}
 function synthEquipe(m) {
   const e = m.stats.equipe, fr = x => x == null ? '–' : String(x);
   const ecTags = (o, t) => t != null && t !== o ? `${t} dans les tags` : '';
@@ -1110,7 +1104,6 @@ function synthEquipe(m) {
   }, fr, { pts: ecTags(e.pts, e.ptsTags), ptsAdv: ecTags(e.ptsAdv, e.ptsAdvTags), fp: ecTags(e.fp, e.fpTags), poss: e.possDef && e.possDef !== e.poss ? `${e.possDef} possessions adverses` : '' }, ob);
 }
 const xb = (e, html, extra = '') => `<span class="xb ${e || ''} ${extra}">${html}</span>`;
-const tFrac = (m, a, e) => `${xb(e, `${m}/${a}`, 'fr')}<small>${a ? Math.round(100 * m / a) + ' %' : '–'}</small>`;
 // tirs : « réussis / tentés » et pourcentage dans deux colonnes ; le jaune / rouge porte sur le pourcentage
 const pctT = (m, a) => a ? Math.round(100 * m / a) + ' %' : '–';
 // tentatives inconnues (match sans CSV : feuille et résumé seulement) : les réussis s'affichent, les tentés et le % sont « – »
@@ -1333,8 +1326,8 @@ function traiterHtml(m) {
     const L = actifs.filter(x => x.k === k); if (!L.length) continue;
     h += `<div class="card tache"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">${esc(TYPES_TACHE[k])} <span class="pill">${L.length}</span></h3>
       ${TACHE_TOUJOURS.includes(k) ? '<span class="mut">à renseigner dans Événements ou ici, ligne par ligne</span>' : `<button class="mini ghost" data-act="ignType" data-k="${k}" data-on="1" data-id="${esc(m.id)}">${L.length > 1 ? `Ignorer les ${L.length} sur ce match` : 'Ignorer sur ce match'}</button>
-      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button>`}${['tir', 'perteSansType', 'sansJoueur'].includes(k) ? `<button class="mini" data-act="tacheEv" data-k="${k}" data-id="${esc(m.id)}">Ouvrir dans Événements</button>` : ''}</div>`;
-    if (k === 'tir' || k === 'perteSansType' || k === 'sansJoueur') {
+      <button class="mini ghost" data-act="ignTypeTous" data-k="${k}" data-on="1">Ignorer sur tous les matchs</button>`}${TACHES_EV.includes(k) ? `<button class="mini" data-act="tacheEv" data-k="${k}" data-id="${esc(m.id)}">Ouvrir dans Événements</button>` : ''}</div>`;
+    if (TACHES_EV.includes(k)) {
       const corps = issuesHtml(m, L);
       h += L.length > 10 ? `<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Afficher les ${L.length} lignes une par une</summary>${corps}</details>` : `<div style="margin-top:10px">${corps}</div>`;
     } else if (k === 'score') h += `<div class="issue bad" style="margin-top:10px">${L.map(x => esc(x.msg)).join('<br>')}<div class="row" style="margin-top:8px"><button class="mini" data-act="tab" data-k="events" data-id="${esc(m.id)}">Corriger dans les événements</button><button class="mini ghost" data-act="ecartOk" data-id="${esc(m.id)}">Accepter l’écart</button></div></div>`;
@@ -1454,7 +1447,7 @@ function evEditor(m, draft) {
   const boutons = evF.c ? BTN[evF.c] : [...new Set(m.events.map(e => e.b))];
   if (evF.b && !boutons.includes(evF.b)) evF.b = '';
   // actions à traiter (tirs à vérifier, pertes sans type, actions sans joueur) : bouton « À traiter » ou raccourci depuis l'onglet À traiter
-  const TL = ['tir', 'perteSansType', 'sansJoueur'], aT = aTraiter(m).filter(x => TL.includes(x.k)), motif = {};
+  const TL = TACHES_EV, aT = aTraiter(m).filter(x => TL.includes(x.k)), motif = {};
   for (const x of aT) (motif[x.i] = motif[x.i] || []).push(x.k);
   const tache = evF.k && evF.km === m.id ? new Set(aT.filter(x => evF.k === 'tout' || x.k === evF.k).map(x => x.i)) : null;
   const list = m.events.map((e, i) => ({ e, i })).filter(({ e, i }) => (!tache || tache.has(i)) && (!evF.c || e.c === evF.c) && (!evF.b || e.b === evF.b) && (!evF.j || e.t.includes(evF.j)) && (!evF.t || e.t.includes(evF.t)) && (!evF.g || e.t.some(t => tagCls(t) === evF.g)));
@@ -1744,10 +1737,8 @@ function pertesSaison(ms, e) {
   return barrePertes(ms) + basculeMT() + intro + pertesVue({ pb, bg }, { pb: e.tot.pb, bg: e.tot.bg }, ob, '', tot ? 1 : Math.max(1, typ.length), tot ? 1 : e.n, !tot);
 }
 // ---------------- vue : comparer ----------------
-const MET_EQ = [['Points marqués', e => e.pts], ['Points encaissés', e => e.ptsAdv, 1], ['Encaissés jeu rapide', e => e.ptsJR, 1], ['Rendement off.', e => e.rendOff], ['Rendement déf.', e => e.rendDef, 1], ['% 2 pts', e => e.tot.a2 ? e.tot.m2 / e.tot.a2 : null, 0, 1], ['% 3 pts', e => e.tot.a3 ? e.tot.m3 / e.tot.a3 : null, 0, 1], ['% LF', e => e.tot.lfa ? e.tot.lfm / e.tot.lfa : null, 0, 1], ['Rebonds déf.', e => e.avg.rd], ['% rebonds déf.', e => e.rdPct, 0, 1], ['Rebonds off.', e => e.avg.ro], ['% rebonds off.', e => e.roPct, 0, 1], ['Ballons gagnés', e => e.avg.bg], ['Balles perdues', e => e.avg.pb, 1], ['PB par possession', e => e.pbPoss, 1], ['Fautes provoquées', e => e.avg.fp], ['Éval', e => e.ev]];
 const MET_J = [['pts', 'Points', a => a.pts], ['ev', 'Éval', a => a.ev], ['sec', 'Minutes', a => a.sec, 0, 0, 1], ['p2', '% 2 pts', a => a.tot.a2 ? a.tot.m2 / a.tot.a2 : null, 0, 1], ['p3', '% 3 pts', a => a.tot.a3 ? a.tot.m3 / a.tot.a3 : null, 0, 1], ['lf', '% LF', a => a.tot.lfa ? a.tot.lfm / a.tot.lfa : null, 0, 1], ['rd', 'Rebonds déf.', a => a.avg.rd], ['ro', 'Rebonds off.', a => a.avg.ro], ['bg', 'Ballons gagnés', a => a.avg.bg], ['pb', 'Balles perdues', a => a.avg.pb, 1], ['fp', 'Fautes provoquées', a => a.avg.fp]];
 const fmtV = (v, isPct, isMin) => v == null ? '–' : isPct ? Math.round(v * 100) + ' %' : isMin ? mmss(v) : n1(v);
-function evolTd(a, b, inv) { const p = S.progression(a, b); if (p == null) return '<td>–</td>'; const good = inv ? p < 0 : p > 0; return `<td class="${Math.abs(p) < .005 ? '' : good ? 'up' : 'down'}">${p > 0 ? '+' : ''}${Math.round(p * 100)} %</td>`; }
 const advNorm = s => S.norm(s).replace(/BASKETBALL|BASKET|UNIONSPORTIVE|US|BC|CLUB/g, '');
 function adversaires(ms) { const m = new Map(); for (const x of ms) if (x.adversaire) { const k = advNorm(x.adversaire); if (!m.has(k)) m.set(k, x.adversaire); } return [...m.entries()]; }
 // ===== tableaux comparatifs : statistiques en colonnes, une ligne par sélection / joueur / match
@@ -2383,7 +2374,6 @@ async function calculerTrajets() {
     saveCfg(); render(); toast(`${n} trajet(s) calculé(s) sur ${cibles.size}${na ? ` · ${na} adresse(s) trouvée(s)` : ''}`);
   } catch (e) { console.error(e); toast('Calcul impossible (connexion ?) : saisissez les minutes à la main'); }
 }
-const salleDe = c => c.lieu || (c.domicile ? st.cfg.salleDom : st.cfg.salles?.[advNorm(c.adversaire || '')]) || '';
 function vCalendrier() {
   const rows = st.cal.filter(c => st.comp === 'ALL' || (c.competition || 'REG') === st.comp);
   const ed = canEdit(), auj = new Date().toLocaleDateString('fr-CA');
@@ -2812,6 +2802,7 @@ document.addEventListener('click', async ev => {
     case 'cdepl': { const ks = d.ids.split(',').filter(Boolean).map(id => d.cle + '|' + id), tous = ks.every(k => ouvert.has(k)); ks.forEach(k => tous ? ouvert.delete(k) : ouvert.add(k)); render(); break; }
     case 'cmet': st.cmp.met = d.k; render(); break;
     case 'cjs': { const L = st.cmp.js || []; st.cmp.js = !d.id ? [] : L.includes(d.id) ? L.filter(x => x !== d.id) : [...L, d.id]; render(); break; }
+    case 'keepJ': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !r[x]?.startsWith('j:') || x === d.t); afterEdit(m); break; }
     case 'keepShot': { const m = curMatch(); const e = m.events[+d.i]; const r = m.roles; e.t = e.t.filter(x => !['r2m', 'r2r', 'r3m', 'r3r'].includes(r[x]) || x === d.t); afterEdit(m); break; }
     case 'ignX': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignores = { ...(m.ignores || {}) }; if (d.on === '1') m.ignores[d.key] = 1; else delete m.ignores[d.key]; saveMatch(m); render(); break; }
     case 'ignType': { const m = st.matchs.find(x => x.id === d.id); if (!m) break; m.ignTypes = { ...(m.ignTypes || {}) };
@@ -2862,8 +2853,6 @@ document.addEventListener('click', async ev => {
       ecrire('calendrier/' + c.id, c); st.cal.push(c); lierCalendrier(c); toast('Ajouté au calendrier'); render(); break;
     }
     case 'calDel': effacer('calendrier/' + d.id); break;
-    case 'lectAdd': { const e = ($('#lect').value || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)) { toast('Adresse invalide'); break; } ecrire('lecteurs/' + e, { ajoute: new Date().toISOString() }); toast('Accès donné à ' + e); break; }
-    case 'lectDel': effacer('lecteurs/' + d.e); break;
     case 'backup': {
       const data = { version: 2, exporte: new Date().toISOString(), config: st.cfg, joueurs: st.all.j, matchs: st.all.m, calendrier: st.all.c, entrainement: { config: st.ent.cfg, seances: st.ent.seances }, acces: { personnes: st.acc.personnes, profils: st.acc.profils, invitations: st.acc.invitations }, nm3: { config: st.n3.cfg, joueurs: st.n3.joueurs, calendrier: st.n3.cal, matchs: st.n3.matchs.map(({ stats, ...m }) => m) } };
       const u = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = `sauvegarde-stats-bbco-${new Date().toLocaleDateString('fr-CA')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); break;

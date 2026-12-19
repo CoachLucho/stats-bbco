@@ -29,7 +29,6 @@ function index() {
 const couleurFam = (f, i) => f.coul || COULEURS[i % COULEURS.length];
 const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c); if (m) { const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; } const r = /(\d+),\s*(\d+),\s*(\d+)/.exec(c); return r ? [+r[1], +r[2], +r[3]] : [136, 136, 136]; };
 // k > 0 : vers le blanc ; k < 0 : vers le noir
-const melange = (c, k) => { const [r, g, b] = rgb(c), m = x => Math.round(k >= 0 ? x + (255 - x) * k : x * (1 + k)); return `rgb(${m(r)},${m(g)},${m(b)})`; };
 const hsl = c => { const m = /hsl\((-?\d+),(\d+)%,(\d+)%\)/.exec(c); if (m) return [+m[1], m[2] / 100, m[3] / 100]; let [r, g, b] = rgb(c).map(x => x / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; if (mx === mn) return [0, 0, l]; const d = mx - mn, sa = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, sa, l]; };
 const texteSur = c => { const m = /hsl\((-?\d+),(\d+)%,(\d+)%\)/.exec(c); if (m) return +m[3] > 58 ? '#222' : '#fff'; return texteSurRgb(c); };
 const texteSurRgb = c => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#222' : '#fff'; };
@@ -231,7 +230,6 @@ function aValider() { // exercices proposés, pas encore validés, regroupés pa
     if ((x.desc + x.obj + x.evo + x.focus).length > (g.ex.desc + g.ex.obj + g.ex.evo + g.ex.focus).length) { g.ex = x; g.sid = s.id; g.i = i; } });
   return Object.values(G).sort((a, b) => b.min - a.min);
 }
-export const nbAValider = () => aValider().length;
 
 // ---------- graphiques (SVG) ----------
 function donut(L, tot, actif, vrai = tot) {

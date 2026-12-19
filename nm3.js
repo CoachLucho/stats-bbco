@@ -145,7 +145,6 @@ const INDR = [['t', 'Tirs'], ['t3', '3 pts'], ['lf', 'LF']];
 const fr = (x, k) => x[k + 'a'] != null ? `${x[k + 'm'] ?? 0}/${x[k + 'a']}` : '';
 const lib = m => `${m.journee || ''} · ${m.adversaire || ''}`;
 const res = m => m.score && m.score.nous != null && m.score.eux != null ? (m.score.nous > m.score.eux ? 'V' : m.score.nous < m.score.eux ? 'D' : 'N') : '';
-const calDe = m => N().cal.find(c => c.id === m.id);
 // logos des adversaires (Réglages NM3) : clé = nom du club sans le numéro d'équipe (« - 1 », « - 2 »)
 export const cleAdv = a => norm(String(a || '').replace(/\s*-\s*\d+\s*$/, ''));
 const initiales = a => String(a || '?').replace(/\s*-\s*\d+\s*$/, '').replace(/^(IE|AL|AS|CJF|GCO|ASPTT)\s*-?\s*/i, '').split(/[\s'’-]+/).filter(w => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');

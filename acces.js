@@ -249,11 +249,20 @@ function vInviter(profils) {
     ${a.msgVoir ? `<p class="lab" style="margin:12px 0 4px">Aperçu (pour « Marie »)</p><pre class="acc-msg">${esc(messageInvitation('Marie', a.msgEd ?? modele()))}</pre>` : ''}</div>`;
 }
 const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
+// « Annuler » une ligne du journal : seulement là où son auteur avait le droit d'écrire (matchs, séances…), jamais sur les accès ni les réglages.
+// La ligne est écrite par l'appareil de cette personne : sans ce contrôle, une ligne fabriquée ferait écrire n'importe quoi par le compte du propriétaire.
+const DROITS_CHEMIN = { matchs: ['csvU18', 'emarqueU18', 'evU18'], joueurs: ['csvU18'], nm3_matchs: ['csvNM3', 'evNM3', 'statsNM3'], nm3_joueurs: ['csvNM3'], seances: ['seances'], schemas: ['seances'], 'config/entrainement': ['seances'] };
+function annulable(j) {
+  const c = String(j?.chemin || ''), seg = c.split('/'); if (seg.length !== 2 || !seg[1]) return false;
+  const L = DROITS_CHEMIN[c === 'config/entrainement' ? c : seg[0]]; if (!L) return false;
+  const p = (A().personnes || []).find(x => x.email === String(j.qui || '').toLowerCase());
+  return !!p && L.some(d => (p.droits || []).includes(d));
+}
 function vJournal(L) {
   if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune modification faite par d’autres personnes. Chaque modification faite par quelqu’un à qui vous avez donné un droit apparaîtra ici (qui, quand, quoi), avec la possibilité de l’annuler.</p></div>';
   return `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Quand</th><th class="g">Qui</th><th class="g">Quoi</th><th></th></tr></thead><tbody>${L.slice(0, 300).map(j => `<tr class="${j.annule ? 'acc-off' : ''}"><td>${esc(new Date(j.quand).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td class="nom">${esc(j.nom || j.qui)}<small>${esc(j.qui)}</small></td>
     <td>${esc(LIB_COLL[j.chemin.split('/')[0]] || j.chemin.split('/')[0])} <b>${esc(j.chemin.split('/')[1] || '')}</b> · ${esc(j.action)}${j.champs?.length ? `<small>${esc(j.champs.join(', '))}</small>` : ''}</td>
-    <td>${j.annule ? '<span class="mut">annulé</span>' : `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>`}</td></tr>`).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet le document tel qu’il était juste avant cette modification (les modifications faites ensuite sur le même document sont aussi perdues).</p>`;
+    <td>${j.annule ? '<span class="mut">annulé</span>' : annulable(j) ? `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>` : '<span class="mut" title="Annulation possible seulement là où cette personne a un droit de modification">—</span>'}</td></tr>`).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet le document tel qu’il était juste avant cette modification (les modifications faites ensuite sur le même document sont aussi perdues). Par sécurité, il n’apparaît que là où la personne a un droit de modification (matchs, séances…).</p>`;
 }
 
 // ---------- actions du propriétaire ----------
@@ -312,7 +321,7 @@ export function clic(d) {
     case 'accProfilNew': { const p = { id: 'p' + Date.now().toString(36), nom: 'Nouveau profil', equipes: ['U18'], saisons: [], verrous: [], masques: [], droits: [] }; H.ecrire('profils/' + p.id, p); a.profils.push(p); a.profil = p.id; H.render(); return true; }
     case 'accProfilSuppr': { const p = a.profils.find(x => x.id === d.k); if (!p || !confirm(`Supprimer le profil « ${p.nom} » ? Les fiches déjà créées gardent leurs réglages.`)) return true; H.effacer('profils/' + p.id); a.profil = null; H.render(); return true; }
     case 'accProfilTous': { const p = a.profils.find(x => x.id === d.k), L = a.personnes.filter(q => q.profil === d.k); if (!p || !confirm(`Appliquer le profil « ${p.nom} » aux ${L.length} personne(s) qui l’ont ? Leurs ajustements individuels seront remplacés.`)) return true; for (const q of L) { Object.assign(q, depuisProfil(p), { modifie: false, profilNom: p.nom }); ecrireAcces(q); } H.toast(`${L.length} fiche(s) mise(s) à jour`); H.render(); return true; }
-    case 'accAnnuler': { const j = a.journal.find(x => x.id === d.k); if (!j || !confirm('Remettre ce document tel qu’il était avant cette modification ?')) return true; if (j.avant == null) H.effacer(j.chemin); else H.ecrire(j.chemin, j.avant); H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée'); return true; }
+    case 'accAnnuler': { const j = a.journal.find(x => x.id === d.k); if (!j || !annulable(j)) { H.toast('Annulation impossible pour cette ligne'); return true; } if (!confirm('Remettre ce document tel qu’il était avant cette modification ?')) return true; if (j.avant == null) H.effacer(j.chemin); else H.ecrire(j.chemin, j.avant); H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée'); return true; }
   }
   return false;
 }
