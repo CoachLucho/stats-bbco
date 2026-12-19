@@ -297,6 +297,16 @@ const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/'
 function annuler() { if (!canEdit()) return; const g = histo.annul.pop(); if (!g) { toast('Rien à annuler'); return; } appliquer(g.ops, 'annul'); histo.retab.push(g); majHisto(); toast('Annulé : ' + libEtape(g)); }
 function retablir() { if (!canEdit()) return; const g = histo.retab.pop(); if (!g) { toast('Rien à rétablir'); return; } appliquer(g.ops, 'retab'); g.t = 0; histo.annul.push(g); majHisto(); toast('Rétabli : ' + libEtape(g)); }
 function majHisto() { const a = $('#h-annul'), r = $('#h-retab'), z = $('footer .histo'); if (z) z.hidden = !st.user || !canEdit(); if (a) { a.disabled = !histo.annul.length; a.title = histo.annul.length ? 'Annuler (Ctrl+Z) : ' + libEtape(histo.annul[histo.annul.length - 1]) : 'Rien à annuler'; } if (r) { r.disabled = !histo.retab.length; r.title = histo.retab.length ? 'Rétablir (Ctrl+Y) : ' + libEtape(histo.retab[histo.retab.length - 1]) : 'Rien à rétablir'; } }
+// flèches ← → : match précédent / suivant (page d'un match, U18 ou NM3), sauf pendant la saisie dans une case
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if ($('#dlg')?.open) return;
+  const [v, id] = route(); if (v !== 'm' && v !== 'n') return;
+  const L = v === 'm' ? st.matchs.map(m => m.id) : [...(st.n3.matchs || [])].filter(m => !m.virtuel).sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(m => m.id);
+  const i = L.indexOf(id), j = i + (e.key === 'ArrowRight' ? 1 : -1); if (i < 0 || j < 0 || j >= L.length) return;
+  e.preventDefault(); location.hash = v + '-' + L[j]; scrollTo(0, 0);
+});
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = (e.key || '').toLowerCase();
   if (k !== 'z' && k !== 'y') return;
@@ -355,7 +365,7 @@ ACC.init({ st, esc, toast, frDate, ecrire, effacer, render: () => render(), user
   motDePasse: e => U.sendPasswordResetEmail(auth, e).then(() => toast('E-mail envoyé à ' + e + ' : il choisit lui-même son nouveau mot de passe'), er => toast('Envoi impossible : ' + msgAuth(er))),
   ecrireDemande: (e, d) => F.setDoc(F.doc(db, 'demandes', e), d) });
 ENT.init({ st, esc, toast, canEdit, peut, ecrire, effacer, render: () => render(), frDate, zipLib: () => zipLib(), saison: () => saisonActive(), equipe: () => st.cfg.equipe || 'U18', lireDoc: async chemin => { const [c, id] = chemin.split('/'); const x = await F.getDoc(F.doc(db, c, id)); return x.exists() ? x.data() : null; } });
-N3.init({ st, esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
+N3.init({ st, lirePdfs: f => lirePdfs(f), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
 function sched() {
@@ -443,8 +453,8 @@ function minutesOK(m) {
 // tâches « À traiter » : chacune a une clé stable ; on peut en ignorer une, un type sur un match, ou un type sur tous les matchs
 const TYPES_TACHE = { csv: 'CSV Donkidunk manquant', score: 'Écart de score avec la feuille', fp: 'Écart de fautes provoquées avec la feuille', tir: 'Tirs à vérifier', sansJoueur: 'Actions sans joueur', deuxJoueurs: 'Actions avec plusieurs joueurs', perteSansType: 'Pertes de balle sans type', minutes: 'Temps de jeu', absence: 'Raisons d’absence' };
 const ORDRE_TACHE = Object.keys(TYPES_TACHE);
-// toutes les tâches peuvent être ignorées : une par une, par type sur un match, ou par type sur tous les matchs
-const TACHE_TOUJOURS = [];
+// pertes de balle sans type : toujours à traiter (on peut ignorer une ligne précise, pas tout le type) ; les autres tâches s'ignorent aussi par type
+const TACHE_TOUJOURS = ['perteSansType'];
 const TACHES_EV = ['tir', 'perteSansType', 'sansJoueur', 'deuxJoueurs']; // tâches liées à une action (ligne du CSV)
 const ignoree = (m, x) => !!((!TACHE_TOUJOURS.includes(x.k) && (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k])) || m.ignores?.[x.key]);
 function aTraiter(m, tout = false) {
@@ -483,6 +493,7 @@ function aTraiter(m, tout = false) {
 function candidatsFP(m) {
   const R = m.roles || {}, aTypes = Object.values(R).includes('to'), out = [];
   m.events.forEach((ev, i) => { if (ev.c !== 'Défense') return; const tos = ev.t.filter(t => R[t] === 'to'); if (!ev.t.some(t => R[t] === 'perte') && !tos.length) return;
+    if (tos.some(t => /faute\s*off/i.test(t))) return; // déjà notée « Faute offensive » : elle compte comme faute provoquée
     if (tos.some(t => /autre/i.test(t)) || (!aTypes && !tos.length)) out.push(i); });
   return out;
 }

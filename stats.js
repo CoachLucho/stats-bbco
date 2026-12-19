@@ -117,6 +117,8 @@ export function statsMatch(m) {
       possDef++;
       addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
       for (const id of pl) { const s = jl(id); if (rr.perte) s.bg++; }
+      // type de perte « Faute offensive » sur un ballon gagné : faute provoquée pour l'équipe et pour le joueur de l'action
+      if (tos.some(t => /faute\s*off/i.test(t))) { eq.fp++; for (const id of pl) jl(id).fp++; }
       const f = def[e.b] = def[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
       // défenses de zone : seulement les tags de rôle « système de défense » (ex. 1-3-1)
       for (const s of sysD) ajoute(defSys[s] = defSys[s] || forme(), rr, foul);

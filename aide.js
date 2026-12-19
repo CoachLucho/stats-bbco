@@ -13,7 +13,7 @@ const D = {
   ro: ['Rebonds offensifs (%)', 'Nos rebonds offensifs ÷ nos tirs ratés (2 et 3 pts).', 'La part de nos tirs ratés que l’équipe reprend.'],
   bgpb: ['Rendement BG / PB', 'Ballons gagnés ÷ balles perdues.', '1,00 = autant de ballons gagnés que perdus. Au-dessus de 1, l’équipe gagne plus de ballons qu’elle n’en perd.'],
   pbPoss: ['Balles perdues par possession', 'Balles perdues ÷ possessions.', 'La part des attaques qui se terminent par une perte de balle (0,20 = une attaque sur cinq).'],
-  fp: ['Fautes provoquées', 'Équipe : fautes de l’adversaire sur la feuille de match. Joueur : tag « Faute » ou lancers francs obtenus sur nos attaques (une par action).', 'L’agressivité vers le panier : chaque faute provoquée rapproche l’adversaire des pénalités.'],
+  fp: ['Fautes provoquées', 'Équipe : fautes de l’adversaire sur la feuille de match. Joueur : tag « Faute » ou lancers francs obtenus sur nos attaques (une par action), plus les ballons gagnés de type « Faute offensive ».', 'L’agressivité vers le panier : chaque faute provoquée rapproche l’adversaire des pénalités.'],
   jro: ['Marqués en jeu rapide', 'Points marqués sur les attaques « Transition » et « Surnombre ».', 'Ce que rapporte le jeu rapide, et sa part dans les points marqués.'],
   jrd: ['Encaissés sur jeu rapide', 'Points encaissés sur les attaques adverses qui ne sont pas du jeu placé.', 'Ce que l’adversaire marque en contre-attaque.'],
   c2: ['Encaissés en 2e chance', 'Points encaissés juste après un rebond offensif de l’adversaire.', 'Ce que coûtent les rebonds défensifs manqués.'],
@@ -40,10 +40,10 @@ const ligneDef = k => { const [t, c, s] = D[k]; return `<li><b>${esc(t)}</b> : $
 // ---------- bulle (légende ou explication) ----------
 let bulle = null;
 function fermerBulle() { if (bulle) { bulle.remove(); bulle = null; } }
-function ouvrirBulle(btn, html) {
+function ouvrirBulle(btn, html, larg = 400) {
   fermerBulle(); bulle = document.createElement('div'); bulle.className = 'bulle'; bulle.innerHTML = html; document.body.append(bulle);
-  const r = btn.getBoundingClientRect(), w = Math.min(560, innerWidth - 16); bulle.style.width = w + 'px';
-  let x = r.right + scrollX - w; if (x < scrollX + 8) x = scrollX + 8; bulle.style.left = x + 'px'; bulle.style.top = (r.bottom + scrollY + 6) + 'px';
+  const r = btn.getBoundingClientRect(), w = Math.min(larg, innerWidth - 16); bulle.style.width = w + 'px';
+  let x = btn.tagName === 'TH' ? r.left + scrollX + r.width / 2 - w / 2 : r.right + scrollX - w; x = Math.max(scrollX + 8, Math.min(x, scrollX + innerWidth - w - 8)); bulle.style.left = x + 'px'; bulle.style.top = (r.bottom + scrollY + 6) + 'px';
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.leg-b, .def-b');
@@ -52,10 +52,29 @@ document.addEventListener('click', e => {
     ouvrirBulle(b, html); bulle._src = b; return; }
   if (bulle && !e.target.closest('.bulle')) fermerBulle();
   if (e.target.closest('#b-compact')) { basculerCompact(); return; }
-  const th = e.target.closest('table.tri-ok > thead th'); if (th && !document.documentElement.classList.contains('vue-fiches')) trier(th);
+  const th = e.target.closest('table.tri-ok > thead th');
+  if (th && appuiFait) { appuiFait = false; return; } // appui long = explication, pas de tri
+  if (th && !document.documentElement.classList.contains('vue-fiches')) { if (bulle?._src === th) fermerBulle(); trier(th); }
 }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape') fermerBulle(); });
 let largeur = innerWidth; addEventListener('resize', () => { if (innerWidth !== largeur) { largeur = innerWidth; fermerBulle(); } });
+
+// ---------- abréviations des titres de colonnes ----------
+const defTh = th => ENTETES[th.textContent.trim().toUpperCase()];
+let survol = 0, appui = 0, appuiFait = false;
+document.addEventListener('mouseover', e => {
+  const th = e.target.closest?.('#app thead th'); clearTimeout(survol);
+  if (!th || !defTh(th) || matchMedia('(pointer: coarse)').matches) return;
+  survol = setTimeout(() => { if (th.matches(':hover')) { ouvrirBulle(th, `<ul>${ligneDef(defTh(th))}</ul>`, 320); bulle.classList.add('bulle-p'); bulle._src = th; } }, 350);
+});
+document.addEventListener('mouseout', e => { const th = e.target.closest?.('#app thead th'); if (th && bulle?._src === th && !th.contains(e.relatedTarget)) fermerBulle(); });
+document.addEventListener('touchstart', e => {
+  const th = e.target.closest?.('#app thead th'); appuiFait = false; clearTimeout(appui); if (!th || !defTh(th)) return;
+  appui = setTimeout(() => { appuiFait = true; ouvrirBulle(th, `<ul>${ligneDef(defTh(th))}</ul>`, 320); bulle.classList.add('bulle-p'); bulle._src = th; }, 500);
+}, { passive: true });
+document.addEventListener('touchend', () => clearTimeout(appui), { passive: true });
+document.addEventListener('touchmove', () => clearTimeout(appui), { passive: true });
+document.addEventListener('contextmenu', e => { if (e.target.closest?.('#app thead th') && appuiFait) e.preventDefault(); });
 
 // ---------- tri par en-tête ----------
 const tri = {}; let triHash = '';
@@ -93,9 +112,11 @@ function appliquer(t) {
 }
 function trier(th) {
   const t = th.closest('table'), i = [...th.parentNode.cells].indexOf(th), k = t.dataset.trik; if (!k) return;
-  const L = [...t.tBodies[0].rows].filter(r => !epingle(r)), texte = L.length && typeof valeur(L[0].cells[i]) === 'string';
-  const s = tri[k]; tri[k] = s && s.c === i ? { c: i, d: -s.d } : { c: i, d: texte ? 1 : -1 };
+  // 1er clic : du plus grand au plus petit (noms : de A à Z) ; 2e clic : l'inverse ; 3e clic : ordre d'origine ; puis on recommence
+  const L = [...t.tBodies[0].rows].filter(r => !epingle(r)), texte = L.length && typeof valeur(L[0].cells[i]) === 'string', d1 = texte ? 1 : -1;
+  const s = tri[k]; if (!s || s.c !== i) tri[k] = { c: i, d: d1 }; else if (s.d === d1) tri[k] = { c: i, d: -d1 }; else delete tri[k];
   [...t.tBodies[0].rows].forEach(r => [...r.cells].forEach(c => c.classList.remove('tri-col')));
+  if (!tri[k]) { const tb = t.tBodies[0], rows = [...tb.rows]; rows.filter(r => r._o != null).sort((a, b) => a._o - b._o).concat(rows.filter(epingle)).forEach(r => tb.append(r)); }
   appliquer(t);
 }
 
@@ -112,21 +133,11 @@ let rafE = 0; addEventListener('scroll', () => { if (!rafE) rafE = requestAnimat
 // ---------- légendes repliées et « ? » sur les chiffres calculés ----------
 const phrases = html => html.split(/(?<=[.;:])\s+(?=(?:<[^>]+>\s*)*[A-ZÀ-ÖØ-ÞÉ«★])/).map(x => x.trim()).filter(Boolean);
 function plier(app) {
-  const tables = [...app.querySelectorAll('table')];
   for (const p of app.querySelectorAll('p.leg-ext')) {
     const w = document.createElement('div'); w.className = 'leg-w';
     // explications des colonnes du tableau qui précède la légende
-    let t = p.previousElementSibling; while (t && !t.matches('table') && !t.querySelector?.('table')) t = t.previousElementSibling;
-    const tab = t?.matches('table') ? t : t?.querySelector('table'); const defs = tab ? colonnes(tab) : [];
-    w.innerHTML = `<button class="leg-b" type="button">? Légende${defs.length ? ' et calculs' : ''}</button><div hidden><b class="bulle-t">Légende</b><ul>${phrases(p.innerHTML).map(x => `<li>${x}</li>`).join('')}</ul>${defs.length ? `<b class="bulle-t">Calculs</b><ul>${defs.map(ligneDef).join('')}</ul>` : ''}</div>`;
-    p.replaceWith(w); if (tab) tab.dataset.legende = 1;
-  }
-  // tableau avec des colonnes calculées mais sans légende : bouton « ? Calculs »
-  for (const t of tables) {
-    if (t.dataset.legende || t.closest('#dlg, .bulle') || t.matches('.ev, .acc-t')) continue; const defs = colonnes(t); if (!defs.length) continue;
-    const bloc = t.closest('.scroll, .deco') || t; if (bloc.nextElementSibling?.classList.contains('leg-w')) continue;
-    const w = document.createElement('div'); w.className = 'leg-w'; w.innerHTML = `<button class="leg-b" type="button">? Calculs</button><div hidden><b class="bulle-t">Calculs</b><ul>${defs.map(ligneDef).join('')}</ul></div>`;
-    bloc.after(w); t.dataset.legende = 1;
+    w.innerHTML = `<button class="leg-b" type="button">? Légende</button><div hidden><ul class="leg-l">${phrases(p.innerHTML).map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+    p.replaceWith(w);
   }
   // « ? » à côté des libellés de chiffres calculés
   for (const el of app.querySelectorAll('span, b, div, h3, h4, .lab')) {
@@ -135,7 +146,6 @@ function plier(app) {
     el.insertAdjacentHTML('beforeend', `<button class="def-b" type="button" data-def="${k}" title="Comment c’est calculé">?</button>`);
   }
 }
-const colonnes = t => { const ks = []; for (const th of t.tHead?.rows[0]?.cells || []) { const k = ENTETES[th.textContent.trim().toUpperCase()]; if (k && !ks.includes(k)) ks.push(k); } return ks; };
 
 // ---------- affichage confortable / compact (retenu sur l'appareil) ----------
 const LSK = 'bbco-compact';
