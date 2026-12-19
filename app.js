@@ -191,7 +191,7 @@ function abonnerProprio() {
 const MSG_AUTH = {
   'auth/invalid-credential': 'e-mail ou mot de passe incorrect', 'auth/wrong-password': 'mot de passe incorrect', 'auth/user-not-found': 'aucun compte pour cet e-mail',
   'auth/invalid-email': 'adresse e-mail invalide', 'auth/too-many-requests': 'trop d’essais, réessayez dans quelques minutes', 'auth/network-request-failed': 'pas de connexion Internet',
-  'auth/weak-password': 'mot de passe trop court (6 caractères minimum)', 'auth/operation-not-allowed': 'la connexion par e-mail n’est pas encore activée dans Firebase',
+  'auth/weak-password': 'mot de passe trop court (8 caractères minimum)', 'auth/password-does-not-meet-requirements': 'mot de passe trop court (8 caractères minimum)', 'auth/operation-not-allowed': 'la connexion par e-mail n’est pas encore activée dans Firebase',
   'auth/popup-closed-by-user': 'fenêtre Google fermée avant la fin', 'auth/popup-blocked': 'fenêtre Google bloquée par le navigateur',
   'auth/requires-recent-login': 'reconnectez-vous avec Google puis recommencez', 'auth/credential-already-in-use': 'ce mot de passe est déjà lié à un autre compte',
   'auth/email-already-in-use': 'un compte existe déjà avec cet e-mail', 'auth/missing-email': 'saisissez l’e-mail'
@@ -217,7 +217,7 @@ async function creerCompte() {
   const mail = $('#sg-mail').value.trim().toLowerCase(), a = $('#sg-p1').value, b = $('#sg-p2').value, prenom = $('#sg-pr').value.trim(), nom = $('#sg-nom').value.trim(), message = $('#sg-msg').value.trim();
   if (!prenom || !nom) { toast('Indiquez votre prénom et votre nom'); return; }
   try { localStorage.setItem('bbco-qui', JSON.stringify({ email: mail, prenom, nom, message })); } catch (e) { }
-  if (a.length < 6) { toast('Mot de passe : 6 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
+  if (a.length < 8) { toast('Mot de passe : 8 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
   try { localStorage.setItem('bbco-mail', mail); } catch (e) { }
   try { const c = await U.createUserWithEmailAndPassword(auth, mail, a); st.creer = false; U.updateProfile(c.user, { displayName: prenom + ' ' + nom }).catch(() => { }); await U.sendEmailVerification(c.user, { url: location.origin + location.pathname }).catch(() => { }); }
   catch (e) { toast(e.code === 'auth/email-already-in-use' ? 'Un compte existe déjà avec cet e-mail : connectez-vous (ou « Mot de passe oublié »)' : 'Création impossible : ' + msgAuth(e)); }
@@ -233,7 +233,7 @@ async function oubli() {
 }
 async function definirMdp() {
   const a = $('#mdp1').value, b = $('#mdp2').value, u = auth.currentUser;
-  if (a.length < 6) { toast('6 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
+  if (a.length < 8) { toast('8 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
   const aMdp = u.providerData.some(x => x.providerId === 'password');
   const faire = () => aMdp ? U.updatePassword(u, a) : U.linkWithCredential(u, U.EmailAuthProvider.credential(u.email, a));
   try { await faire(); }
@@ -259,7 +259,7 @@ function vCompte() {
    <p class="mut">Connexion possible avec : ${[prov.includes('google.com') ? 'Google' : '', prov.includes('password') ? 'e-mail et mot de passe' : ''].filter(Boolean).join(' et ') || '—'}. Vous restez connecté sur cet appareil tant que vous ne cliquez pas sur « Se déconnecter ».</p></div>
   <div class="card"><h3>${prov.includes('password') ? 'Changer le mot de passe' : 'Créer un mot de passe pour le téléphone'}</h3>
    <p class="mut">La connexion Google peut échouer sur téléphone, surtout dans l’appli installée. Avec ce mot de passe, vous vous connectez partout avec <b>${esc(u?.email)}</b>, une seule fois par appareil.</p>
-   <div class="row"><label>Mot de passe<br><input id="mdp1" type="password" autocomplete="new-password" minlength="6"></label><label>Confirmation<br><input id="mdp2" type="password" autocomplete="new-password" minlength="6"></label><button data-act="mdp">Enregistrer</button></div></div>
+   <div class="row"><label>Mot de passe<br><input id="mdp1" type="password" autocomplete="new-password" minlength="8"></label><label>Confirmation<br><input id="mdp2" type="password" autocomplete="new-password" minlength="6"></label><button data-act="mdp">Enregistrer</button></div></div>
   <div class="row"><span class="grow"></span><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
 }
 // écritures : on n'attend pas le serveur (hors ligne, elles partent plus tard)
@@ -375,7 +375,7 @@ function render() {
     if (st.creer) { app.innerHTML = `<div class="card login"><h2>Créer mon compte</h2><p>Avec votre adresse e-mail habituelle (Gmail ou non). Un e-mail vous sera envoyé pour confirmer l’adresse ; votre demande d’accès partira ensuite vers l’entraîneur, qui la valide.</p>
       <form id="sg" style="gap:10px;display:flex;flex-direction:column;margin:12px 0"><div class="row" style="gap:10px"><label class="grow">Prénom<br><input id="sg-pr" autocomplete="given-name" required style="width:100%"></label><label class="grow">Nom<br><input id="sg-nom" autocomplete="family-name" required style="width:100%"></label></div>
       <label>Qui êtes-vous ? (facultatif)<br><input id="sg-msg" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><label>E-mail<br><input id="sg-mail" type="email" autocomplete="username" required style="width:100%"></label>
-      <label>Mot de passe (6 caractères minimum)<br><input id="sg-p1" type="password" autocomplete="new-password" minlength="6" required style="width:100%"></label><label>Confirmation<br><input id="sg-p2" type="password" autocomplete="new-password" minlength="6" required style="width:100%"></label>
+      <label>Mot de passe (8 caractères minimum)<br><input id="sg-p1" type="password" autocomplete="new-password" minlength="8" required style="width:100%"></label><label>Confirmation<br><input id="sg-p2" type="password" autocomplete="new-password" minlength="6" required style="width:100%"></label>
       <button type="submit">Créer mon compte</button></form><button class="ghost" data-act="creerX" style="width:100%">J’ai déjà un compte : me connecter</button></div>`;
       $('#sg').onsubmit = ev => { ev.preventDefault(); creerCompte(); }; return; }
     app.innerHTML = `<div class="card login"><h2>Connexion</h2><p>Vous ne vous connectez qu’une fois par appareil : la session est ensuite gardée.</p>
