@@ -197,6 +197,15 @@ export function aggEquipe(matchs) {
     if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
   }
   const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
+  // pour 100 possessions : seulement les matchs dont les possessions sont connues (marqués et stats offensives / possessions ;
+  // encaissés / possessions adverses)
+  const p100 = {}; { const sP = Z(), nP = Z(); let pO = 0, pD = 0, pM = 0, pA = 0, jrA = 0, c2A = 0, pDjr = 0, pDc2 = 0, evS = 0, pEv = 0;
+    for (const m of matchs) { const e = m.stats.equipe; if (!e.poss) continue; const pd = e.possDef || e.poss;
+      SUMK.forEach(k => { if (connu(e, k)) { sP[k] += e[k] || 0; nP[k] += e.poss; } });
+      pO += e.poss; pD += pd; pM += e.pts; pA += e.ptsAdv;
+      if (e.ptsJR != null) { jrA += e.ptsJR; pDjr += pd; } if (e.pts2c != null) { c2A += e.pts2c; pDc2 += pd; } if (e.ev != null) { evS += e.ev; pEv += e.poss; } }
+    SUMK.forEach(k => p100[k] = nP[k] ? 100 * sP[k] / nP[k] : null);
+    p100.pts = pO ? 100 * pM / pO : null; p100.ptsAdv = pD ? 100 * pA / pD : null; p100.ptsJR = pDjr ? 100 * jrA / pDjr : null; p100.pts2c = pDc2 ? 100 * c2A / pDc2 : null; p100.ev = pEv ? 100 * evS / pEv : null; }
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   // pertes par possession : seulement sur les matchs où les deux sont connus
   let pbP = 0; for (const m of matchs) { const e = m.stats.equipe; if (e.poss != null && e.pb != null) pbP += e.pb; }
@@ -204,7 +213,7 @@ export function aggEquipe(matchs) {
     n, nk, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: nPoss ? poss / nPoss : (n ? null : 0),
     rendOff: poss ? ptsP / poss : null, rendDef: possDef ? ptsAdvP / possDef : null,
     pbPoss: poss ? pbP / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
-    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv, nPoss, nJR: jr.length, n2c: c2.length
+    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv, nPoss, nJR: jr.length, n2c: c2.length, p100
   };
 }
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)

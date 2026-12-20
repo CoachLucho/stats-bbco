@@ -21,7 +21,8 @@ function cover(c, img, x, y, w, h, rad) {
 }
 function rond(c, img, cx, cy, r) {
   c.save(); c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 18; c.shadowOffsetY = 6; c.fillStyle = '#fff'; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.restore();
-  fit(c, img, cx - r * .62, cy - r * .7, r * 1.24, r * 1.4);
+  // logo agrandi au maximum dans le rond (les coins blancs de l'image sont rognés par le cercle)
+  c.save(); c.beginPath(); c.arc(cx, cy, r * .98, 0, 7); c.clip(); fit(c, img, cx - r * .75, cy - r * .84, r * 1.5, r * 1.7); c.restore();
 }
 const px = (k, n) => Math.round(n * k) + 'px';
 function cellVal(c, k, cx, y, v, big, small, smallFirst) {
