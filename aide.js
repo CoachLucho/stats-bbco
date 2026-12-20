@@ -61,6 +61,7 @@ document.addEventListener('click', e => {
     ouvrirBulle(b, html); bulle._src = b; return; }
   if (bulle && !e.target.closest('.bulle')) fermerBulle();
   if (e.target.closest('#b-compact')) { basculerCompact(); return; }
+  if (e.target.closest('#b-theme')) { basculerTheme(); return; }
   const th = e.target.closest('table.tri-ok > thead th');
   if (th && appuiFait) { appuiFait = false; return; } // appui long = explication, pas de tri
   if (th && !document.documentElement.classList.contains('vue-fiches')) { if (bulle?._src === th) fermerBulle(); trier(th); }
@@ -167,10 +168,16 @@ export const compact = () => { try { return localStorage.getItem(LSK) === '1'; }
 export function basculerCompact() { try { localStorage.setItem(LSK, compact() ? '0' : '1'); } catch (e) { } document.body.classList.toggle('compact', compact()); majBoutonCompact(); }
 function majBoutonCompact() { const b = document.querySelector('#b-compact'); if (b) b.textContent = compact() ? 'Affichage : compact' : 'Affichage : confortable'; }
 
+// ---------- mode clair / sombre (retenu sur l'appareil) ----------
+const LST = 'bbco-theme';
+export const sombre = () => { try { return localStorage.getItem(LST) === 'sombre'; } catch (e) { return false; } };
+function appliquerTheme() { document.documentElement.classList.toggle('sombre', sombre()); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sombre() ? '#121212' : '#b5121b'; const b = document.querySelector('#b-theme'); if (b) b.textContent = sombre() ? 'Mode : sombre' : 'Mode : clair'; }
+export function basculerTheme() { try { localStorage.setItem(LST, sombre() ? 'clair' : 'sombre'); } catch (e) { } appliquerTheme(); }
+
 // ---------- après chaque dessin de la page ----------
 export function apresRendu(app) {
   fermerBulle();
-  document.body.classList.toggle('compact', compact()); majBoutonCompact();
+  document.body.classList.toggle('compact', compact()); majBoutonCompact(); appliquerTheme();
   if (location.hash !== triHash) { for (const k in tri) delete tri[k]; triHash = location.hash; }
   plier(app);
   let n = 0;

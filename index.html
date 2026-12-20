@@ -176,7 +176,7 @@ section.cp{margin-bottom:16px}.cp-g{display:grid;grid-template-columns:repeat(4,
 @media (max-width:900px){.qs-cartes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
-<body>
+<body><script>try{if(localStorage.getItem("bbco-theme")==="sombre")document.documentElement.classList.add("sombre")}catch(e){}</script>
 <style>
 header{position:relative;flex:none;background:#a8111c url(img/entete.svg) center/cover;color:#fff;padding:16px 16px 0;padding-top:calc(16px + env(safe-area-inset-top))}
 header .in{max-width:1240px;margin:auto;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
@@ -325,16 +325,220 @@ html.vue-fiches #app table tbody tr.enf.dernier{border-bottom:2px solid var(--ro
 html.vue-fiches #app .ev tbody tr>*{color:inherit}
 @media(max-width:360px){html.vue-fiches #app table tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}}
 html.vue-fiches #app table tbody tr:has(>th[colspan]:only-child){display:block;background:var(--noir);border-color:var(--noir);padding:8px 12px;margin:16px 0 8px}html.vue-fiches #app table tbody tr>th[colspan]:only-child{color:#fff!important;font:700 12px "Sans"!important;letter-spacing:.14em;text-transform:uppercase;border-bottom:0!important}html.vue-fiches #app table tbody tr>th[colspan]:only-child::before{content:none}html.vue-fiches #app table tbody tr.manque{border-left:5px solid var(--rouge);background:#fff6f5}
-</style>
+/* SOMBRE-AUTO */
+html.sombre{color-scheme:dark;--gris:#121212;--bord:#3a3a3c;--texte:#ececec;--mut:#a8a8a8}
+html.sombre body{background:#121212;color:#ececec}
+html.sombre input,html.sombre select,html.sombre textarea{background:#2a2a2c;color:#ececec;border-color:#3a3a3c}
+html.sombre img,html.sombre canvas{color-scheme:light}
+html.sombre .ok,html.sombre .qs-c em{filter:brightness(1.5)}
+html.sombre nav a.on{background:#121212;color:#ff6b72}
+html.sombre .bloc{background:#1c1c1e;border:1px solid #333}
+html.sombre .tabs button.on,html.sombre .seg2 button.on,html.sombre .seg button.on{background:#ececec !important;border-color:#ececec;color:#141414 !important}
+html.sombre .tabs.per button{background:#1d1d1f;border-color:#3a3a3c;color:#ececec}
+html.sombre .tabs.per button.on{background:var(--rouge);border-color:var(--rouge);color:#fff}
+html.sombre .grp>h4,html.sombre thead th{background:#000}
+html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre .barre.double{background:#d8d8d8}html.sombre .tnoir{color:#ececec !important}
+:where(html.sombre) body{background:#242426;color:#ececec}
+:where(html.sombre) button.ghost{background:#1d1d1f}
+:where(html.sombre) input,:where(html.sombre) select,:where(html.sombre) textarea{background:#1d1d1f;border:1.5px solid #3a3a3c}
+:where(html.sombre) th,:where(html.sombre) td{border-bottom:1px solid #3a3a3c}
+:where(html.sombre) .card{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) tr.avenir td{color:#a8a8a8}
+:where(html.sombre) tr.avenir td b{color:#a8a8a8}
+:where(html.sombre) tr.manque{background:#242426}
+:where(html.sombre) .acc-auto{background:#242426}
+:where(html.sombre) .acc-inv-l{background:#52451e}
+:where(html.sombre) .lr .lr-l{border-top:1px solid #3a3a3c}
+:where(html.sombre) .acc-msg-ed{border:1.5px solid #3a3a3c}
+:where(html.sombre) .rg-al-l{border-top:1px solid #3a3a3c}
+:where(html.sombre) .acc-case{background:#242426}
+:where(html.sombre) .acc-t td small,:where(html.sombre) .acc-t td.nom small{color:#a8a8a8}
+:where(html.sombre) .acc-msg{background:#242426}
+:where(html.sombre) .btn-lien.ghost{background:#1d1d1f;color:#ececec;border:1.5px solid #3a3a3c}
+:where(html.sombre) .cmp-cote{background:#1d1d1f}
+:where(html.sombre) .ent-reg{border-top:1px solid #3a3a3c}
+:where(html.sombre) .ent-bloc{background:#1d1d1f}
+:where(html.sombre) .a-trait{background:#242426}
+:where(html.sombre) .ent-ov-b{background:#1d1d1f}
+:where(html.sombre) .ent-pw{background:#242426}
+:where(html.sombre) .ent-page{background:#1d1d1f;color:#ececec}
+:where(html.sombre) .ent-page .pg-tb{color:#a8a8a8;border-top:1px solid #3a3a3c}
+:where(html.sombre) .ent-page .hl{background:#85731e}
+:where(html.sombre) .ent-page .pg-img{background:#242426}
+:where(html.sombre) .ent-tiles>div{background:#1d1d1f}
+:where(html.sombre) .ent-tiles b{color:#ececec}
+:where(html.sombre) .ent-tiles span{color:#a8a8a8}
+:where(html.sombre) .ent-t tr[data-act]:hover td{background:#242426}
+:where(html.sombre) .barre{background:#242426}
+:where(html.sombre) .barre-s{background:#242426}
+:where(html.sombre) .ent-s td.nom small{color:#a8a8a8}
+:where(html.sombre) .ent-sl.on td{background:#242426}
+:where(html.sombre) .ent-ex td.nom small{color:#a8a8a8}
+:where(html.sombre) .th-chip{background:#1d1d1f}
+:where(html.sombre) .th-chip small{color:#a8a8a8}
+:where(html.sombre) .th-l{border-bottom:1px solid #3a3a3c}
+:where(html.sombre) .ent-arbre tr.niv0 td{border-top:1px solid #3a3a3c}
+:where(html.sombre) .btn-file.ghost{background:#1d1d1f}
+:where(html.sombre) .direct{background:#1d1d1f}
+:where(html.sombre) .direct.vif{background:#242426}
+:where(html.sombre) .direct .grow span{color:#a8a8a8}
+:where(html.sombre) .cov.c{background:#242426}
+:where(html.sombre) .cov.p{background:#ffff1e}
+:where(html.sombre) .cov.j{background:#242426}
+:where(html.sombre) .cov.r{background:#242426;color:#a8a8a8}
+:where(html.sombre) .n3-lg{border-bottom:1px solid #3a3a3c}
+:where(html.sombre) .n3-t tr.tot td{background:#242426}
+:where(html.sombre) .eq-b:hover{background:#242426}
+:where(html.sombre) #app .deco tbody tr:hover td.stk{background:#242426 !important}
+:where(html.sombre) .mj-eff tr.peu td.nom a{color:#a8a8a8}
+:where(html.sombre) .jf-i{border-bottom:1px solid #3a3a3c}
+:where(html.sombre) .pman-t tr.tot td{background:#242426}
+:where(html.sombre) .doc-a{background:#ffff1e}
+:where(html.sombre) .crop-b{background:#1d1d1f}
+:where(html.sombre) .crop-f{background:#242426}
+:where(html.sombre) .sais-m{background:#1d1d1f}
+:where(html.sombre) .sais-m button{color:#ececec}
+:where(html.sombre) .sais-m button:hover{background:#242426}
+:where(html.sombre) .sais-m .sais-n{border-top:1px solid #3a3a3c}
+:where(html.sombre) .vd-m{border:1px solid #3a3a3c;background:#1d1d1f;color:#ececec}
+:where(html.sombre) .pm-ch select{color:#ececec}
+:where(html.sombre) .pm-t .pm-tot{background:#242426}
+:where(html.sombre) td.abs-c{color:#ececec}
+:where(html.sombre) .not-b{border:1px solid #3a3a3c;background:#1d1d1f;color:#ececec}
+:where(html.sombre) .not-b h5{color:#ececec}
+:where(html.sombre) .not-b code{background:#242426}
+:where(html.sombre) .rg-tabs .rg-out{background:#1d1d1f}
+:where(html.sombre) .rg-f input{color:#ececec}
+:where(html.sombre) .rg-lim{border:1px solid #3a3a3c}
+:where(html.sombre) label.btn-up.ghost-up{background:#1d1d1f}
+:where(html.sombre) .rg-og{border:1px solid #3a3a3c;background:#1d1d1f}
+:where(html.sombre) .rg-o b{color:#ececec}
+:where(html.sombre) .rg-tag{background:#1d1d1f}
+:where(html.sombre) .orga-t input.in-t{border-bottom:1.5px dashed #3a3a3c}
+:where(html.sombre) .orga-t input.in-t:focus{background:#1d1d1f}
+:where(html.sombre) .orga-t .vs.ext{color:#ececec}
+:where(html.sombre) .cal-t .vs.ext{color:#ececec}
+:where(html.sombre) .vs.ext{background:#1d1d1f;color:#ececec}
+:where(html.sombre) .cal-t input.in-t{color:#ececec}
+:where(html.sombre) .cal-t input.in-t:hover{border-bottom-color:#3a3a3c}
+:where(html.sombre) .cal-t input.in-t:focus{background:#1d1d1f}
+:where(html.sombre) .cal-t input.in-t.auto{color:#a8a8a8}
+:where(html.sombre) .lieu.ext{background:#1d1d1f;color:#ececec}
+:where(html.sombre) button.res{background:#1d1d1f !important;color:#ececec !important;border:1.5px solid #3a3a3c!important}
+:where(html.sombre) button.res:hover{background:#242426 !important}
+:where(html.sombre) .cal-t tr.avenir td{color:#a8a8a8}
+:where(html.sombre) a.retour{background:#1d1d1f;color:#ececec}
+:where(html.sombre) .av-v{background:#242426}
+:where(html.sombre) .eff input.in-t:hover{border-bottom-color:#3a3a3c}
+:where(html.sombre) .eff input.in-t:focus{background:#1d1d1f}
+:where(html.sombre) .sw i{background:#242426}
+:where(html.sombre) .sw i::after{background:#1d1d1f}
+:where(html.sombre) .eff-c{background:#1d1d1f;border:1px solid #3a3a3c;color:#ececec}
+:where(html.sombre) .eff-c:hover{background:#242426}
+:where(html.sombre) .pk-s{background:#242426}
+:where(html.sombre) .pk{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .pk .chip.pcat{background:#242426}
+:where(html.sombre) .b2t{background:#242426}
+:where(html.sombre) .b2v .va{color:#ececec}
+:where(html.sombre) .deco tr.evo-r td{background:#242426 !important}
+:where(html.sombre) .dd summary{border:1.5px solid #3a3a3c;background:#1d1d1f}
+:where(html.sombre) .dd-l{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .dd-l label:hover{background:#242426}
+:where(html.sombre) .deco tr.sec td{background:#242426 !important}
+:where(html.sombre) .selj{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .barres .bt{background:#242426}
+:where(html.sombre) .rep-leg{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .seg2{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .seg2 button{color:#ececec !important}
+:where(html.sombre) .qtm{border:1px solid #3a3a3c}
+:where(html.sombre) .issue.ignoree{background:#242426}
+:where(html.sombre) button.leg-b{background:#1d1d1f;color:#ececec}
+:where(html.sombre) button.def-b{background:#1d1d1f;color:#a8a8a8}
+:where(html.sombre) .bulle{background:#1d1d1f;border:1px solid #3a3a3c;color:#ececec}
+:where(html.sombre) td.ec-g,:where(html.sombre) span.ec-g{background:#1e482b !important}
+:where(html.sombre) td.ec-b,:where(html.sombre) span.ec-b{background:#4b1e1e !important}
+:where(html.sombre) .mj-ec .dl{color:#a8a8a8}
+:where(html.sombre) .mj-ec .dl.g{background:#1e482b}
+:where(html.sombre) .mj-ec .dl.b{background:#4b1e1e}
+:where(html.sombre) .cp-t{color:#a8a8a8}
+:where(html.sombre) .cp-t b{color:#ececec}
+:where(html.sombre) .cp-l{background:#1d1d1f}
+:where(html.sombre) .cp-n{color:#ececec}
+:where(html.sombre) .cp-l b{color:#ececec}
+:where(html.sombre) .cp-l small{color:#a8a8a8}
+:where(html.sombre) .cp-l u{background:#242426}
+:where(html.sombre) .qs-c{border:2px solid #3a3a3c;background:#1d1d1f}
+:where(html.sombre) .qs-c>span{color:#a8a8a8}
+:where(html.sombre) .qs-c b{color:#ececec}
+:where(html.sombre) .qs-c b small{color:#a8a8a8}
+:where(html.sombre) .qs-c>small{color:#a8a8a8}
+:where(html.sombre) .qs-c.ok2{background:#242426}
+:where(html.sombre) .qs-t .qs-b b small{color:#a8a8a8}
+:where(html.sombre) .qs-b em{color:#a8a8a8}
+:where(html.sombre) .qs-g{background:#242426}
+:where(html.sombre) .qs-m td.nom small{color:#a8a8a8}
+:where(html.sombre) .qtl .qh{background:#1d1d1f;color:#ececec}
+:where(html.sombre) .qtl .qh i{color:#a8a8a8}
+:where(html.sombre) .seg button.on{background:#1d1d1f}
+:where(html.sombre) nav a.on{background:#242426}
+:where(html.sombre) nav .badge{background:#1d1d1f}
+:where(html.sombre) .kpi{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .kpi span{color:#ececec}
+:where(html.sombre) .grp{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .li{border-top:1px solid #3a3a3c}
+:where(html.sombre) .li .lb{color:#ececec}
+:where(html.sombre) .tnoir{color:#ececec !important}
+:where(html.sombre) .barre{background:#242426}
+:where(html.sombre) .ec{background:#242426}
+:where(html.sombre) .ec.ok{background:#242426}
+:where(html.sombre) .ec.bad{background:#242426}
+:where(html.sombre) .frac{color:#ececec}
+:where(html.sombre) .deco{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) .deco td{border-bottom:1px solid #3a3a3c}
+:where(html.sombre) .deco tbody tr:nth-child(even){background:#242426}
+:where(html.sombre) .deco tbody tr:hover{background:#242426}
+:where(html.sombre) .deco td.nom a{color:#ececec}
+:where(html.sombre) .deco td.pc{color:#a8a8a8}
+:where(html.sombre) .deco.plat th{background:#242426;color:#ececec;border-bottom:2px solid #3a3a3c}
+:where(html.sombre) .deco tr.tot td{background:#242426}
+:where(html.sombre) .deco tr.parent.ouvert td{background:#242426}
+:where(html.sombre) .deco tr.enf td{background:#242426}
+:where(html.sombre) .deco tr.enf td.nom{color:#a8a8a8}
+:where(html.sombre) .cat.c-att::before{background:#1d1d1f}
+:where(html.sombre) .btn-ev{background:#1d1d1f;color:#ececec}
+:where(html.sombre) .tag{background:#242426;color:#ececec}
+:where(html.sombre) .tag.t-ok{color:#ececec}
+:where(html.sombre) .tag.t-lfrate{color:#ececec}
+:where(html.sombre) .tag.t-faute{color:#ececec}
+:where(html.sombre) .tag.t-sysj{color:#ececec}
+:where(html.sombre) .obj{border:1px solid #3a3a3c;background:#1d1d1f}
+:where(html.sombre) .obj-l{color:#ececec}
+:where(html.sombre) .obj.ko .obj-i{background:#1d1d1f}
+:where(html.sombre) .obj-v{color:#ececec}
+:where(html.sombre) .obj-j{background:#242426}
+:where(html.sombre) .obj-q b::after{background:#1d1d1f}
+:where(html.sombre) .obj-q b{color:#ececec !important}
+:where(html.sombre) .om.ko i{background:#1d1d1f}
+:where(html.sombre) .issue{border:1px solid #3a3a3c;background:#1d1d1f}
+:where(html.sombre) .chip{border:1.5px solid #3a3a3c;background:#1d1d1f;color:#ececec}
+:where(html.sombre) .tabs button{background:#1d1d1f;color:#ececec;border:1.5px solid #3a3a3c}
+:where(html.sombre) .drop{border:2.5px dashed #3a3a3c;background:#1d1d1f}
+:where(html.sombre) html.vue-fiches #app table tbody tr{background:#1d1d1f;border:1px solid #3a3a3c}
+:where(html.sombre) html.vue-fiches #app table tbody tr>.fc-titre{border-bottom:1px solid #3a3a3c!important}
+:where(html.sombre) html.vue-fiches #app table tbody tr.tot{background:#242426}
+:where(html.sombre) html.vue-fiches #app table tbody tr.parent.ouvert{background:#242426}
+:where(html.sombre) html.vue-fiches #app table tbody tr.enf{background:#242426}
+:where(html.sombre) html.vue-fiches #app table tbody tr.manque{background:#242426}
+/* FIN-SOMBRE */</style>
 <div id="splash"><img src="img/bbco.png" alt=""><div class="sp-t">Stats BBCO</div><div class="sp-c">Chargement…</div></div>
-<header><div class="btns-h"><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button></div><div class="in">
+<header><div class="btns-h"><button type="button" class="btn-vue" id="b-theme" title="Mode clair ou sombre (choix gardé sur cet appareil)">Mode : clair</button><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button></div><div class="in">
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
  <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
 </div>
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.13</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.3.14</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
