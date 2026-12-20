@@ -207,11 +207,12 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
   const moins = (A, B) => { const o = vide(); for (const k in o) o[k] = (A[k] || 0) - (B[k] || 0); return o; };
   const fmtA = a => `<b>${f2(ratio(a.pts, a.poss))}</b> pt/poss · ${f2(ratio(a.to, possDet(a)))} perte/poss · ${a.poss} poss`;
   const sans = off => ` <span class="mut">(sans : ${f2(ratio(off.pts, off.poss))} pt/poss · ${f2(ratio(off.to, possDet(off)))} perte/poss)</span>`;
-  const N = Math.max(3, Math.round(T.poss * 0.05)), lignes = [];
+  const N = Math.max(3, Math.round(T.poss * 0.05)), lignes = [], tel = { g: {} };
   // cinq : le meilleur brut, puis le meilleur et le moins bon parmi ceux d'au moins N possessions
   const tous = [...L].sort(classe), assez = tous.filter(a => a.poss >= N);
   if (tous.length >= 2) {
     lignes.push(`<div class="lr-l"><span class="xb best">Meilleur cinq</span> ${esc(nomCinq(tous[0].ids))} : ${fmtA(tous[0])}</div>`);
+    tel.cinq = assez[0] || null; tel.cinqM = assez.length >= 2 ? assez[assez.length - 1] : null;
     if (assez.length && assez[0] !== tous[0]) lignes.push(`<div class="lr-l"><span class="xb best">Meilleur cinq (≥ ${N} poss)</span> ${esc(nomCinq(assez[0].ids))} : ${fmtA(assez[0])}</div>`);
     if (assez.length >= 2) lignes.push(`<div class="lr-l"><span class="xb worst">Cinq le moins efficace (≥ ${N} poss)</span> ${esc(nomCinq(assez[assez.length - 1].ids))} : ${fmtA(assez[assez.length - 1])}</div>`);
   }
@@ -220,6 +221,7 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
   const J = ids.map(j => { const on = L.filter(a => a.ids.includes(j)).reduce((x, a) => ajoute(x, a), vide()); return { j, on, off: moins(T, on) }; })
     .map(x => ({ ...x, d: { ppp: ratio(x.on.pts, x.on.poss) - (ratio(x.off.pts, x.off.poss) ?? 0), top: (ratio(x.on.to, possDet(x.on)) ?? 0) - (ratio(x.off.to, possDet(x.off)) ?? 0), fpp: (ratio(x.on.f, possDet(x.on)) ?? 0) - (ratio(x.off.f, possDet(x.off)) ?? 0), pt: ((ratio(tirsM(x.on), tirsA(x.on)) ?? 0) - (ratio(tirsM(x.off), tirsA(x.off)) ?? 0)) } }));
   const Jok = J.filter(x => x.on.poss >= N && x.off.poss >= N).sort((x, y) => classe(x.on, y.on));
+  if (Jok.length) tel.j = Jok[0];
   if (Jok.length) { const x = Jok[0]; lignes.push(`<div class="lr-l"><span class="xb best">Meilleur joueur (≥ ${N} poss)</span> ${esc(court(x.j))} sur le terrain : ${fmtA(x.on)}${sans(x.off)}</div>`); }
   // groupes de 3 et 2 joueurs ensemble sur le terrain
   const min = Math.max(5, Math.round(T.poss * 0.12));
@@ -227,6 +229,7 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
     const G = {};
     for (const a of L) { const ids2 = [...a.ids].sort(); const rec = (i, pris) => { if (pris.length === taille) { const k = pris.join('+'); (G[k] = G[k] || { ...vide(), ids: pris }); ajoute(G[k], a); return; } for (let j = i; j < ids2.length; j++) rec(j + 1, [...pris, ids2[j]]); }; rec(0, []); }
     const gs = Object.values(G).filter(g => g.poss >= min && T.poss - g.poss >= 1).sort(classe);
+    if (gs.length) tel.g[taille] = gs[0];
     if (gs.length) { const g = gs[0]; lignes.push(`<div class="lr-l"><span class="xb best">Meilleur ${taille === 3 ? 'trio' : 'duo'} (≥ ${min} poss)</span> ${esc(g.ids.map(court).join(' + '))} ensemble : ${fmtA(g)}${sans(moins(T, g))}</div>`); }
   }
   const sg = v => (v >= 0.005 ? '+' : v <= -0.005 ? '−' : '') + f2(Math.abs(v));
@@ -236,6 +239,7 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
   if (Js.length) lignes.push(`<div class="lr-l"><span class="lab">Avec / sans chaque joueur</span> <span class="lr-ch">${Js.map(chip).join(' ')}</span> <span class="mut">(points par possession avec lui moins sans lui ; jaune ≥ +0,10, rouge ≤ −0,10, seulement si « avec » et « sans » ont chacun au moins ${N} possessions, sinon en gris ; « plus de pertes » / « moins de pertes » : au moins 0,05 perte par possession de plus ou de moins quand il est sur le terrain)</span></div>`);
   // plays (sans les remises en jeu) : le meilleur brut, puis le meilleur et le moins bon parmi ceux joués au moins N fois
   const ps = Object.entries(play || {}).filter(([p, a]) => !estRJ(p) && a.poss >= 1).map(([p, a]) => ({ p, a })).sort((x, y) => classe(x.a, y.a)), psN = ps.filter(x => x.a.poss >= N);
+  if (ps.length >= 2) { tel.pB = psN[0] || ps[0]; tel.pM = psN.length >= 2 ? psN[psN.length - 1] : null; }
   if (ps.length >= 2) {
     lignes.push(`<div class="lr-l"><span class="xb best">Meilleur play</span> ${esc(ps[0].p)} : ${fmtA(ps[0].a)}${psN.length && psN[0] !== ps[0] ? ` · <span class="xb best">joué ≥ ${N} fois</span> ${esc(psN[0].p)} : ${fmtA(psN[0].a)}` : ''}${psN.length >= 2 ? ` · <span class="xb worst">Le moins efficace (≥ ${N})</span> ${esc(psN[psN.length - 1].p)} : ${fmtA(psN[psN.length - 1].a)}` : ''}</div>`);
   }
@@ -247,6 +251,19 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
     <td><span class="xb ${c(x.d.pt, 0.08)}">${pcT(tirsM(x.on), tirsA(x.on))}</span></td><td>${pcT(tirsM(x.off), tirsA(x.off))}</td></tr>`; }).join('')}</tbody></table></div>
     <p class="mut leg-ext">« Avec » = possessions où le joueur est sur le terrain, « sans » = les autres possessions (cinq noté). Écart brut, sans ajustement. <span class="xb best">Jaune</span> : au moins +0,10 pt/poss, −0,05 perte/poss, +0,05 faute provoquée/poss ou +8 points de % aux tirs avec lui ; <span class="xb worst">rouge</span> : l’inverse.</p></details>` : '';
   if (!lignes.length) return '';
+  if (TELN()) {
+    // téléphone : avec lui / sans lui en barres, puis les meilleurs ensemble, puis les plays
+    const mx = Math.max(0.05, ...Js.map(x => Math.abs(x.d.ppp)));
+    const barres = Js.map(x => { const v = x.d.ppp, w = Math.round(50 * Math.abs(v) / mx), c = !assezJ(x) ? 'gris' : v >= 0.1 ? 'best' : v <= -0.1 ? 'worst' : v >= 0 ? 'clair' : 'rose';
+      return `<div class="tn-b"><span>${esc(court(x.j))}</span><u>${v >= 0 ? `<s class="${c}" style="left:50%;width:${w}%"></s>` : `<s class="${c}" style="right:50%;width:${w}%"></s>`}</u><b class="${c}">${sg(v)}</b></div>`; }).join('');
+    const ens = (lab, ids, a, off) => `<div class="tn-e"><span class="xb best">${lab}</span><div class="tn-n"><b>${esc(ids.map(court).join(' + '))}</b><small>${a.poss} poss ensemble</small></div><div class="tn-v"><b>${f2(ratio(a.pts, a.poss))}</b> <small>pt/poss</small>${off ? `<small>sans : ${f2(ratio(off.pts, off.poss))} · pertes ${f2(ratio(a.to, possDet(a)))}</small>` : ''}</div></div>`;
+    const E = [tel.g[3] && ens('Trio', tel.g[3].ids, tel.g[3], moins(T, tel.g[3])), tel.g[2] && ens('Duo', tel.g[2].ids, tel.g[2], moins(T, tel.g[2])), tel.j && ens('Joueur', [tel.j.j], tel.j.on, tel.j.off), tel.cinq && ens('Cinq', tel.cinq.ids, tel.cinq, moins(T, tel.cinq))].filter(Boolean).join('');
+    const P = (lab, cl, x) => x ? `<div class="tn-p"><span class="xb ${cl}">${lab}</span><b>${esc(x.p)}</b><span>${f2(ratio(x.a.pts, x.a.poss))} · ${x.a.poss} poss</span></div>` : '';
+    return `${Js.length ? `<div class="card tn-c"><p class="tn-h"><b>Avec lui sur le terrain</b><small>écart pt / poss</small></p>${barres}<details class="lr-d"><summary>Pertes, fautes et % aux tirs avec / sans</summary>${det.replace(/^<details class="lr-d"><summary>[^<]*<\/summary>/, '').replace(/<\/details>$/, '')}</details></div>` : ''}
+      ${E ? `<div class="card tn-c"><p class="tn-h"><b>Meilleurs ensemble</b><small>pts par possession</small></p>${E}</div>` : ''}
+      ${tel.pB ? `<div class="card tn-c">${P('Meilleur play', 'best', tel.pB)}${P('Moins efficace', 'worst', tel.pM)}</div>` : ''}
+      <p class="mut leg-ext">${T.poss} possessions avec cinq noté · ${T.pts} pts notés${marques ? ` sur ${marques} marqués (${Math.round(100 * T.pts / marques)} %)` : ''}. Avec lui : points par possession avec lui sur le terrain moins sans lui ; jaune ≥ +0,10, rouge ≤ −0,10, gris si moins de ${N} possessions d’un côté. Trio et duo : au moins ${min} possessions ensemble ; joueur, cinq et play : au moins ${N}. Classement : points par possession, puis moins de pertes, puis plus de possessions.</p>`;
+  }
   return `<div class="card lr"><h3>Lecture rapide <span class="mut" style="font:400 12px 'Sans'">${T.poss} possessions avec cinq noté · ${T.pts} pts notés${marques ? ` sur ${marques} marqués (${Math.round(100 * T.pts / marques)} %)` : ''}</span></h3>${lignes.join('')}${det}
   <p class="mut leg-ext" style="margin-top:6px">Classement : points par possession, puis à égalité moins de pertes par possession, puis plus de possessions. Valeurs brutes, sans ajustement. Seuils : cinq, joueur et play ≥ ${N} possessions (5 % du total, 3 minimum) ; trio et duo ≥ ${min} possessions ensemble (12 %, 5 minimum).</p></div>`;
 }
@@ -308,22 +325,32 @@ export function couverture(m) {
 const pillCouv = (cv, det = true) => `<span class="cov ${cv.k}">${cv.lab}</span>${det ? ` <span class="mut cov-d">${esc(cv.det)}</span>` : ''}`;
 
 // ---------- vue : un match ----------
+function enteteTel(m, s, sc) {
+  const ec = sc.nous != null && sc.eux != null ? sc.nous - sc.eux : null, cv = couverture(m.virtuel ? null : m);
+  return `<div class="t-mh"><a class="t-ret" href="#matchs" aria-label="Retour aux matchs"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span></a>
+   <div class="t-sco"><div><b>BBCO</b><small>NM3</small></div><p>${sc.nous != null ? `<span style="color:${ec > 0 ? '#7fe0a4' : ec < 0 ? '#ff8a8f' : '#fff'}">${sc.nous}</span> <i>-</i> ${sc.eux}` : '–'}</p><div style="text-align:right"><b>${esc(m.adversaire || '')}</b><small class="${ec > 0 ? 'g' : ec < 0 ? 'p' : ''}">${ec == null ? '' : ec > 0 ? 'Victoire +' + ec : ec < 0 ? 'Défaite ' + ec : 'Égalité'}</small></div></div>
+   ${(m.qt || []).some(Boolean) ? `<div class="t-qt">${m.qt.map((q, i) => q ? `<span class="qt qt2"><span class="qh qa"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${q.n ?? '–'}</b></span><span class="qh qd">-<b>${q.e ?? '–'}</b></span></span>` : '<span></span>').join('')}</div>` : ''}
+   <p class="tn-cov"><span class="cov ${cv.k}">${cv.lab}</span>${s.tot.poss ? ` ${f2(ratio(s.tot.pts, s.tot.poss))} pt/poss · ${s.tot.poss} possessions` : ''}</p></div>`;
+}
+const TELN = () => matchMedia('(max-width: 700px)').matches;
 export function vMatch(id) {
   const n = N(); let m = n.matchs.find(x => x.id === id);
   if (!m) { const c = n.cal.find(x => x.id === id); if (!c || !(H.peut('csvNM3') || H.peut('statsNM3'))) return `<p>Match introuvable. <a href="#matchs">Retour</a></p>`; m = nouveauMatch(c); m.virtuel = true; }
   if (!m.stats) m.stats = statsMatch(m);
   const s = m.stats, sc = m.score || {}, pp = !!s.parPlay, sp = !aPoss(m) && !pp;
   const tabs = [...(pp || sp ? [] : [['cinq', 'Cinq sur le terrain']]), ...(sp ? [] : [['plays', 'Plays']]), ...((aIndiv(m) || H.peut('statsNM3')) && !H.masque('n3joueurs') ? [['joueurs', 'Joueurs']] : []), ...(pp || sp ? [] : [['events', 'Événements']]), ...(H.canEdit() && !m.virtuel ? [['infos', 'Infos']] : [])];
+  if (TELN() && !pp && aPoss(m) && lectureRapide(s.cinq, s.play)) tabs.unshift(['ressort', 'Ce qui ressort']);
   const tab = tabs.some(([k]) => k === n.tab[id]) ? n.tab[id] : tabs[0][0];
-  let h = `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2><div style="margin:4px 0 2px">${(cv => `<span class="cov ${cv.k}">${cv.lab}</span> <span class="cov-d" style="color:#ddd">${esc(cv.det)}</span>`)(couverture(m.virtuel ? null : m))}</div>${(m.qt || []).some(Boolean) ? `<div class="n3-qt">${m.qt.map((q, i) => q ? `<span class="pill"><small>QT${i + 1}</small> ${q.n ?? '–'}-${q.e ?? '–'}</span>` : '').join(' ')}${m.fautesAdv != null ? ` <span class="mut" style="color:#ccc">· ${m.fautesAdv} fautes adverses</span>` : ''}</div>` : ''}
+  let h = TELN() ? enteteTel(m, s, sc) + (tab === 'infos' || !tabs.some(([k]) => k === 'infos') ? barreDirect(m) : '') + `<div class="t-ong">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>` : `<p><a class="retour" href="#matchs">← Matchs</a></p><div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">NM3 · ${esc(m.journee || '')} · ${esc(H.frDate(m.date))} · ${m.domicile ? 'domicile' : 'extérieur'}</span><h2 class="n3-h2">BBCO – ${logoAdv(m.adversaire, 44)} ${esc(m.adversaire || '')}</h2><div style="margin:4px 0 2px">${(cv => `<span class="cov ${cv.k}">${cv.lab}</span> <span class="cov-d" style="color:#ddd">${esc(cv.det)}</span>`)(couverture(m.virtuel ? null : m))}</div>${(m.qt || []).some(Boolean) ? `<div class="n3-qt">${m.qt.map((q, i) => q ? `<span class="pill"><small>QT${i + 1}</small> ${q.n ?? '–'}-${q.e ?? '–'}</span>` : '').join(' ')}${m.fautesAdv != null ? ` <span class="mut" style="color:#ccc">· ${m.fautesAdv} fautes adverses</span>` : ''}</div>` : ''}
    ${s.tot.poss ? `<span class="mut" style="color:#ccc">${s.tot.poss} possessions · ${s.tot.pts} pts notés · ${f2(ratio(s.tot.pts, s.tot.poss))} pt / possession</span>` : ''}</div>
    ${sc.nous != null ? `<div class="score"><span style="color:${sc.nous > sc.eux ? '#7fe0a4' : '#ff8a8f'}">${sc.nous}</span> - ${sc.eux}</div>` : ''}</div>
    ${barreDirect(m)}
    <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="n3tab" data-k="${k}" data-id="${esc(id)}">${l}</button>`).join('')}</div>`;
+  if (tab === 'ressort') return h + lectureRapide(s.cinq, s.play, m.partiel ? null : sc.nous);
   if (pp) h += `<div class="issue">Match saisi d’après un tableau par play (possessions, tirs pris, tirs marqués, points) : pas de cinq, ni de détail 2 pts / 3 pts, LF, pertes ou fautes.</div>`;
   if (s.sans.length) h += `<div class="issue">${s.sans.length} possession(s) sans cinq noté (ligne${s.sans.length > 1 ? 's' : ''} ${s.sans.slice(0, 12).map(i => i + 2).join(', ')}${s.sans.length > 12 ? '…' : ''} du CSV) : comptée(s) dans le total et les plays, pas dans les cinq.</div>`;
   if (s.multi.length) h += `<div class="issue">${s.multi.length} possession(s) avec deux cinq notés (lignes ${s.multi.slice(0, 12).map(i => i + 2).join(', ')}) : seul le premier est compté.</div>`;
-  if (['cinq', 'plays', 'joueurs'].includes(tab) && !pp) h += lectureRapide(s.cinq, s.play, m.partiel ? null : sc.nous);
+  if (['cinq', 'plays', 'joueurs'].includes(tab) && !pp && !TELN()) h += lectureRapide(s.cinq, s.play, m.partiel ? null : sc.nous);
   const plays = triPlays(Object.keys(s.play));
   // filtre par joueur (cinq où il est sur le terrain), commun aux onglets Cinq et Plays
   const avecJ = (ids, sel) => sel.every(j => (ids || []).includes(j));
@@ -716,6 +743,14 @@ export function vComparer() {
     return `<td>${va == null ? '–' : `<span class="xb ${ea ? 'best' : ''}">${fmt(va)}</span>`}</td><td>${vb == null ? '–' : `<span class="xb ${eb ? 'best' : ''}">${fmt(vb)}</span>`}</td>`; };
   const pc = x => Math.round(100 * x) + ' %';
   const ligne = (l, a, b, tot) => `<tr${tot ? ' class="tot"' : ''}><td class="nom">${l}</td><td>${a?.poss || '–'}</td><td>${b?.poss || '–'}</td>${cell(a, b, x => ratio(x.pts, x.poss), f2, 1)}${cell(a, b, x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1)}${cell(a, b, x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1)}${cell(a, b, x => x.a3 ? x.m3 / x.a3 : null, pc, 1)}${cell(a, b, x => x.lfa ? x.lfm / x.lfa : null, pc, 1)}${cell(a, b, x => x.pts, x => x, 0)}</tr>`;
+  if (TELN()) {
+    // téléphone : une carte par play (ou par cinq), A et B côte à côte pour chaque mesure
+    const mes = [['Pts / poss', x => ratio(x.pts, x.poss), f2, 1], ['Pertes', x => possDet(x) ? ratio(x.to, possDet(x)) : null, f2, -1], ['% tirs', x => tirsA(x) ? tirsM(x) / tirsA(x) : null, pc, 1], ['% 3 pts', x => x.a3 ? x.m3 / x.a3 : null, pc, 1]];
+    const carte = (l, a, b, tot) => `<div class="tn-cmp${tot ? ' tot' : ''}"><p><b>${l}</b><small>A ${a?.poss || 0} poss · B ${b?.poss || 0} poss</small></p><div>${mes.map(([lm, f, fmt, sens]) => { const va = a?.poss ? f(a) : null, vb = b?.poss ? f(b) : null, ok = va != null && vb != null && va !== vb && a.poss >= POSS_MIN && b.poss >= POSS_MIN, bA = ok && (va > vb) === (sens > 0);
+      return `<span><small>${lm}</small><em class="${ok && bA ? 'best' : ''}">A ${va == null ? '–' : fmt(va)}</em><em class="${ok && !bA ? 'best' : ''}">B ${vb == null ? '–' : fmt(vb)}</em></span>`; }).join('')}</div></div>`;
+    h += `<div class="card tn-c">${cles.map(k => carte(lab(k), src[0][k], src[1][k])).join('')}${carte(vue === 'total' ? 'A contre B' : 'Total', cA.tot, cB.tot, true)}</div><p class="mut leg-ext">A : ${esc(libCond(C.A, mA.length))} · B : ${esc(libCond(C.B, mB.length))}. <span class="xb best">Jaune</span> : la meilleure des deux, quand les deux ont au moins ${POSS_MIN} possessions.</p>`;
+    return h;
+  }
   h += `<div class="deco scroll serre n3-t"><table><thead><tr><th class="g" rowspan="2">${vue === 'plays' ? 'Play' : vue === 'cinq' ? 'Cinq sur le terrain' : 'Comparaison'}</th><th colspan="2">Poss.</th><th colspan="2">Pts / poss.</th><th colspan="2">TO / poss.</th><th colspan="2">% tirs</th><th colspan="2">% 3 pts</th><th colspan="2">% LF</th><th colspan="2">Pts</th></tr><tr>${'<th>A</th><th>B</th>'.repeat(7)}</tr></thead>
   <tbody>${cles.map(k => ligne(lab(k), src[0][k], src[1][k])).join('')}${ligne(vue === 'total' ? 'A contre B' : 'Total', cA.tot, cB.tot, true)}</tbody></table></div>
   <p class="mut leg-ext">A : ${esc(libCond(C.A, mA.length))} · B : ${esc(libCond(C.B, mB.length))}. Les conditions se cumulent (matchs, plays, joueurs sur le terrain, cinq précis) ; par exemple Corne contre Fist, un cinq contre un autre, ou le même play avec et sans un joueur. <span class="xb best">Jaune</span> : la meilleure des deux, quand les deux ont au moins ${POSS_MIN} possessions.${ms.some(m => m.parPlay && (A.includes(m.id) || B.includes(m.id))) ? ' Match « plays seulement » : compté seulement sans condition de joueur ou de cinq.' : ''}</p>`;

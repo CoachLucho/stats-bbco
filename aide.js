@@ -1,3 +1,4 @@
+import { majTel } from './tel.js';
 // Aides d'affichage, appliquées après chaque dessin de la page :
 // tri des tableaux par clic sur l'en-tête, titres de colonnes qui restent visibles, légendes repliées derrière « ? Légende »,
 // explications des calculs (« ? » à côté des chiffres calculés), affichage confortable ou compact (retenu sur l'appareil).
@@ -177,7 +178,7 @@ export function basculerTheme() { try { localStorage.setItem(LST, sombre() ? 'cl
 // ---------- après chaque dessin de la page ----------
 export function apresRendu(app) {
   fermerBulle();
-  document.body.classList.toggle('compact', compact()); majBoutonCompact(); appliquerTheme();
+  document.body.classList.toggle('compact', compact()); majBoutonCompact(); appliquerTheme(); majTel();
   if (location.hash !== triHash) { for (const k in tri) delete tri[k]; triHash = location.hash; }
   plier(app);
   let n = 0;
