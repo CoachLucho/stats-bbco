@@ -9,7 +9,7 @@ export const DEFAULT_ROLES = {
   '2pts Marqué': 'r2m', '2pts Raté': 'r2r', '3pts Marqué': 'r3m', '3pts Raté': 'r3r', 'Perte de balle': 'perte',
   'Faute': 'faute', 'LF1 Marqué': 'lf1m', 'LF1 Raté': 'lf1r', 'LF2 Marqué': 'lf2m', 'LF2 Raté': 'lf2r', 'LF3 Marqué': 'lf3m', 'LF3 Raté': 'lf3r',
   '0pts': 'adv0', '1pts': 'adv1', '2pts': 'adv2', '3pts': 'adv3',
-  'Arrêt / Départ': 'to', 'Autre': 'to', 'Dribble': 'to', 'Transmition': 'to',
+  'Arrêt / Départ': 'to', 'Autre': 'to', 'Faute offensive': 'to', 'Dribble': 'to', 'Transmition': 'to',
   'Over': 'sysA', 'Away': 'sysA', 'Opposite': 'sysA', 'Chin': 'sysA', 'Early': 'sysA', '4': 'sysA', 'Côté': 'sysA', 'Fond': 'sysA',
   '1-3-1': 'sysD', 'à montrer': 'ign'
 };
@@ -46,6 +46,7 @@ export { norm };
 export function roleOf(col, cfg, joueurs) {
   const r = (cfg.roles || {})[col] || DEFAULT_ROLES[col];
   if (r) return r;
+  if (/faute\s*off/i.test(col)) return 'to'; // « Faute offensive » (et ses variantes d'écriture) : type de perte adverse
   const n = norm(col);
   const j = joueurs.find(j => (j.alias || []).some(a => norm(a) === n));
   return j ? 'j:' + j.id : null;
@@ -115,6 +116,8 @@ export function statsMatch(m) {
       if (rr.perte) for (const t of tos) { toPB[t] = (toPB[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: {}, bg: {} }; o.pb[t] = (o.pb[t] || 0) + 1; } }
     } else if (e.c === 'Défense') {
       possDef++;
+      // faute offensive adverse : toujours un ballon gagné (même sans le tag « Perte de balle »), et une faute provoquée (plus bas)
+      if (tos.some(t => /faute\s*off/i.test(t))) rr.perte = 1;
       addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
       for (const id of pl) { const s = jl(id); if (rr.perte) s.bg++; }
       // type de perte « Faute offensive » sur un ballon gagné : faute provoquée pour l'équipe et pour le joueur de l'action
