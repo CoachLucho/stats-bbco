@@ -476,17 +476,27 @@ async function importerFeuille(id, files, lu = null) {
   if (nous?.total?.pts != null && eux?.total?.pts != null) { m.score = { nous: nous.total.pts, eux: eux.total.pts }; fait.push(`score ${m.score.nous}-${m.score.eux}`); }
   if (Fe?.qt?.some(Boolean)) { m.qt = Fe.qt.map(q => q ? { n: nousA ? q.a : q.b, e: nousA ? q.b : q.a } : null); fait.push('quart-temps'); }
   if (eux?.total?.fautes != null) { m.fautesAdv = eux.total.fautes; m.fautesNous = nous.total.fautes ?? null; fait.push('fautes'); }
+  // temps de jeu : gardé seulement si le total de l'équipe est plausible (200 min, + 25 par prolongation, à la tolérance des Réglages près).
+  // Certaines feuilles e-Marque sont mal tenues (changements non saisis : 416 min, ou temps négatifs) : on ne garde alors pas les minutes.
+  const totSec = nous?.joueurs?.length ? (nous.total?.sec || nous.joueurs.reduce((a, p) => a + (p.sec || 0), 0)) : 0;
+  // prolongation(s) : leur nombre n'est pas écrit (points cumulés) ; 1 à 3 prolongations de 5 min acceptées
+  const prol = (Fe?.prol && (Fe.prol.a || Fe.prol.b)) || nous?.prol || eux?.prol ? [1, 2, 3] : [0], tol = (H.st.cfg?.tolMin ?? 10) * 60;
+  const kOk = prol.find(k => totSec > 0 && Math.abs(totSec - (12000 + 1500 * k)) <= tol), att = 12000 + 1500 * (kOk ?? prol[0]);
+  const minOk = kOk != null;
+  if (nous?.joueurs?.length) m.minutesFeuille = { total: totSec, attendu: att, ok: minOk };
   if (nous?.joueurs?.length) {
     const I = m.indiv = { ...(m.indiv || {}) }; let k = 0;
     for (const p of nous.joueurs) {
-      const a = norm(p.nom), j = n.joueurs.find(j => j.num != null && +j.num === p.num && (!norm(j.nom) || a.includes(norm(j.nom)) || a.includes(norm(j.prenom))))
-        || n.joueurs.find(j => norm(j.nom) && a.includes(norm(j.nom))); // jamais le numéro seul : un autre joueur peut le porter
+      // lettre mal lue sur le PDF (« ? ») : elle peut correspondre à n'importe quelle lettre du nom
+      const a = norm(p.nom.replace(/\?/g, '0')), dans = x => { if (!x) return false; if (a.includes(x)) return true; for (let i = 0; i + x.length <= a.length; i++) { let ok = true; for (let k = 0; k < x.length && ok; k++) ok = a[i + k] === x[k] || a[i + k] === '0'; if (ok) return true; } return false; };
+      const j = n.joueurs.find(j => j.num != null && +j.num === p.num && (!norm(j.nom) || dans(norm(j.nom)) || dans(norm(j.prenom))))
+        || n.joueurs.find(j => norm(j.nom) && dans(norm(j.nom))); // jamais le numéro seul : un autre joueur peut le porter
       if (!j) { inconnus.push(`#${p.num} ${p.nom}`); continue; }
       const x = I[j.id] = { ...(I[j.id] || {}) }; k++;
-      x.pts = p.pts; if (p.sec != null) x.sec = p.sec; if (p.fautes != null) x.fte = p.fautes;
+      x.pts = p.pts; if (p.sec != null && minOk) x.sec = p.sec; if (p.fautes != null) x.fte = p.fautes;
       if (x.ta == null) x.tm = p.tirs; if (x.t3a == null) x.t3m = p.p3; if (x.lfa == null) x.lfm = p.lf;
     }
-    fait.push(`${k} joueur(s)`);
+    fait.push(`${k} joueur(s)`); if (!minOk) fait.push(totSec ? `temps de jeu non retenu (${Math.round(totSec / 60)} min au total sur la feuille)` : 'pas de temps de jeu sur le résumé');
     m.indivSrc = !m.indivSrc ? 'feuille de match e-Marque' : /feuille/.test(m.indivSrc) ? m.indivSrc : m.indivSrc + ' + feuille de match';
   }
   m.feuille = { le: new Date().toISOString().slice(0, 10), rencontre: R?.rencontre || Fe?.rencontre || '' };

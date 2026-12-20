@@ -154,7 +154,7 @@ function abonnerDonnees() {
     subsData.push(F.onSnapshot(parSaisons('matchs'), suivi('matchs', s => { st.all.m = s.docs.map(d => { const m = { ...d.data(), id: d.id }; if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } if (restreintJ() && m.stats?.joueurs) m._tousJ = Object.values(m.stats.joueurs), m.stats.joueurs = Object.fromEntries(Object.entries(m.stats.joueurs).filter(([k]) => voitJoueur(k))); return m; }); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; if (P && !s.metadata.fromCache) completerSaisons('matchs', s); sched(); }), e => { st.loaded.m = 1; err(e); sched(); }));
     subsData.push(F.onSnapshot(parSaisons('calendrier'), suivi('calendrier', s => { st.all.c = s.docs.map(d => ({ ...d.data(), id: d.id })); filtrerSaison(); st.loaded.c = 1; if (P && !s.metadata.fromCache) completerSaisons('calendrier', s); sched(); }), err));
     if (!verrou('entrainement')) {
-      subsData.push(F.onSnapshot(F.doc(db, 'config', 'entrainement'), suivi('config/entrainement', s => { st.ent.cfg = s.exists() ? s.data() : {}; sched(); }), err));
+      subsData.push(F.onSnapshot(F.doc(db, 'config', 'entrainement'), suivi('config/entrainement', s => { st.ent.cfg = s.exists() ? s.data() : {}; ajoutTravailPied(s); sched(); }), err));
       subsData.push(F.onSnapshot(parSaisons('seances'), suivi('seances', s => { st.ent.seances = s.docs.map(d => ({ ...d.data(), id: d.id })); if (P && !s.metadata.fromCache) completerSaisons('seances', s); sched(); }), err));
     } else { st.ent.cfg = {}; st.ent.seances = []; }
   } else { st.all = { j: [], m: [], c: [] }; filtrerSaison(); st.loaded = { cfg: 1, j: 1, m: 1, c: 1 }; }
@@ -276,6 +276,16 @@ function vCompte() {
 // ---- annuler / rétablir (Ctrl+Z, Ctrl+Y) ----
 // miroir : dernier instantané reçu de chaque document ; .data() redonne une copie neuve, donc l'état d'avant la modification
 const miroir = {};
+// demandé par l'entraîneur (18/12, rappelé le 20/12) : 30 min de travail de pied (pied-cheville) ajoutées à toutes les séances
+// entre les vacances de la Toussaint (reprise le 02/11/2026) et celles de Noël (à partir du 19/12/2026).
+// Ajouté une seule fois, par le compte du propriétaire ; ensuite modifiable ou supprimable dans Entraînement › Séances.
+function ajoutTravailPied(s) {
+  if (st.role !== 'proprio' || !s.exists() || s.metadata?.fromCache || st.ent.cfg.reglePied) return;
+  const T = JSON.stringify(st.ent.cfg.themes || []), th = T.includes('"tmxsr8q0r"') ? 'tmxsr8q0r' : 'pp';
+  const R = [...(st.ent.cfg.regles || [])];
+  if (!R.some(r => r.id === 'r-pied-toussaint-noel')) R.push({ id: 'r-pied-toussaint-noel', titre: 'Travail de pied (pied-cheville)', duree: 30, du: '2026-11-02', au: '2026-12-18', th: [{ t: th, p: 1 }] });
+  st.ent.cfg = { ...st.ent.cfg, regles: R, reglePied: 1 }; ecrire('config/entrainement', st.ent.cfg);
+}
 function suivi(chemin, cb) { return s => {
   if (s.docs) { const vus = new Set(); for (const d of s.docs) { miroir[chemin + '/' + d.id] = d; vus.add(chemin + '/' + d.id); } for (const k of Object.keys(miroir)) if (k.startsWith(chemin + '/') && !vus.has(k)) delete miroir[k]; }
   else if (s.exists()) miroir[chemin] = s; else delete miroir[chemin];

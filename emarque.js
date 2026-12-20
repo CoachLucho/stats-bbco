@@ -30,11 +30,13 @@ export function parseResume(rows){
     const t0=ws[0].text.replace(/ /g,'');
     const nums=ws.filter(w=>w.bb[0]>320).map(w=>num(w.text.replace(/ /g,'')));
     const time=ws.map(w=>tme(w.text.replace(/ /g,''))).find(v=>v!==null);
-    if(num(t0)!==null && ws[0].bb[0]<45 && time!==undefined && nums.length>=7){
+    const nom0=ws.filter(w=>w.bb[0]>45&&w.bb[0]<250).map(w=>w.text).join(' ').trim();
+    // temps de jeu parfois absent du résumé (colonne vide) : le joueur est gardé, sans minutes
+    if(num(t0)!==null && ws[0].bb[0]<45 && nums.length>=7 && (time!==undefined || /[A-Za-z]/.test(nom0))){
       const name=ws.filter(w=>w.bb[0]>45&&w.bb[0]<250).map(w=>w.text).join(' ');
       const [pts,tirs,p3,p2i,p2e,lf,fautes]=nums.slice(-7);
-      side.joueurs.push({num:num(t0),nom:name,sec:time,pts,tirs,p3,p2i,p2e,lf,fautes});
-    } else if(/^TotalÉquipe/.test(t0)) { const [pts,tirs,p3,p2i,p2e,lf,fautes]=nums.slice(-7); side.total={sec:time,pts,tirs,p3,p2i,p2e,lf,fautes}; }
+      side.joueurs.push({num:num(t0),nom:name,sec:time===undefined?null:time,pts,tirs,p3,p2i,p2e,lf,fautes});
+    } else if(/^TotalÉquipe/.test(t0)) { const [pts,tirs,p3,p2i,p2e,lf,fautes]=nums.slice(-7); side.total={sec:time||null,pts,tirs,p3,p2i,p2e,lf,fautes}; }
     else if(/^Total1èreMi/.test(t0)) side.mt1=nums.slice(-7)[0];
     else if(/^Total2èmeMi/.test(t0)) side.mt2=nums.slice(-7)[0];
     else if(/^TotalProlong/.test(t0)) side.prol=nums.slice(-7)[0];
