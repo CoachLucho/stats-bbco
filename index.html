@@ -516,6 +516,85 @@ html.sombre .t-ros{background:#1c1c1e!important}html.sombre .t-qc{background:#1c
 html.sombre .tn-cmp{border-color:#2c2c2e}html.sombre .tn-cmp.tot{border-color:#ececec}
 html.sombre .tn-e,html.sombre .tn-p{border-color:#2c2c2e}html.sombre .tn-b u::before{background:#555}
 }
+
+/* --- téléphone : listes (Réglages, Mon compte…) --- */
+@media (max-width:700px){
+.t-titre{margin:2px 2px 4px;font:800 24px 'Cond';text-transform:uppercase}
+#app .t-li{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:9px 12px;background:none;border:0;border-bottom:1px solid #f0eaea;border-radius:0;color:#1e1e1e;text-align:left;text-transform:none;letter-spacing:0;box-shadow:none;font:400 14px 'Sans';cursor:pointer;list-style:none}
+#app .t-li:last-child{border-bottom:0}.t-mdp summary::-webkit-details-marker{display:none}
+.t-ic{width:32px;height:32px;border-radius:9px;background:#f4eded;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}.t-ic img{width:28px;height:28px;object-fit:contain}
+.ict{width:21px;height:21px;fill:none;stroke:#b5121b;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.t-lt{flex:1;min-width:0}.t-lt b{display:block;font:700 14.5px 'Sans'}.t-lt small{display:block;font-size:12px;color:#6b6b6b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-chev{font:700 18px 'Sans';font-style:normal;color:#aaa}
+.tb-badge.t-bd{position:static}
+#app .t-out{width:100%;margin-top:14px}
+#app .t-sub{display:flex;align-items:center;gap:2px;width:calc(100% + 24px);margin:-12px -12px 10px;height:50px;padding:0 10px 0 4px;background:#141414;color:#e9bd6c;border:0;border-radius:0;font:700 12px 'Sans';letter-spacing:.12em;text-transform:uppercase;box-shadow:none;justify-content:flex-start}
+.t-sub svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2.2}
+html.tel .rg.rg-une{display:block}html.tel .rg-s{margin:0 0 12px}
+.t-cpt b{display:block;font:700 15px 'Sans';margin-top:3px}.t-cpt small{color:#ccc;font-size:12px}
+.t-aff>div{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #f0eaea}.t-aff>div:first-child{border-top:0}.t-aff>div>span{flex:1;font-size:14px}
+.t-seg.t-seg-c{width:180px;margin:0}
+html.sombre #app .t-li{color:#ececec;border-color:#2c2c2e}html.sombre .t-ic{background:#2c2c2e}html.sombre .t-aff>div{border-color:#2c2c2e}
+}
+
+/* --- téléphone : Calendrier et Organisation --- */
+@media (max-width:700px){
+.t-ong+.t-per{margin-top:0}.t-per+.t-fl{margin-top:10px}
+.t-fl{display:flex;align-items:flex-start;gap:6px}.t-fl .tf{flex:1;min-width:0}
+#app .t-aj{flex:none;display:inline-flex;align-items:center;height:30px;min-height:0;padding:0 11px;border-radius:15px;font:700 12px 'Sans';letter-spacing:0;text-transform:none;background:#fff;color:#b5121b;border:1.5px dashed #d9a3a6;box-shadow:none;width:auto}
+.t-org{margin-bottom:9px}.t-org.passe{opacity:.6}
+.t-org-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px}.t-org-h b{font:700 15px 'Sans'}.t-org-m{font:800 20px 'Cond'!important}
+.t-ol{display:flex;align-items:flex-start;gap:8px;margin:5px 0 0;font-size:13px;line-height:1.35}.t-ol .ict{width:16px;height:16px;stroke:#555;margin-top:1px}.t-ol a{color:#b5121b;font-weight:700}
+.t-bts{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}#app .t-bts button{width:100%}
+html.sombre #app .t-aj{background:#1c1c1e;color:#ff6b72}html.sombre .t-ol .ict{stroke:#aaa}
+}
+
+/* --- téléphone : Entraînement --- */
+@media (max-width:700px){
+html.tel .ent-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:9px}html.tel .ent-tiles>div{padding:8px 10px;border-radius:12px}
+html.tel .ent-tiles b{font-size:24px}html.tel .ent-tiles span{font-size:11px}html.tel .ent-tiles>div:nth-child(4){grid-column:1/-1}
+html.tel .ent-g{display:block}html.tel .ent-c{padding:10px}html.tel .ent-c svg{max-width:210px;display:block;margin:0 auto}
+html.tel .ent-t{padding:0;overflow:hidden}html.tel .ent-t table{width:100%}html.tel .ent-t th:last-child,html.tel .ent-t td:last-child{display:none}
+html.tel .ent-t td,html.tel .ent-t th{padding:10px 8px}
+html.tel .ent-s td{padding:9px 8px;vertical-align:top}html.tel .ent-s td.nom small{display:block;white-space:normal}
+html.tel .ent-ex{font-size:12.5px}html.tel .ent-ex td{padding:6px 4px}
+.t-imp-s{display:flex!important;justify-content:center;margin-top:10px}
+}
+
+/* --- téléphone : Comparer --- */
+@media (max-width:700px){
+.t-seg3 button{font-size:12px!important}
+.t-csel{padding:6px 10px;margin-bottom:9px}.t-cs{display:flex;align-items:center;gap:8px;padding:4px 0}.t-cs .tf-l{flex:1;min-width:0}.t-cs small{font-size:11.5px;color:#888;flex:none}
+.t-ab{width:24px;height:24px;border-radius:50%;background:#b5121b;color:#fff;display:flex;align-items:center;justify-content:center;font:800 14px 'Cond';flex:none}.t-ab.b{background:#141414}
+#app .t-cs .tf-p{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.t-cm label{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #f0eaea;font-size:13.5px}.t-cm label b{min-width:34px}
+.t-abc{margin-bottom:9px;padding:8px 12px}
+.t-ab-l{padding:7px 0;border-top:1px solid #f0eaea}.t-lab+.t-ab-l{border-top:0}
+.t-ab-l p{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 4px}.t-ab-l p b{font-size:13.5px}.t-ab-l p small{font:700 11.5px 'Sans';color:#888}.t-ab-l p small.g{color:#1d7a43}.t-ab-l p small.p{color:#b5121b}
+.t-ab-l div{display:flex;align-items:center;gap:8px;margin:2px 0}.t-ab-l i{width:14px;font:800 13px 'Cond';font-style:normal;color:#b5121b}.t-ab-l i.b{color:#141414}
+.t-ab-l u{flex:1;height:9px;border-radius:5px;background:#f0eaea;overflow:hidden}.t-ab-l s{display:block;height:100%;border-radius:5px;background:#141414}.t-ab-l s.best{background:#e8b923}
+.t-ab-l em{width:54px;text-align:right;font:800 16px 'Cond';font-style:normal}
+html.sombre .t-ab-l{border-color:#2c2c2e}html.sombre .t-ab-l u{background:#2c2c2e}html.sombre .t-ab-l s:not(.best){background:#ececec}html.sombre .t-ab-l i.b{color:#ececec}html.sombre .t-ab.b{background:#ececec;color:#141414}html.sombre .t-cm label{border-color:#2c2c2e}
+}
+
+@media (max-width:700px){
+.t-drop{display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 12px;border:2px dashed #d9a3a6;border-radius:14px;background:#fffafa;cursor:pointer;margin-bottom:10px}
+.t-drop .ict{width:46px;height:46px;stroke-width:1.6}.t-drop b{font:800 20px 'Cond';text-transform:uppercase;margin:6px 0 2px}.t-drop small{font-size:12.5px;color:#6b6b6b}
+html.sombre .t-drop{background:#1c1c1e;border-color:#7a3a3e}
+}
+
+/* --- téléphone : fiche joueur --- */
+@media (max-width:700px){
+.t-fjh{display:flex;gap:12px;align-items:center;background:#141414;color:#fff;border-radius:14px;padding:12px}.t-fjh .t-lab{color:#e9bd6c}
+.t-fjp{position:relative;flex:none}.t-fjp img,.t-fjp span{width:62px;height:62px;border-radius:50%;object-fit:cover;border:3px solid #fff;display:flex;align-items:center;justify-content:center;background:#333;font:800 26px 'Cond'}
+.t-fjp b{position:absolute;right:-6px;bottom:-4px;min-width:26px;height:26px;border-radius:13px;background:#b5121b;display:flex;align-items:center;justify-content:center;font:800 15px 'Cond';padding:0 4px;box-sizing:border-box}
+.t-fjn{display:block;font:800 24px/1.05 'Cond';text-transform:uppercase}
+.t-k5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:9px 0}.t-k5 .t-c{padding:7px 8px}.t-k5 .t-lab{font-size:9px}.t-k5 b{font:800 20px 'Cond'}.t-k5 .t-c.or{border-color:#e8b923}
+.t-k5+.tf,.t-k5+.tabs.per,.t-k5+.selj{margin-bottom:8px}
+.t-fjh+.t-k5 ~ .t-tab td.t-nom{max-width:150px;overflow:hidden;text-overflow:ellipsis}.t-moy{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.t-moy .t-c{padding:8px 10px}.t-moy b{font:800 22px 'Cond'}
+.t-pro .t-ab-l i{width:24px}
+}
+html.sombre .ent-donut .d-tot,html.sombre .h-v{fill:#ececec}html.sombre .ent-donut .d-lab,html.sombre .h-ax{fill:#a8a8a8}html.sombre #app .t-seg button{color:#a8a8a8!important}html.sombre #app .t-seg button.on{color:#ececec!important}
 /* SOMBRE-AUTO */
 html.sombre{color-scheme:dark;--gris:#121212;--bord:#3a3a3c;--texte:#ececec;--mut:#a8a8a8}
 html.sombre body{background:#121212;color:#ececec}
@@ -729,7 +808,7 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.2</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.3</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

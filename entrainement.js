@@ -263,6 +263,17 @@ export function vEntrainement() {
   const tabs = [['bilan', 'Bilan'], ['seances', 'Séances'], ...(ed ? [['valider', `À valider${av.length ? ` (${av.length})` : ''}`]] : []), ...(H.canEdit() ? [['themes', 'Thématiques']] : [])];
   const tab = tabs.some(([k]) => k === e.tab) ? e.tab : 'bilan';
   const ss = seancesSaison(), tot = ss.reduce((t, s) => t + dureeSeance(s), 0);
+  const tel = matchMedia('(max-width: 700px)').matches; // téléphone : onglets soulignés, import dans l'onglet Séances
+  if (tel) {
+    let h = `<div class="t-ong">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="entTab" data-k="${k}">${l}</button>`).join('')}</div>`;
+    if (!e.seances.length) return h + `<div class="card"><h3>Aucune séance pour l’instant</h3><p>Importez votre document Word des séances (ou les PDF).</p>${ed ? `<label class="btn-file">Importer des séances<input type="file" accept=".docx,.pdf" multiple data-entfile hidden></label>` : ''}</div>`;
+    if (av.length && tab !== 'valider' && ed) h += `<div class="issue" style="margin-bottom:10px"><b>${av.length} exercice(s) à valider</b> <button class="mini" data-act="entTab" data-k="valider">Valider</button></div>`;
+    if (tab === 'bilan') h += bilan(ss);
+    if (tab === 'seances') h += vSeances(ss) + (ed ? `<label class="btn-file t-imp-s">Importer des séances (Word ou PDF)<input type="file" accept=".docx,.pdf" multiple data-entfile hidden></label>` : '');
+    if (tab === 'valider') h += vValider(av);
+    if (tab === 'themes') h += vThemes();
+    return h;
+  }
   let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(H.equipe())} · saison ${esc(H.saison())}</span><h2>Entraînement</h2></div>
     <div class="stat"><b>${ss.length}</b><span>séances</span></div><div class="stat"><b>${hm(tot)}</b><span>d’entraînement</span></div>${ed ? `<label class="btn-file">Importer des séances<input type="file" accept=".docx,.pdf" multiple data-entfile hidden></label>` : ''}</div>
   <div class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-act="entTab" data-k="${k}">${l}</button>`).join('')}</div>`;
@@ -290,7 +301,7 @@ function bilan(toutes) {
   if (fil.length) h += `<p class="ent-fil">${fil.map((x, k) => k === fil.length - 1 ? `<b>${esc(x.nom)}</b>` : `<a href="javascript:void 0" data-act="entNoeud" data-k="${esc(x.id)}">${esc(x.nom)}</a>`).join(' › ')}</p>`;
   // camembert + tableau
   h += `<div class="ent-g"><div class="card ent-c">${donut(L, tot, noeud ? noeud.nom : 'au total', vrai)}<p class="mut" style="text-align:center;margin:4px 0 0">Touchez une part pour voir son détail.</p>${dbl ? '<p class="mut" style="text-align:center;margin:4px 0 0">Les exercices « compte double » comptent en entier dans leurs deux thématiques : les pourcentages peuvent dépasser 100 % à eux tous, le temps total reste le temps réel.</p>' : ''}</div>
-  <div class="card ent-t"><table><thead><tr><th class="g">${noeud ? esc(noeud.nom) : 'Thématique'}</th><th>Temps</th><th>%</th><th class="g" style="width:40%"></th></tr></thead><tbody>${L.sort((a, b) => b.min - a.min).map(x => `<tr ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><td class="nom"><span class="pastille" style="background:${x.coul}"></span>${esc(x.nom)}${x.enf ? ' <span class="mut">›</span>' : ''}</td><td class="big">${hm(x.min)}</td><td>${Math.round(100 * x.min / vrai)} %</td><td><div class="barre"><i style="width:${(100 * x.min / Math.max(...L.map(y => y.min))).toFixed(1)}%;background:${x.coul}"></i></div></td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="card ent-t"><table class="t-t"><thead><tr><th class="g">${noeud ? esc(noeud.nom) : 'Thématique'}</th><th>Temps</th><th>%</th><th class="g" style="width:40%"></th></tr></thead><tbody>${L.sort((a, b) => b.min - a.min).map(x => `<tr ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><td class="nom"><span class="pastille" style="background:${x.coul}"></span>${esc(x.nom)}${x.enf ? ' <span class="mut">›</span>' : ''}</td><td class="big">${hm(x.min)}</td><td>${Math.round(100 * x.min / vrai)} %</td><td><div class="barre"><i style="width:${(100 * x.min / Math.max(...L.map(y => y.min))).toFixed(1)}%;background:${x.coul}"></i></div></td></tr>`).join('')}</tbody></table></div></div>`;
   // semaines
   const sem = {}; for (const s of ss) { const k = lundi(s.date), Ms = minutesPar([s]), Ls = decoupe(noeud, Ms, I); const o = sem[k] = sem[k] || { lundi: k, par: {}, tot: 0 }; for (const x of Ls) o.par[x.id] = (o.par[x.id] || 0) + x.min; o.tot += reel([s], noeud); }
   const S = Object.values(sem).sort((a, b) => a.lundi.localeCompare(b.lundi)), couls = Object.fromEntries(L.map(x => [x.id, x.coul])), noms = Object.fromEntries(L.map(x => [x.id, x.nom]));
@@ -324,7 +335,7 @@ function vRegles(I, ed) {
 }
 function vSeances(ss) {
   const e = E(), I = index(), ed = H.peut('seances'), ouv = e.ouv;
-  return vRegles(I, H.canEdit()) + `<div class="card scroll" style="padding:0"><table class="ent-s"><tbody>${[...ss].reverse().map(s => {
+  return vRegles(I, H.canEdit()) + `<div class="card scroll" style="padding:0"><table class="ent-s t-t"><tbody>${[...ss].reverse().map(s => {
     const d = dureeSeance(s), M = minutesPar([s]), L = decoupe(null, M, I), nv = s.exos.filter(x => !x.ok && !x.exclu).length;
     const tete = `<tr class="ent-sl ${ouv === s.id ? 'on' : ''}" data-act="entOuv" data-k="${esc(s.id)}" style="cursor:pointer"><td class="nom">${esc(H.frDate(s.date))}${s.id !== s.date ? ' <small class="mut">(2e séance)</small>' : ''}<small>${esc(s.objectif || '')}</small></td><td class="big">${hm(d)}</td><td style="width:42%"><div class="barre-s">${L.map(x => `<i style="width:${(100 * x.min / d).toFixed(1)}%;background:${x.coul}" title="${esc(x.nom)} : ${hm(x.min)}"></i>`).join('')}</div></td><td>${nv ? `<span class="pill">${nv} à valider</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     if (ouv !== s.id) return tete;
