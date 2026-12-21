@@ -603,6 +603,7 @@ html.sombre .t-tab tr.t-absr td{background:#242426}
 }
 
 @media (max-width:700px){
+.pt-ch{display:flex;flex-direction:column;gap:8px;margin-top:14px}.pt-ch button{width:100%}
 .t-advx{overflow-x:auto;-webkit-overflow-scrolling:touch}.t-advx table{min-width:100%}
 .t-advx th a{color:#fff;text-decoration:none;display:block;font:800 14px 'Cond';letter-spacing:.02em}.t-advx th small{display:block;font:700 10px 'Sans';margin-top:2px;white-space:nowrap}.t-advx th small.g{color:#7fd9a0}.t-advx th small.p{color:#ff9a9a}.t-advx th small.n{color:#ccc}
 .t-advx th,.t-advx td{min-width:52px}.t-advx .t-nom{position:sticky;left:0;z-index:1;background:#fff;min-width:92px;max-width:110px;overflow:hidden;text-overflow:ellipsis}.t-advx th.t-nom{background:#141414;z-index:2}.t-advx td small{color:#aaa;font-size:10.5px}
@@ -828,7 +829,7 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.7</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.8</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).

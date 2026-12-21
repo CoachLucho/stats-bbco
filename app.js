@@ -2794,21 +2794,18 @@ async function toutEnUne(k, sel, nom) {
     enregistrer(await z.generateAsync({ type: 'blob' }), base + '.zip');
   } catch (e) { console.error(e); toast('Échec : ' + (e.message || e)); }
 }
-// toutes les images une par une, sans ZIP : partage (téléphone) en un envoi ou par paquets de 10, sinon téléchargement image par image
+// toutes les images une par une, sans ZIP : au choix toutes les fiches, seulement les fiches stats (avec photo) ou seulement les fiches balles perdues
 async function imagesSansZip(cvs, nom) {
   const jpg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', .95));
-  const fichiers = []; for (const cv of cvs) fichiers.push(new File([await jpg(cv)], nomFichier(cv.dataset.nom || cv.id).replace(/\.png$/, '.jpg'), { type: 'image/jpeg' }));
-  const dlg = $('#dlg'), peut = !!(navigator.canShare && navigator.canShare({ files: fichiers.slice(0, 1) }));
-  const lots = []; for (let i = 0; i < fichiers.length; i += 10) lots.push([i, Math.min(i + 10, fichiers.length)]);
-  dlg.innerHTML = `<h3>${fichiers.length} image(s) prête(s)</h3><p class="mut">${peut ? 'Touchez « Partager » pour les envoyer ou les enregistrer dans Photos (WhatsApp, Messages, Instagram…). Si votre téléphone refuse tout d’un coup, envoyez-les par paquets de 10.' : 'Chaque image est téléchargée séparément, sans ZIP. Si le navigateur le demande, autorisez les téléchargements multiples.'}</p>
-   <div class="row" style="margin-top:14px">${peut ? `<button data-l="tout">Partager les ${fichiers.length} images</button>` : `<button data-l="dl">Télécharger les ${fichiers.length} images</button>`}<button class="ghost" data-l="x">Fermer</button></div>
-   ${peut && lots.length > 1 ? `<p class="mut" style="margin:12px 0 6px">Par paquets de 10</p><div class="row">${lots.map(([d, f], i) => `<button class="ghost" data-l="${i}">Images ${d + 1} à ${f}</button>`).join('')}</div>` : ''}`;
-  const envoyer = async L => { try { await navigator.share({ files: L, title: nom }); return true; } catch (e) { if (e.name !== 'AbortError') toast('Partage refusé par l’appareil (' + (e.message || e.name) + ') : essayez par paquets de 10'); return false; } };
-  dlg.querySelectorAll('button[data-l]').forEach(b => b.onclick = async () => { const l = b.dataset.l;
-    if (l === 'x') return dlg.close();
-    if (l === 'tout') { if (await envoyer(fichiers)) dlg.close(); return; }
-    if (l === 'dl') { dlg.close(); for (const f of fichiers) { enregistrer(f, f.name); await new Promise(r => setTimeout(r, 450)); } return; }
-    const [d, f] = lots[+l]; if (await envoyer(fichiers.slice(d, f))) { b.classList.add('on'); b.textContent = `Images ${d + 1} à ${f} · envoyées`; } });
+  const tous = []; for (const cv of cvs) tous.push({ f: new File([await jpg(cv)], nomFichier(cv.dataset.nom || cv.id).replace(/\.png$/, '.jpg'), { type: 'image/jpeg' }), pertes: / · pertes$/.test(cv.dataset.nom || '') });
+  const G = [['tout', 'Toutes les fiches', tous], ['stats', 'Fiches stats avec photo', tous.filter(x => !x.pertes)], ['pertes', 'Fiches balles perdues', tous.filter(x => x.pertes)]].filter(([k, , L]) => L.length && (k === 'tout' || L.length < tous.length));
+  const dlg = $('#dlg'), peut = !!(navigator.canShare && navigator.canShare({ files: [tous[0].f] }));
+  dlg.innerHTML = `<h3>${peut ? 'Partager' : 'Télécharger'} les fiches</h3><p class="mut">${peut ? 'Choisissez les fiches à envoyer ou à enregistrer dans Photos (WhatsApp, Messages, Instagram…).' : 'Chaque image est téléchargée séparément, sans ZIP. Si le navigateur le demande, autorisez les téléchargements multiples.'}</p>
+   <div class="pt-ch">${G.map(([k, l, L], i) => `<button class="${i ? 'ghost' : ''}" data-l="${k}">${l} (${L.length})</button>`).join('')}<button class="ghost" data-l="x">Fermer</button></div>`;
+  dlg.querySelectorAll('button[data-l]').forEach(b => b.onclick = async () => { const l = b.dataset.l; if (l === 'x') return dlg.close();
+    const L = G.find(g => g[0] === l)[2].map(x => x.f);
+    if (!peut) { dlg.close(); for (const f of L) { enregistrer(f, f.name); await new Promise(r => setTimeout(r, 450)); } return; }
+    try { await navigator.share({ files: L, title: nom }); dlg.close(); } catch (e) { if (e.name !== 'AbortError') toast('Partage refusé par l’appareil (' + (e.message || e.name) + ')'); } });
   dlg.showModal();
 }
 // ---- grande vue d'une image (fiche, visuel) : fond sombre, flèches pour passer à la suivante
