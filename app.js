@@ -2733,17 +2733,19 @@ async function drawBilans() {
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) }];
   // types de pertes des fiches « Balles perdues » : les fautes offensives vont dans « Autre »
   // progression vs la phase précédente (phases du championnat seulement) : flèches vertes / rouges sur les fiches
-  const phs = ps.filter(p => S.PHASES.includes(p.k)), iPh = phs.findIndex(p => p.k === cur.k), prec = iPh > 0 ? phs[iPh - 1] : null;
+  // 1re phase : comparée à toute la saison précédente (joueurs et équipe qui ont des données cette saison-là)
+  const phs = ps.filter(p => S.PHASES.includes(p.k)), iPh = phs.findIndex(p => p.k === cur.k), sAv = saisonsConnues().filter(s => s < saisonActive()).sort().pop();
+  const msAv = iPh === 0 && sAv ? msSaison(sAv) : [], prec = iPh > 0 ? phs[iPh - 1] : msAv.length ? { k: 'SAISON-AV', ms: msAv } : null;
   const pcP = (m, x) => x ? m / x : null;
   const evol = (x, y, inv) => { if (x == null || y == null || !x || isNaN(x) || isNaN(y)) return null; const p = (y - x) / Math.abs(x); return { p, bon: Math.abs(p) < .01 ? 0 : (inv ? -p : p) > 0 ? 1 : -1 }; };
   const cmpP = (A, B, inv) => A.map((x, i) => Array.isArray(x) ? [evol(x[0], B[i][0]), evol(x[1], B[i][1], true)] : evol(x, B[i], inv[i]));
   const vJ = q => [q.sec, q.pts, pcP(q.avg.lfm, q.avg.lfa), pcP(q.avg.m2, q.avg.a2), pcP(q.avg.m3, q.avg.a3), q.ev, q.avg.ro + q.avg.rd, [q.avg.bg, q.avg.pb], q.avg.fp];
   const vEs = q => [q.pts, q.ptsAdv, pcP(q.avg.lfm, q.avg.lfa), pcP(q.avg.m2, q.avg.a2), pcP(q.avg.m3, q.avg.a3), q.ev, q.avg.ro + q.avg.rd, [q.avg.bg, q.avg.pb], q.avg.fp];
   const vEb = q => [q.pts, q.ptsAdv, q.ptsJR, q.rendOff, q.rendDef, pcP(q.avg.m2, q.avg.a2), pcP(q.avg.m3, q.avg.a3), pcP(q.avg.m2 + q.avg.m3, q.avg.a2 + q.avg.a3), pcP(q.avg.lfm, q.avg.lfa), q.ev, q.avg.ro + q.avg.rd, q.avg.fp, [q.avg.bg, q.avg.pb], q.pbPoss, q.bgPb];
-  const ePrec = prec ? S.aggEquipe(prec.ms) : null, refP = prec ? ((phN(prec.k).match(/phase\s*\d+/i) || [phN(prec.k)])[0]) : '';
+  const ePrec = prec ? S.aggEquipe(prec.ms) : null, refP = !prec ? '' : prec.k === 'SAISON-AV' ? 'saison ' + sAv : ((phN(prec.k).match(/phase\s*\d+/i) || [phN(prec.k)])[0]);
   const progE = ePrec && ePrec.n ? { ref: refP, eb: cmpP(vEb(ePrec), vEb(e), [0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]), es: cmpP(vEs(ePrec), vEs(e), [0, 1, 0, 0, 0, 0, 0, 0, 0]) } : null;
   if (progE) { items[0].fn = c => drawTeam(c, { e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info, prog: progE }); }
-  const progJ = (id, a) => { if (!progE) return null; const p = S.aggJoueur(prec.ms, id); return p.n ? { ref: refP, j: cmpP(vJ(p), vJ(a), [0, 0, 0, 0, 0, 0, 0, 0, 0]), es: progE.es } : null; };
+  const progJ = (id, a) => { if (!progE) return null; const p = S.aggJoueur(prec.ms, id); return { ref: refP, j: p.n ? cmpP(vJ(p), vJ(a), [0, 0, 0, 0, 0, 0, 0, 0, 0]) : null, es: progE.es }; };
   const ordreTo = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
   const typesTo = pb => { const o = {}; for (const [k, v] of Object.entries(pb || {})) { const kk = /fautes?\s*off/i.test(k) ? 'Autre' : k; o[kk] = (o[kk] || 0) + v; } return [...new Set([...ordreTo, ...Object.keys(o)])].map((k, i) => ({ lab: k, v: o[k] || 0, coul: COUL[i % COUL.length] })); };
   { // 2e fiche équipe : comment on perd les ballons
