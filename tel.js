@@ -46,7 +46,7 @@ function ouvrirPlus() {
   v.innerHTML = `<div class="pv-f"><div class="pv-poignee"></div><div class="pv-t"><b>Plus</b><button class="pv-x" data-fermer aria-label="Fermer">×</button></div>
     <p class="pv-g">Pages</p><div class="pv-l">${liens.map(a => `<a href="${a.getAttribute('href')}" class="${a.classList.contains('on') ? 'on' : ''}">${a.innerHTML}</a>`).join('')}<a href="#compte">Mon compte</a></div>
     <p class="pv-g">Affichage sur cet appareil</p><div class="pv-o">
-      <button data-clic="b-theme">${txt('b-theme')}</button><button data-clic="b-compact">${txt('b-compact')}</button><button data-clic="btn-vue">${txt('btn-vue')}</button></div>
+      <button data-clic="b-theme">${txt('b-theme')}</button><button data-clic="b-compact">${txt('b-compact')}</button></div>
     <p class="pv-e">${txt('etat')}${version ? ' · ' + version : ''}</p></div>`;
   v.hidden = false; document.getElementById('tabbar')?.querySelector('[data-plus]')?.classList.add('on');
 }

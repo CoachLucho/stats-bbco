@@ -595,6 +595,26 @@ html.sombre .t-drop{background:#1c1c1e;border-color:#7a3a3e}
 .t-pro .t-ab-l i{width:24px}
 }
 html.sombre .ent-donut .d-tot,html.sombre .h-v{fill:#ececec}html.sombre .ent-donut .d-lab,html.sombre .h-ax{fill:#a8a8a8}html.sombre #app .t-seg button{color:#a8a8a8!important}html.sombre #app .t-seg button.on{color:#ececec!important}
+
+@media (max-width:700px){
+.t-tab tr.t-absr td{text-align:left!important;padding:8px 8px 10px 10px;white-space:normal;background:#faf7f7}
+.t-abst{display:block;font-size:12.5px;color:#777;margin-top:2px}.t-absc{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.t-absc select{flex:1;min-width:140px;font-size:13px}
+html.sombre .t-tab tr.t-absr td{background:#242426}
+}
+
+@media (max-width:700px){
+.t-advx{overflow-x:auto;-webkit-overflow-scrolling:touch}.t-advx table{min-width:100%}
+.t-advx th a{color:#fff;text-decoration:none;display:block;font:800 14px 'Cond';letter-spacing:.02em}.t-advx th small{display:block;font:700 10px 'Sans';margin-top:2px;white-space:nowrap}.t-advx th small.g{color:#7fd9a0}.t-advx th small.p{color:#ff9a9a}.t-advx th small.n{color:#ccc}
+.t-advx th,.t-advx td{min-width:52px}.t-advx .t-nom{position:sticky;left:0;z-index:1;background:#fff;min-width:92px;max-width:110px;overflow:hidden;text-overflow:ellipsis}.t-advx th.t-nom{background:#141414;z-index:2}.t-advx td small{color:#aaa;font-size:10.5px}
+html.sombre .t-advx td.t-nom{background:#1c1c1e}html.sombre .t-advx th.t-nom{background:#000}
+.t-advm{display:block;color:inherit;text-decoration:none;margin-bottom:9px}
+.t-advh{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}.t-advh b{flex:1;font-size:14.5px}.t-advh small{color:#888;font-size:11.5px}.t-advh em{font:800 18px 'Cond';font-style:normal}.t-advh em.g{color:#1d7a43}.t-advh em.p{color:#b5121b}
+.t-adv9{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px}.t-adv9 span{display:flex;flex-direction:column;gap:1px}.t-adv9 small{font:700 9.5px 'Sans';letter-spacing:.06em;text-transform:uppercase;color:#888}.t-adv9 .xb,.t-adv9 span>:last-child{font:800 16px 'Cond';align-self:flex-start}
+.t-advj{padding:6px 10px}.t-advr{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #f0eaea}.t-advr:first-child{border-top:0}
+.t-advr>span:first-child{width:84px;flex:none;font:700 13px 'Sans';white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-advc{flex:1;display:grid;gap:3px;text-align:center}.t-advc i{font:700 10.5px 'Sans';font-style:normal;color:#6b6b6b;line-height:1.2}.t-advc b{font:700 13.5px 'Sans'}.t-advc small{color:#aaa;font-size:10.5px}.t-advc .xb{padding:1px 4px;min-width:0}
+html.sombre .t-advr{border-color:#2c2c2e}
+}
 /* SOMBRE-AUTO */
 html.sombre{color-scheme:dark;--gris:#121212;--bord:#3a3a3c;--texte:#ececec;--mut:#a8a8a8}
 html.sombre body{background:#121212;color:#ececec}
@@ -801,14 +821,14 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
 :where(html.sombre) html.vue-fiches #app table:not(.t-t) tbody tr.manque{background:#242426}
 /* FIN-SOMBRE */</style>
 <div id="splash"><img src="img/bbco.png" alt=""><div class="sp-t">Stats BBCO</div><div class="sp-c">Chargement…</div></div>
-<header><div class="btns-h"><button type="button" class="btn-vue" id="b-theme" title="Mode clair ou sombre (choix gardé sur cet appareil)">Mode : clair</button><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button><button type="button" class="btn-vue" id="btn-vue">Vue fiches</button></div><div class="in">
+<header><div class="btns-h"><button type="button" class="btn-vue" id="b-theme" title="Mode clair ou sombre (choix gardé sur cet appareil)">Mode : clair</button><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button></div><div class="in">
  <div class="logo"><img src="img/bbco.png" alt="BBCO"></div>
  <div class="grow"><div class="nomclub">Beauvais Basket Club Oise</div><h1>Stats U18</h1><div class="hp" id="hp"></div></div>
 </div>
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.3</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.4</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
@@ -816,7 +836,7 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
 (function () {
   var CLE = 'bbco-vue', mq = window.matchMedia('(pointer: coarse), (max-width: 760px)'), html = document.documentElement, btn = document.getElementById('btn-vue');
   function choix() { try { return localStorage.getItem(CLE); } catch (e) { return null; } }
-  function actif() { var c = choix(); return c ? c === 'fiches' : mq.matches; }
+  function actif() { return false; } // option « Fiches » supprimée (v1.4.4) : toujours en tableaux
   function appliquer() { var on = actif(); html.classList.toggle('vue-fiches', on); if (btn) btn.textContent = on ? 'Vue tableaux' : 'Vue fiches'; if (on) etiqueter(); if (typeof planFig === 'function') planFig(); }
   function texte(el) { var t = []; el.childNodes.forEach(function (n) { var x = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (x) t.push(x); }); return t.join(' · '); }
   function etiqueter() {

@@ -139,6 +139,42 @@ export function drawPlayer(c, d) {
   txt(c, (j.prenom || '').toUpperCase(), 250, 1922, `bold 40px ${SA}`, '#e9bd6c', 'left', 560, 8);
   txt(c, (j.nom || '').toUpperCase(), 250, 1982, `60px ${CO}`, '#fff', 'left', 600);
 }
+// 2e fiche du joueur, même format : comment il perd les ballons (types de balles perdues, en camembert)
+export function drawPlayerPertes(c, d) {
+  const { j, pertes } = d;
+  cadre(c, d, 'BALLES PERDUES');
+  // un seul grand rectangle blanc : le graphique en grand en haut, les chiffres en bas
+  c.fillStyle = '#fff'; rr(c, 160, 222, 1280, 1618, 40); c.fill();
+  const L = pertes.types.filter(t => t.v > 0), tot = L.reduce((s, t) => s + t.v, 0);
+  const cx = 800, cy = 830, R = 500;
+  txt(c, 'COMMENT IL PERD LES BALLONS', cx, 300, `bold 34px ${SA}`, BROWN, 'center', 1100, 4);
+  if (!tot) { txt(c, 'AUCUN TYPE DE PERTE SAISI', cx, cy, `90px ${CO}`, '#bbb', 'center', 1100); }
+  else {
+    let a0 = -Math.PI / 2;
+    for (const t of L) {
+      const a1 = a0 + 2 * Math.PI * t.v / tot;
+      c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, a0, a1); c.closePath(); c.fillStyle = t.coul; c.fill(); c.lineWidth = 8; c.strokeStyle = '#fff'; c.stroke();
+      const f = t.v / tot; if (f >= .06) { const am = (a0 + a1) / 2; txt(c, Math.round(100 * f) + '%', cx + R * .72 * Math.cos(am), cy + R * .72 * Math.sin(am) + 34, `100px ${CO}`, t.coul === '#e9bd6c' ? NOIR : '#fff'); }
+      a0 = a1;
+    }
+    c.beginPath(); c.arc(cx, cy, R * .44, 0, 7); c.fillStyle = '#fff'; c.fill();
+    txt(c, pertes.parMatch == null ? '–' : f1(pertes.parMatch), cx, cy + 40, `170px ${CO}`, NOIR);
+    txt(c, 'PAR MATCH', cx, cy + 100, `bold 30px ${SA}`, BROWN, 'center', 0, 3);
+  }
+  // chiffres : une colonne par type
+  c.fillStyle = '#efe7e7'; c.fillRect(220, 1400, 1160, 3);
+  const n = Math.max(L.length, 1), w = 1160 / n;
+  L.forEach((t, i) => { const x = 220 + w * i + w / 2;
+    c.fillStyle = t.coul; rr(c, x - 60, 1440, 120, 16, 8); c.fill();
+    txt(c, t.lab.replace(/transmition/i, 'Transmission').toUpperCase(), x, 1530, `54px ${CO}`, NOIR, 'center', w - 20);
+    txt(c, Math.round(100 * t.v / tot) + '%', x, 1640, `100px ${CO}`, RED, 'center', w - 20);
+    txt(c, `${t.v} perte${t.v > 1 ? 's' : ''}`, x, 1700, `30px ${NA}`, '#8a8a8a', 'center', w - 20);
+  });
+  txt(c, `Types saisis sur ${pertes.nT} match${pertes.nT > 1 ? 's' : ''} · ${tot} pertes de type connu sur ${pertes.total} balles perdues`, cx, 1790, `28px ${NA}`, '#8a8a8a', 'center', 1150);
+  txt(c, '#' + (j.num ?? ''), 40, 1972, `100px ${CO}`, '#fff', 'left');
+  txt(c, (j.prenom || '').toUpperCase(), 250, 1922, `bold 40px ${SA}`, '#e9bd6c', 'left', 560, 8);
+  txt(c, (j.nom || '').toUpperCase(), 250, 1982, `60px ${CO}`, '#fff', 'left', 600);
+}
 // ---- feuille de match (paysage, à projeter ou envoyer) ----
 const f2 = x => (x == null || isNaN(x)) ? '-' : x.toFixed(2).replace('.', ',');
 const VERT_C = '#7fe0a4', ROUGE_C = '#ff8a8f';
