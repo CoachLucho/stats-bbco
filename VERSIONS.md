@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.4.5 | 21/12/2026 | Bilans : 2e fiche « Balles perdues » aussi pour l'équipe ; fautes offensives comptées dans « Autre » sur ces fiches | voir commit |
+| v1.4.6 | 21/12/2026 | tag « Fautes offensives » (au pluriel) reconnu : fusion dans « Autre » sur les fiches Bilans Balles perdues, et en défense ballon gagné + faute provoquée | voir commit |
+| v1.4.5 | 21/12/2026 | Bilans : 2e fiche « Balles perdues » aussi pour l'équipe ; fautes offensives comptées dans « Autre » sur ces fiches | `8da8f73` |
 | v1.4.4 | 21/12/2026 | téléphone : Même adversaire en tableaux à bandeau noir (Équipe et Joueurs, une colonne par match avec le score), motif d'absence modifiable sur la fiche joueur, option « Fiches » supprimée (toujours en tableaux) ; Bilans : 2e fiche par joueur « Balles perdues » (camembert des types de pertes, « Transmission » corrigé sur l'image) | `b53a814` |
 | v1.4.3 | 20/12/2026 | téléphone : Comparer (sélections A / B en pastilles, résultats en deux barres), Importer, Calendrier et Organisation (cartes), Entraînement, Réglages (liste par familles, icônes au trait, logo Donkidunk), Mon compte, fiche joueur (5 chiffres clés dont BG / PB, onglets) ; ordinateur inchangé | `6f06146` |
 | v1.4.2 | 20/12/2026 | Entraînement : 30 min de travail de pied (pied-cheville) ajoutées aux séances du 02/11 au 18/12 ; feuilles e-Marque NM3 : lettres Y, v, w, ç, ë, apostrophes et parenthèses mieux lues, résumé sans temps de jeu accepté, temps de jeu non retenu quand le total de la feuille est faux (prolongations comprises) | `69bcf34` |

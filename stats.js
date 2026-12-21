@@ -46,7 +46,7 @@ export { norm };
 export function roleOf(col, cfg, joueurs) {
   const r = (cfg.roles || {})[col] || DEFAULT_ROLES[col];
   if (r) return r;
-  if (/faute\s*off/i.test(col)) return 'to'; // « Faute offensive » (et ses variantes d'écriture) : type de perte adverse
+  if (/fautes?\s*off/i.test(col)) return 'to'; // « Faute offensive » (et ses variantes d'écriture) : type de perte adverse
   const n = norm(col);
   const j = joueurs.find(j => (j.alias || []).some(a => norm(a) === n));
   return j ? 'j:' + j.id : null;
@@ -117,11 +117,11 @@ export function statsMatch(m) {
     } else if (e.c === 'Défense') {
       possDef++;
       // faute offensive adverse : toujours un ballon gagné (même sans le tag « Perte de balle »), et une faute provoquée (plus bas)
-      if (tos.some(t => /faute\s*off/i.test(t))) rr.perte = 1;
+      if (tos.some(t => /fautes?\s*off/i.test(t))) rr.perte = 1;
       addShot(adv, rr); if (rr.perte) { adv.pb++; eq.bg++; } adv.fp += foul;
       for (const id of pl) { const s = jl(id); if (rr.perte) s.bg++; }
       // type de perte « Faute offensive » sur un ballon gagné : faute provoquée pour l'équipe et pour le joueur de l'action
-      if (tos.some(t => /faute\s*off/i.test(t))) { eq.fp++; for (const id of pl) jl(id).fp++; }
+      if (tos.some(t => /fautes?\s*off/i.test(t))) { eq.fp++; for (const id of pl) jl(id).fp++; }
       const f = def[e.b] = def[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
       // défenses de zone : seulement les tags de rôle « système de défense » (ex. 1-3-1)
       for (const s of sysD) ajoute(defSys[s] = defSys[s] || forme(), rr, foul);

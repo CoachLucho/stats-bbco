@@ -4,7 +4,7 @@
 //    une nouvelle version s'installe en arrière-plan et un bandeau propose « Mettre à jour ») ;
 //  - FIXES : les fichiers qui ne changent (presque) jamais (polices, images, morceaux de Firebase, lecteur PDF, zip),
 //    gardés d'une version à l'autre. Le lecteur PDF et le zip ne sont téléchargés qu'à leur première utilisation.
-const VERSION = 'stats-bbco-1.4.5';
+const VERSION = 'stats-bbco-1.4.6';
 const FIXES = 'stats-bbco-fixes';
 const CORE = ['./', 'index.html', 'app.js', 'aide.js', 'tel.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'entrainement.js', 'acces.js', 'vecocr.js', 'glyphs.json', 'manifest.webmanifest'];
 const STABLES = ['img/bbco.png', 'img/u18.png', 'img/u18-detoure.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',

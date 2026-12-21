@@ -517,7 +517,7 @@ function aTraiter(m, tout = false) {
 function candidatsFP(m) {
   const R = m.roles || {}, aTypes = Object.values(R).includes('to'), out = [];
   m.events.forEach((ev, i) => { if (ev.c !== 'Défense') return; const tos = ev.t.filter(t => R[t] === 'to'); if (!ev.t.some(t => R[t] === 'perte') && !tos.length) return;
-    if (tos.some(t => /faute\s*off/i.test(t))) return; // déjà notée « Faute offensive » : elle compte comme faute provoquée
+    if (tos.some(t => /fautes?\s*off/i.test(t))) return; // déjà notée « Faute offensive » : elle compte comme faute provoquée
     if (tos.some(t => /autre/i.test(t)) || (!aTypes && !tos.length)) out.push(i); });
   return out;
 }
@@ -2733,7 +2733,7 @@ async function drawBilans() {
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) }];
   // types de pertes des fiches « Balles perdues » : les fautes offensives vont dans « Autre »
   const ordreTo = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
-  const typesTo = pb => { const o = {}; for (const [k, v] of Object.entries(pb || {})) { const kk = /faute\s*off/i.test(k) ? 'Autre' : k; o[kk] = (o[kk] || 0) + v; } return [...new Set([...ordreTo, ...Object.keys(o)])].map((k, i) => ({ lab: k, v: o[k] || 0, coul: COUL[i % COUL.length] })); };
+  const typesTo = pb => { const o = {}; for (const [k, v] of Object.entries(pb || {})) { const kk = /fautes?\s*off/i.test(k) ? 'Autre' : k; o[kk] = (o[kk] || 0) + v; } return [...new Set([...ordreTo, ...Object.keys(o)])].map((k, i) => ({ lab: k, v: o[k] || 0, coul: COUL[i % COUL.length] })); };
   { // 2e fiche équipe : comment on perd les ballons
     const mT = cur.ms.filter(m => m.source !== 'excel' && m.stats?.to && Object.values({ ...m.stats.to.pb, ...m.stats.to.bg }).some(v => v > 0)), pbT = {};
     for (const m of mT) for (const [k, v] of Object.entries(m.stats.to.pb || {})) pbT[k] = (pbT[k] || 0) + v;
