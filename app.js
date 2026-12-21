@@ -2755,7 +2755,7 @@ async function drawBilans() {
     fig.append(cv, cap); z.append(fig);
   });
 }
-const paquet = (sel, nom, titre) => `<div class="card row" style="margin-bottom:16px"><b class="grow">${titre}</b><button data-act="pack" data-k="pdf" data-sel="${esc(sel)}" data-nom="${esc(nom)}">PDF</button><button data-act="pack" data-k="zip" data-sel="${esc(sel)}" data-nom="${esc(nom)}">Images (ZIP)</button><button class="ghost" data-act="pack" data-k="share" data-sel="${esc(sel)}" data-nom="${esc(nom)}">Partager tout</button></div>`;
+const paquet = (sel, nom, titre) => `<div class="card row" style="margin-bottom:16px"><b class="grow">${titre}</b><button data-act="pack" data-k="pdf" data-sel="${esc(sel)}" data-nom="${esc(nom)}">PDF</button><button data-act="pack" data-k="zip" data-sel="${esc(sel)}" data-nom="${esc(nom)}">Images (ZIP)</button><button class="ghost" data-act="pack" data-k="share" data-sel="${esc(sel)}" data-nom="${esc(nom)}">Images sans ZIP</button></div>`;
 function enregistrer(b, nom) { const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = nom; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 // PDF minimal : une page par image (JPEG), largeur A4 (paysage pour les visuels larges)
 async function pdfDe(cvs) {
@@ -2788,22 +2788,27 @@ async function toutEnUne(k, sel, nom) {
   toast('Préparation…');
   try {
     if (k === 'pdf') return enregistrer(await pdfDe(cvs), base + '.pdf');
+    if (k === 'share') return imagesSansZip(cvs, nom);
     const fichiers = []; for (const cv of cvs) fichiers.push(new File([await blobOf(cv)], nomFichier(cv.dataset.nom || cv.id), { type: 'image/png' }));
-    if (k === 'share') {
-      if (navigator.canShare && navigator.canShare({ files: fichiers })) { proposerPartage(fichiers, nom, base); return; }
-      toast('Partage direct indisponible ici : le ZIP est téléchargé');
-    }
     const Z = await zipLib(); const z = new Z(); fichiers.forEach(f => z.file(f.name, f));
     enregistrer(await z.generateAsync({ type: 'blob' }), base + '.zip');
   } catch (e) { console.error(e); toast('Échec : ' + (e.message || e)); }
 }
-// le partage doit partir d'un clic : une fois les images prêtes, un bouton « Partager » le déclenche
-function proposerPartage(fichiers, nom, base) {
-  const dlg = $('#dlg');
-  dlg.innerHTML = `<h3>${fichiers.length} image(s) prête(s)</h3><p class="mut">Touchez « Partager » pour les envoyer (WhatsApp, Messages, mail…).</p><div class="row" style="margin-top:14px"><button id="pt-ok">Partager</button><button class="ghost" id="pt-zip">Télécharger le ZIP</button><button class="ghost" id="pt-x">Fermer</button></div>`;
-  dlg.querySelector('#pt-x').onclick = () => dlg.close();
-  dlg.querySelector('#pt-zip').onclick = async () => { dlg.close(); const Z = await zipLib(); const z = new Z(); fichiers.forEach(f => z.file(f.name, f)); enregistrer(await z.generateAsync({ type: 'blob' }), base + '.zip'); };
-  dlg.querySelector('#pt-ok').onclick = async () => { dlg.close(); try { await navigator.share({ files: fichiers, title: nom }); } catch (e) { if (e.name !== 'AbortError') toast('Partage refusé par l’appareil (' + (e.message || e.name) + ') : utilisez le ZIP'); } };
+// toutes les images une par une, sans ZIP : partage (téléphone) en un envoi ou par paquets de 10, sinon téléchargement image par image
+async function imagesSansZip(cvs, nom) {
+  const jpg = cv => new Promise(r => cv.toBlob(r, 'image/jpeg', .95));
+  const fichiers = []; for (const cv of cvs) fichiers.push(new File([await jpg(cv)], nomFichier(cv.dataset.nom || cv.id).replace(/\.png$/, '.jpg'), { type: 'image/jpeg' }));
+  const dlg = $('#dlg'), peut = !!(navigator.canShare && navigator.canShare({ files: fichiers.slice(0, 1) }));
+  const lots = []; for (let i = 0; i < fichiers.length; i += 10) lots.push([i, Math.min(i + 10, fichiers.length)]);
+  dlg.innerHTML = `<h3>${fichiers.length} image(s) prête(s)</h3><p class="mut">${peut ? 'Touchez « Partager » pour les envoyer ou les enregistrer dans Photos (WhatsApp, Messages, Instagram…). Si votre téléphone refuse tout d’un coup, envoyez-les par paquets de 10.' : 'Chaque image est téléchargée séparément, sans ZIP. Si le navigateur le demande, autorisez les téléchargements multiples.'}</p>
+   <div class="row" style="margin-top:14px">${peut ? `<button data-l="tout">Partager les ${fichiers.length} images</button>` : `<button data-l="dl">Télécharger les ${fichiers.length} images</button>`}<button class="ghost" data-l="x">Fermer</button></div>
+   ${peut && lots.length > 1 ? `<p class="mut" style="margin:12px 0 6px">Par paquets de 10</p><div class="row">${lots.map(([d, f], i) => `<button class="ghost" data-l="${i}">Images ${d + 1} à ${f}</button>`).join('')}</div>` : ''}`;
+  const envoyer = async L => { try { await navigator.share({ files: L, title: nom }); return true; } catch (e) { if (e.name !== 'AbortError') toast('Partage refusé par l’appareil (' + (e.message || e.name) + ') : essayez par paquets de 10'); return false; } };
+  dlg.querySelectorAll('button[data-l]').forEach(b => b.onclick = async () => { const l = b.dataset.l;
+    if (l === 'x') return dlg.close();
+    if (l === 'tout') { if (await envoyer(fichiers)) dlg.close(); return; }
+    if (l === 'dl') { dlg.close(); for (const f of fichiers) { enregistrer(f, f.name); await new Promise(r => setTimeout(r, 450)); } return; }
+    const [d, f] = lots[+l]; if (await envoyer(fichiers.slice(d, f))) { b.classList.add('on'); b.textContent = `Images ${d + 1} à ${f} · envoyées`; } });
   dlg.showModal();
 }
 // ---- grande vue d'une image (fiche, visuel) : fond sombre, flèches pour passer à la suivante
