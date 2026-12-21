@@ -49,7 +49,30 @@ function cellBGPB(c, k, cx, y, bg, pb) {
   txt(c, f1(bg), cx, y + 85, `${px(k, 84)} ${CO}`, RED); txt(c, 'BG', cx, y + 148, `${px(k, 60)} ${CO}`, NOIR);
   txt(c, f1(pb), cx, y + 232, `${px(k, 84)} ${CO}`, RED); txt(c, 'PB', cx, y + 292, `${px(k, 60)} ${CO}`, NOIR);
 }
-function grid(c, x0, x1, cols, cells) {
+// flèche de progression (vs la phase précédente) : sens = la valeur monte ou baisse, couleur = mieux (vert) ou moins bien (rouge)
+const VERT = '#1d8a4a', ROUGE = '#c62828';
+function fleche(c, x, y, s, haut, coul) { c.fillStyle = coul; c.beginPath(); if (haut) { c.moveTo(x, y - s); c.lineTo(x + s, y + s * .8); c.lineTo(x - s, y + s * .8); } else { c.moveTo(x, y + s); c.lineTo(x + s, y - s * .8); c.lineTo(x - s, y - s * .8); } c.closePath(); c.fill(); }
+function marqueProg(c, v, x, y, k) { if (!v) return; if (!v.bon) { c.fillStyle = '#b8b0b0'; c.fillRect(x - 13 * k, y - 3, 26 * k, 7); return; } fleche(c, x, y, 15 * k, v.p > 0, v.bon > 0 ? VERT : ROUGE); }
+// petite légende : flèche verte = amélioration, flèche rouge = régression par rapport à la phase précédente
+function legendeProg(c, x, y, ref, court) {
+  c.save(); c.font = `bold 22px ${SA}`; c.textBaseline = 'middle'; c.textAlign = 'left';
+  const t1 = 'AMÉLIORATION', t2 = 'RÉGRESSION', t3 = 'PAR RAPPORT À LA ' + ref.toUpperCase();
+  const w1 = c.measureText(t1).width, w2 = c.measureText(t2).width, w3 = c.measureText(t3).width, wa = 28 + w1 + 22 + 28 + w2;
+  const w = 44 + (court ? Math.max(wa, w3) : wa + 18 + w3), h = court ? 74 : 42, y0 = court ? y - 37 : y - 21;
+  c.fillStyle = '#fff'; rr(c, x, y0, w, h, 21); c.fill(); c.strokeStyle = BORD; c.lineWidth = 3; c.stroke();
+  const ya = court ? y - 15 : y; let xx = x + 22;
+  fleche(c, xx + 10, ya, 10, true, VERT); xx += 28; c.fillStyle = VERT; c.fillText(t1, xx, ya + 1); xx += w1 + 22;
+  fleche(c, xx + 10, ya, 10, false, ROUGE); xx += 28; c.fillStyle = ROUGE; c.fillText(t2, xx, ya + 1); xx += w2 + 18;
+  c.fillStyle = BROWN; if (court) c.fillText(t3, x + 22, y + 18); else c.fillText(t3, xx, y + 1); c.restore();
+}
+// légende en bloc (fiche joueur, à côté du logo de la Ligue) : une ligne par flèche, puis la phase de référence
+function legendeBloc(c, x, y, ref) {
+  c.save(); c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = `bold 26px ${SA}`;
+  fleche(c, x + 12, y, 12, true, VERT); c.fillStyle = VERT; c.fillText('AMÉLIORATION', x + 34, y + 1);
+  fleche(c, x + 12, y + 46, 12, false, ROUGE); c.fillStyle = ROUGE; c.fillText('RÉGRESSION', x + 34, y + 47);
+  c.font = `bold 21px ${SA}`; c.fillStyle = BROWN; c.fillText('PAR RAPPORT', x, y + 94, 265); c.fillText('À LA ' + ref.toUpperCase(), x, y + 122, 265); c.restore();
+}
+function grid(c, x0, x1, cols, cells, prog) {
   const ys = [915, 1222, 1530], cw = (x1 - x0) / cols, k = Math.min(1, cw / 250);
   c.strokeStyle = BORD; c.lineWidth = 4;
   for (let i = 1; i < cols; i++) { c.beginPath(); c.moveTo(x0 + i * cw, 925); c.lineTo(x0 + i * cw, 1825); c.stroke(); }
@@ -58,6 +81,8 @@ function grid(c, x0, x1, cols, cells) {
     const cx = x0 + cw * (ix % cols) + cw / 2, y = ys[Math.floor(ix / cols)];
     if (!cell) return; const [t, ...a] = cell;
     if (t === 'v') cellVal(c, k, cx, y, ...a); else if (t === 'f') cellFrac(c, k, cx, y, ...a); else if (t === 'rb') cellRB(c, k, cx, y, ...a); else if (t === 'bp') cellBGPB(c, k, cx, y, ...a);
+    const v = prog?.[ix], xf = cx + cw / 2 - 8 - 16 * k;
+    if (Array.isArray(v)) v.forEach((u, j) => marqueProg(c, u, xf, y + 42 + j * 150, k)); else marqueProg(c, v, xf, y + 46, k);
   });
 }
 // ---- décorations des fiches : trames de points, griffes, titre ombré (dans l'esprit des fiches Canva du club)
@@ -116,7 +141,8 @@ export function drawTeam(c, d) {
 
   txt(c, cfg.categorieEquipe || 'U18', 1215, 770, `120px ${CO}`, RED, 'center', 400);
   badge(c, nbm(d.nJ ?? e.n), 1410, 880);
-  grid(c, 190, 1440, 5, teamCells(e, false));
+  grid(c, 190, 1440, 5, teamCells(e, false), d.prog?.eb);
+  if (d.prog) legendeProg(c, 205, 880, d.prog.ref);
   txt(c, 'ÉQUIPE', 40, 1968, `86px ${CO}`, '#fff', 'left');
 }
 export function drawPlayer(c, d) {
@@ -127,14 +153,17 @@ export function drawPlayer(c, d) {
   griffes(c, 95, 640, 2.4);
   // logo du club à gauche, logo du championnat en grand à droite ; logo de la Ligue (ou la catégorie) en dessous
   fit(c, logos.bbco, 865, 250, 300, 370); fit(c, logos.u18, 1190, 250, 225, 370);
-  if (logos.ligue) fit(c, logos.ligue, 930, 645, 440, 190); else txt(c, cfg.categorie || 'U18', 1137, 790, `120px ${CO}`, RED, 'center', 520);
+  // avec les flèches de progression : logo de la Ligue décalé à droite, légende à sa gauche
+  const lx = d.prog ? 1150 : 930, lw = d.prog ? 270 : 440;
+  if (logos.ligue) fit(c, logos.ligue, lx, 645, lw, 190); else txt(c, cfg.categorie || 'U18', lx + lw / 2, 790, `${d.prog ? 90 : 120}px ${CO}`, RED, 'center', lw + 80);
+  if (d.prog) legendeBloc(c, 875, 690, d.prog.ref);
   badge(c, nbm(a.n), 750, 905); badge(c, 'ÉQUIPE · ' + nbm(d.nJ ?? e.n), 1420, 905);
   grid(c, 160, 765, 3, [
     ['v', mmss(a.sec), 'MIN'], ['v', f1(a.pts), 'PTS'], ['f', a.avg.lfm, a.avg.lfa, 'LF'],
     ['f', a.avg.m2, a.avg.a2, '2 PTS'], ['f', a.avg.m3, a.avg.a3, '3 PTS'], ['v', f1(a.ev), 'ÉVAL'],
     ['rb', a.avg.ro, a.avg.rd], ['bp', a.avg.bg, a.avg.pb], ['v', f1(a.avg.fp), 'FP']
-  ]);
-  grid(c, 835, 1440, 3, teamCells(e, true));
+  ], d.prog?.j);
+  grid(c, 835, 1440, 3, teamCells(e, true), d.prog?.es);
   txt(c, '#' + (j.num ?? ''), 40, 1972, `100px ${CO}`, '#fff', 'left');
   txt(c, (j.prenom || '').toUpperCase(), 250, 1922, `bold 40px ${SA}`, '#e9bd6c', 'left', 560, 8);
   txt(c, (j.nom || '').toUpperCase(), 250, 1982, `60px ${CO}`, '#fff', 'left', 600);
