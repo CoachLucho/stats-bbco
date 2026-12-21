@@ -4,7 +4,7 @@
 //    une nouvelle version s'installe en arrière-plan et un bandeau propose « Mettre à jour ») ;
 //  - FIXES : les fichiers qui ne changent (presque) jamais (polices, images, morceaux de Firebase, lecteur PDF, zip),
 //    gardés d'une version à l'autre. Le lecteur PDF et le zip ne sont téléchargés qu'à leur première utilisation.
-const VERSION = 'stats-bbco-1.4.9';
+const VERSION = 'stats-bbco-1.4.10';
 const FIXES = 'stats-bbco-fixes';
 const CORE = ['./', 'index.html', 'app.js', 'aide.js', 'tel.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'entrainement.js', 'acces.js', 'vecocr.js', 'glyphs.json', 'manifest.webmanifest'];
 const STABLES = ['img/bbco.png', 'img/u18.png', 'img/u18-detoure.png', 'img/entete.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
@@ -15,7 +15,10 @@ const CDN = [FB + 'firebase-app.js', FB + 'firebase-auth.js', FB + 'firebase-fir
 const estFixe = u => u.href.startsWith(FB) || A_LA_DEMANDE.test(u.pathname) || /\/(fonts|img)\//.test(u.pathname);
 
 self.addEventListener('install', e => e.waitUntil((async () => {
-  const c = await caches.open(VERSION); await c.addAll(CORE.map(u => new Request(u, { cache: 'no-cache' })));
+  // chaque fichier est demandé avec « ?v=<version> » : le cache de GitHub Pages ne peut pas renvoyer une ancienne copie
+  // (sinon index.html peut être à jour et app.js ou cards.js encore de la version précédente)
+  const c = await caches.open(VERSION);
+  await Promise.all(CORE.map(async u => { const res = await fetch(u + (u.includes('?') ? '&' : '?') + 'v=' + VERSION, { cache: 'reload' }); if (!res.ok) throw new Error(u + ' : ' + res.status); await c.put(u, res); }));
   const f = await caches.open(FIXES);
   for (const u of [...STABLES, ...CDN]) if (!(await f.match(u))) await fetch(u, u.startsWith('http') ? { mode: 'cors' } : {}).then(r => r.ok && f.put(u, r)).catch(() => { });
   self.skipWaiting();

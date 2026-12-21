@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.4.9 | 21/12/2026 | Bilans d'une phase : petites flèches vertes / rouges sur chaque stat (amélioration / régression par rapport à la phase précédente) et petite légende (fiche joueur : à côté du logo de la Ligue, décalé à droite) ; rien sur la phase 1 ni sur Toute la saison | voir commit |
+| v1.4.10 | 21/12/2026 | mise à jour fiable : chaque fichier de la nouvelle version est téléchargé avec son numéro de version (le cache de GitHub Pages ne peut plus renvoyer un ancien app.js ou cards.js avec le nouveau index.html) | voir commit |
+| v1.4.9 | 21/12/2026 | Bilans d'une phase : petites flèches vertes / rouges sur chaque stat (amélioration / régression par rapport à la phase précédente) et petite légende (fiche joueur : à côté du logo de la Ligue, décalé à droite) ; rien sur la phase 1 ni sur Toute la saison | `35c4932` |
 | v1.4.8 | 21/12/2026 | « Images sans ZIP » : choix entre toutes les fiches, les fiches stats avec photo ou les fiches balles perdues (les paquets de 10 sont retirés) | `14d8235` |
 | v1.4.7 | 21/12/2026 | Bilans et visuels de match : « Partager tout » devient « Images sans ZIP » (toutes les images en JPEG, en un envoi ou par paquets de 10 ; téléchargement image par image sur ordinateur) | `1d060b4` |
 | v1.4.6 | 21/12/2026 | tag « Fautes offensives » (au pluriel) reconnu : fusion dans « Autre » sur les fiches Bilans Balles perdues, et en défense ballon gagné + faute provoquée | `7d67351` |
