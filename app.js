@@ -2731,11 +2731,19 @@ async function drawBilans() {
   // matchs réellement joués d'après le calendrier (date passée), et ceux dont on a les données
   const nJ = matchsJoues(cur), manque = Math.max(0, nJ - cur.ms.length), info = { nJ: Math.max(nJ, cur.ms.length), nImp: cur.ms.length, manque };
   const items = [{ nom: 'Equipe', fn: c => drawTeam(c, { e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) }];
+  // types de pertes des fiches « Balles perdues » : les fautes offensives vont dans « Autre »
   const ordreTo = ['Arrêt / Départ', 'Transmition', 'Dribble', 'Autre'];
+  const typesTo = pb => { const o = {}; for (const [k, v] of Object.entries(pb || {})) { const kk = /faute\s*off/i.test(k) ? 'Autre' : k; o[kk] = (o[kk] || 0) + v; } return [...new Set([...ordreTo, ...Object.keys(o)])].map((k, i) => ({ lab: k, v: o[k] || 0, coul: COUL[i % COUL.length] })); };
+  { // 2e fiche équipe : comment on perd les ballons
+    const mT = cur.ms.filter(m => m.source !== 'excel' && m.stats?.to && Object.values({ ...m.stats.to.pb, ...m.stats.to.bg }).some(v => v > 0)), pbT = {};
+    for (const m of mT) for (const [k, v] of Object.entries(m.stats.to.pb || {})) pbT[k] = (pbT[k] || 0) + v;
+    const mC = cur.ms.filter(m => m.stats?.equipe?.pb != null), tot = mC.reduce((s, m) => s + (m.stats.equipe.pb || 0), 0);
+    const pertes = { nT: mT.length, total: tot, parMatch: mC.length ? tot / mC.length : null, types: typesTo(pbT) };
+    if (mT.length) items.push({ nom: 'Equipe · pertes', fn: c => drawPlayerPertes(c, { j: null, e, logos, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info, pertes }) });
+  }
   for (const j of st.joueurs) { const a = S.aggJoueur(cur.ms, j.id); if (!a.n) continue; const photo = await img(j.photo); items.push({ nom: nomJ(j), fn: c => drawPlayer(c, { j, a, e, logos, photo, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info }) });
     // 2e fiche : comment il perd les ballons (types saisis dans Donkidunk)
-    const P = pertesJ(cur.ms, [j.id]), types = [...new Set([...ordreTo, ...Object.keys(P.t.pb)])], nTyp = Object.values(P.t.pb).reduce((s, v) => s + v, 0);
-    const pertes = { nT: P.nT, total: P.pb, parMatch: P.nC ? P.pb / P.nC : null, types: types.map((k, i) => ({ lab: k, v: P.t.pb[k] || 0, coul: COUL[i % COUL.length] })) };
+    const P = pertesJ(cur.ms, [j.id]), pertes = { nT: P.nT, total: P.pb, parMatch: P.nC ? P.pb / P.nC : null, types: typesTo(P.t.pb) };
     if (P.nT) items.push({ nom: nomJ(j) + ' · pertes', fn: c => drawPlayerPertes(c, { j, a, e, logos, photo, cfg: { ...st.cfg, saison: saisonActive() }, periode, fond, ...info, pertes }) }); }
   if (tour !== tourBilans || $('#cards') !== z) return; z.innerHTML = '';
   items.forEach((it, k) => {
