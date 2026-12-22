@@ -61,6 +61,8 @@ export function controles(events, roles) {
       const tirsRates = (has(e, 'r2r') ? 1 : 0) + (has(e, 'r3r') ? 1 : 0), tirsMarques = (has(e, 'r2m') ? 1 : 0) + (has(e, 'r3m') ? 1 : 0);
       if (tirsRates + tirsMarques > 1) out.push({ i, type: 'tir', msg: 'Plusieurs résultats de tir sur la même possession' });
       if (has(e, 'perte') && !has(e, 'to')) out.push({ i, type: 'perteSansType', msg: 'Perte de balle sans type de perte' });
+      const types = e.t.filter(x => roles[x] === 'to');
+      if (types.length > 1) out.push({ i, type: 'deuxTypes', msg: `${types.length} types de perte sur la même action (${types.join(' + ')}) : un seul est possible` });
       if (!has(e, 'perte') && has(e, 'to')) out.push({ i, type: 'typeSansPerte', msg: 'Type de perte sans « Perte de balle » : perte ajoutée' });
     }
     // action qui doit avoir un joueur : tir, lancer franc ou balle perdue en attaque, ballon gagné en défense, rebond off/déf

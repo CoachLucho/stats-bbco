@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.4.12 | 22/12/2026 | téléphone : grands tableaux (cinq, plays, joueurs NM3, formes de jeu) en 3 vues sans glisser ; Importer, abréviations, événements et effectif NM3, phases, motifs, tags, logos, accès, pertes, comparer et moyennes remis en page ; cœur de perf en double retiré ; progression de la phase 1 vs la saison précédente ; explications dans un « ? » | voir commit |
+| v1.4.13 | 22/12/2026 | nouvelle équipe U13M Espoir à la charte Oise Basketball (Matchs, Joueurs, TIC ; stats à venir ; police libre Barlow) ; tâche « Pertes avec plusieurs types » dans À traiter ; moyennes d'un joueur centrées ; page À traiter mieux rangée au téléphone | voir commit |
+| v1.4.12 | 22/12/2026 | téléphone : grands tableaux (cinq, plays, joueurs NM3, formes de jeu) en 3 vues sans glisser ; Importer, abréviations, événements et effectif NM3, phases, motifs, tags, logos, accès, pertes, comparer et moyennes remis en page ; cœur de perf en double retiré ; progression de la phase 1 vs la saison précédente ; explications dans un « ? » | `2bf678a` |
 | v1.4.11 | 21/12/2026 | Bilans de la phase 1 : flèches par rapport à toute la saison précédente (joueurs qui ont des données cette saison-là, et l'équipe) ; flèches de l'équipe sur toutes les fiches joueurs | `d46a57c` |
 | v1.4.10 | 21/12/2026 | mise à jour fiable : chaque fichier de la nouvelle version est téléchargé avec son numéro de version (le cache de GitHub Pages ne peut plus renvoyer un ancien app.js ou cards.js avec le nouveau index.html) | `d0cfd53` |
 | v1.4.9 | 21/12/2026 | Bilans d'une phase : petites flèches vertes / rouges sur chaque stat (amélioration / régression par rapport à la phase précédente) et petite légende (fiche joueur : à côté du logo de la Ligue, décalé à droite) ; rien sur la phase 1 ni sur Toute la saison | `35c4932` |

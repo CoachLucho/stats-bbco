@@ -5,7 +5,7 @@ export function init(h) { H = h; }
 const esc = s => H.esc(s), st = () => H.st;
 
 // ---------- ce que l'on peut régler ----------
-export const EQUIPES = [['U18', 'U18'], ['NM3', 'NM3']];
+export const EQUIPES = [['U18', 'U18'], ['NM3', 'NM3'], ['U13', 'U13M Espoir']];
 // masquage : onglet caché (les chiffres viennent des mêmes données que d'autres onglets)
 export const ONGLETS = [
   ['matchs', 'Matchs', 'U18'], ['saison', 'Saison', 'U18'], ['comparer', 'Comparer', 'U18'], ['joueurs', 'Joueurs', 'U18'], ['bilans', 'Bilans', 'U18'],
@@ -250,7 +250,7 @@ function vInviter(profils) {
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button data-act="accMsgOk">Enregistrer le message</button><button class="ghost" data-act="accMsgVoir">Aperçu</button>${perso ? '<button class="ghost" data-act="accMsgDef">Revenir au message d’origine</button>' : ''}</div>
     ${a.msgVoir ? `<p class="lab" style="margin:12px 0 4px">Aperçu (pour « Marie »)</p><pre class="acc-msg">${esc(messageInvitation('Marie', a.msgEd ?? modele()))}</pre>` : ''}</div>`;
 }
-const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
+const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', o13_matchs: 'Match U13M', o13_joueurs: 'Joueur U13M', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
 // « Annuler » une ligne du journal : seulement là où son auteur avait le droit d'écrire (matchs, séances…), jamais sur les accès ni les réglages.
 // La ligne est écrite par l'appareil de cette personne : sans ce contrôle, une ligne fabriquée ferait écrire n'importe quoi par le compte du propriétaire.
 const DROITS_CHEMIN = { matchs: ['csvU18', 'emarqueU18', 'evU18'], joueurs: ['csvU18'], nm3_matchs: ['csvNM3', 'evNM3', 'statsNM3'], nm3_joueurs: ['csvNM3'], seances: ['seances'], schemas: ['seances'], 'config/entrainement': ['seances'] };

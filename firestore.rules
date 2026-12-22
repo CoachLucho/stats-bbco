@@ -95,6 +95,10 @@ service cloud.firestore {
       allow delete: if proprio();
     }
 
+    // ---- U13M Espoir (sélection de l'Oise) ----
+    match /o13_joueurs/{id} { allow read: if equipe('U13'); allow write: if proprio(); }
+    match /o13_matchs/{id} { allow read: if equipe('U13'); allow write: if proprio(); }
+
     // tout le reste : propriétaire seulement
     match /{collection}/{id} {
       allow read, write: if proprio();
