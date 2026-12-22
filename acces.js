@@ -205,7 +205,9 @@ function vDemandes(L, profils) {
 }
 function vPersonnes(L) {
   const a = A();
-  let h = `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><b class="grow">Ajouter quelqu’un vous-même</b>
+  const telP = matchMedia('(max-width: 700px)').matches;
+  let h = telP ? `<details class="card acc-aj"><summary>＋ Ajouter quelqu’un vous-même</summary><label>E-mail<input id="acc-ne" type="email" placeholder="adresse@exemple.fr"></label><div class="acc-2"><label>Prénom<input id="acc-np"></label><label>Nom<input id="acc-nn"></label></div><label>Profil<select id="acc-npr">${optProfils(a.profils)}</select></label><button data-act="accAjout">Ajouter</button><p class="mut" style="margin:6px 0 0">La personne crée ensuite son compte avec cette adresse : son accès est déjà prêt.</p></details>`
+    : `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><b class="grow">Ajouter quelqu’un vous-même</b>
     <label>E-mail<br><input id="acc-ne" type="email" placeholder="adresse@exemple.fr"></label><label>Prénom<br><input id="acc-np"></label><label>Nom<br><input id="acc-nn"></label>
     <label>Profil<br><select id="acc-npr">${optProfils(a.profils)}</select></label><button data-act="accAjout">Ajouter</button></div>
     <p class="mut" style="margin:6px 0 0">La personne crée ensuite son compte avec cette adresse (lien dans l’onglet Inviter ou bouton Envoyer de sa fiche) : son accès est déjà prêt.</p></div>`;

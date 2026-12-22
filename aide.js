@@ -1,4 +1,4 @@
-import { majTel } from './tel.js';
+import { majTel, tableauxTel } from './tel.js';
 // Aides d'affichage, appliquées après chaque dessin de la page :
 // tri des tableaux par clic sur l'en-tête, titres de colonnes qui restent visibles, légendes repliées derrière « ? Légende »,
 // explications des calculs (« ? » à côté des chiffres calculés), affichage confortable ou compact (retenu sur l'appareil).
@@ -95,6 +95,7 @@ document.addEventListener('contextmenu', e => { if (e.target.closest?.('#app the
 // ---------- tri par en-tête ----------
 const tri = {}; let triHash = '';
 const valeur = td => {
+  if (td?.dataset.tri != null) { const v = parseFloat(td.dataset.tri.replace(',', '.')); return isNaN(v) ? null : v; }
   let s = td.textContent.replace(/\u2212/g, '-').replace(/\s+/g, ' ').trim();
   if (td.classList.contains('nom')) return s.replace(/^\d+\s*/, '').toLowerCase();
   if (!s || s === '–' || s === '-' || s === '—') return null;
@@ -180,7 +181,7 @@ export function apresRendu(app) {
   fermerBulle();
   document.body.classList.toggle('compact', compact()); majBoutonCompact(); appliquerTheme(); majTel();
   if (location.hash !== triHash) { for (const k in tri) delete tri[k]; triHash = location.hash; }
-  plier(app);
+  plier(app); tableauxTel(app);
   let n = 0;
   for (const t of app.querySelectorAll('table')) {
     if (triable(t)) {

@@ -101,3 +101,37 @@ function compacterFiltres() {
     if (voletsOuverts.has(cle)) cache.hidden = false;
   });
 }
+
+// ===== grands tableaux de stats sur le téléphone =====
+// Au lieu d'un tableau de 13 à 16 colonnes qui glisse, 3 petites vues qui tiennent dans l'écran (Efficacité / Tirs / Pertes et fautes).
+// Le tableau d'origine n'est pas recalculé : on cache des colonnes et on met chaque % sous ses tirs.
+const VUES_EFF = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'TO / poss.', 'Matchs', 'Éval.', 'Min.']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['TO', 'PB', 'PB / poss.', 'Fautes', 'Fautes / poss.']]];
+const VUES_J = [['e', 'Général', ['Matchs', 'Pts', 'Éval.', 'Min.', 'Fautes']], ['t', 'Tirs', ['Tirs', '3 pts', 'LF']], ['p', 'Autres stats', ['Reb.', 'Passes', 'Int.', 'Contres']]];
+let vueTab = 'e';
+function appliquerVue(app) {
+  app.querySelectorAll('table.tv').forEach(t => { const V = t._vues.find(v => v[0] === vueTab) || t._vues[0]; let n = 0;
+    [...t.tHead.rows[0].cells].forEach((th, i) => { const vu = i === 0 || V[2].includes(th.dataset.l); if (vu && i) n++; [...t.rows].forEach(r => { if (r.cells[i]) r.cells[i].hidden = !vu; }); });
+    t.style.setProperty('--n', n); });
+  app.querySelectorAll('.tv-seg button').forEach(b => { const on = b.dataset.v === vueTab || (!b.parentNode.querySelector(`[data-v="${vueTab}"]`) && b === b.parentNode.firstElementChild); b.classList.toggle('on', on); });
+}
+export function tableauxTel(app) {
+  if (!TEL()) return; let prem = true;
+  app.querySelectorAll('.n3-t > table, table.ft').forEach(t => {
+    if (t.closest('details') || !t.tHead || t.tHead.rows.length !== 1 || t.classList.contains('tv')) return;
+    const ths = [...t.tHead.rows[0].cells], lab = ths.map(th => th.textContent.trim()), lignes = [...t.tBodies[0].rows];
+    ths.forEach((th, i) => {
+      th.dataset.l = lab[i];
+      if (i > 1 && /^%( (2|3) pts| LF)?$/.test(lab[i])) { th.dataset.l = '~'; // le pourcentage passe sous « réussis/tentés »
+        lignes.forEach(r => { const a = r.cells[i - 1], p = r.cells[i]; if (!a || !p) return; const s = document.createElement('span'); s.className = 'tv-p'; s.innerHTML = p.innerHTML; a.dataset.tri = p.textContent.replace(/[^\d,.-]/g, ''); a.append(s); }); }
+      else if (i && lignes.length && lignes.every(r => /^[–-]?$/.test((r.cells[i]?.textContent || '').trim()))) th.dataset.l = '~'; // colonne entièrement vide
+    });
+    const base = lab.includes('Pts / poss.') ? VUES_EFF : VUES_J;
+    t._vues = base.map(v => [v[0], v[1], v[2].filter(l => ths.some(th => th.dataset.l === l))]).filter(v => v[2].length);
+    if (!t._vues.length) return;
+    t.querySelector('colgroup')?.remove(); t.classList.add('tv'); if (/^Cinq/.test(lab[0])) t.classList.add('tv-2l');
+    if (prem && t._vues.length > 1) { prem = false; const s = document.createElement('div'); s.className = 'seg2 t-seg tv-seg'; s.innerHTML = t._vues.map(v => `<button type="button" data-v="${v[0]}">${v[1]}</button>`).join('');
+      s.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { vueTab = b.dataset.v; appliquerVue(app); } });
+      (t.closest('.grp') || t.parentNode).before(s); }
+  });
+  appliquerVue(app);
+}

@@ -616,6 +616,55 @@ html.sombre .t-advx td.t-nom{background:#1c1c1e}html.sombre .t-advx th.t-nom{bac
 .t-advc{flex:1;display:grid;gap:3px;text-align:center}.t-advc i{font:700 10.5px 'Sans';font-style:normal;color:#6b6b6b;line-height:1.2}.t-advc b{font:700 13.5px 'Sans'}.t-advc small{color:#aaa;font-size:10.5px}.t-advc .xb{padding:1px 4px;min-width:0}
 html.sombre .t-advr{border-color:#2c2c2e}
 }
+/* --- téléphone : corrections du 22/12 (v1.4.12) --- */
+@media (max-width:700px){
+html.tel .grp>h4{flex-direction:column;gap:2px;align-items:flex-start;letter-spacing:.1em}html.tel .grp>h4 span+span{font-size:10px;letter-spacing:.04em;text-transform:none;font-weight:600}
+html.tel .rg-s{position:relative}html.tel .rg-s:has(>.t-leg)>h4{padding-right:46px}html.tel .rg-s>.t-leg{position:absolute;right:10px;top:8px;margin:0!important}
+/* tableaux en 3 vues */
+html.tel table.tv{table-layout:fixed;width:100%!important;min-width:0!important}html.tel table.tv col{width:auto!important}html.tel table.tv [hidden]{display:none!important}
+html.tel table.tv th:first-child{width:30%}html.tel table.tv td:not(.nom),html.tel table.tv td.big{font-size:18px}html.tel table.tv td .xb{padding:1px 6px;font-size:inherit}html.tel table.tv td .tv-p .xb{font-size:13px}html.tel table.tv td.nom{min-width:0!important;white-space:normal;padding-left:10px;font-size:13.5px;overflow-wrap:break-word}
+html.tel table.tv th{white-space:normal;padding:8px 2px;letter-spacing:.03em;line-height:1.2}html.tel table.tv th:first-child{padding-left:10px}html.tel table.tv td{padding:8px 2px}
+.tv-p{display:block;font-size:13px;margin-top:2px;color:#666}.tv-p .xb{font-size:13px}.tv-seg{margin:8px 0 10px!important}
+html.tel table.tv-2l thead tr,html.tel table.tv-2l tbody tr{display:grid;grid-template-columns:repeat(var(--n),1fr);align-items:center}
+html.tel table.tv-2l th:first-child,html.tel table.tv-2l td.nom{grid-column:1/-1;width:auto;text-align:left;border-bottom:0!important}html.tel table.tv-2l td.nom{padding:9px 10px 0;font-size:13.5px}
+html.tel table.tv-2l th:first-child{padding:8px 10px 0}html.tel table.tv-2l td:not(.nom){border-top:0!important;padding:4px 2px 9px}html.tel table.tv-2l th,html.tel table.tv-2l td{border-bottom-width:0}html.tel table.tv-2l tbody tr{border-bottom:1px solid #e6dede}
+.t-2seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* camemberts */
+.camb .camb-l{flex-wrap:nowrap!important;align-items:center;font-size:13.5px!important}.camb svg{width:56%!important}
+/* comparer */
+.t-fl+.tf{margin-top:12px}.t-abc>.t-ab-l:first-child{border-top:0}.t-pj{font:600 11px 'Sans'!important;color:#999!important;white-space:nowrap}
+/* fiche joueur */
+.t-moy .t-lab{font-size:9.5px;letter-spacing:.03em;white-space:nowrap}.t-pro .t-ab-l i{width:36px}
+/* réglages : phases, motifs */
+html.tel .rg-ph,html.tel .rg-ph tbody{display:block;width:100%;min-width:0}html.tel .rg-ph thead{display:none}
+html.tel .rg-ph tr{display:grid;grid-template-columns:28px 1fr auto;gap:6px 8px;align-items:end;padding:10px;border-top:1px solid #ece4e4}html.tel .rg-ph tr:first-child{border-top:0}
+html.tel .rg-ph td{display:block;padding:0!important;border:0!important;width:auto!important;background:none!important;text-align:left;min-width:0}html.tel .rg-ph .ph-n{align-self:center;grid-row:1}
+html.tel .rg-ph .ph-i{grid-column:2/-1}html.tel .rg-ph .ph-k{grid-column:2}html.tel .rg-ph .ph-u{grid-column:2;align-self:center}html.tel .rg-ph .ph-a{display:flex;gap:4px;grid-column:3;align-items:center}
+html.tel .rg-ph:has(.ph-k) .ph-k{grid-column:2;grid-row:2;max-width:130px}html.tel .rg-ph:has(.ph-k):not(.rg-ph2) .ph-a{grid-row:2}html.tel .rg-ph:has(.ph-k):not(.rg-ph2) .ph-u{grid-row:3;grid-column:2/-1}html.tel .rg-ph .ph-u small{display:inline;margin-left:6px}
+html.tel .rg-ph td[data-l]::before{content:attr(data-l);display:block;font:600 11px 'Sans';color:#777;margin-bottom:2px}
+html.tel .rg-ph2 tr{grid-template-columns:1fr 110px}html.tel .rg-ph2 .ph-e{grid-column:1/-1;font:800 17px 'Cond'}html.tel .rg-ph2 .ph-i{grid-column:1!important}html.tel .rg-ph2 .ph-k{grid-column:2!important}
+/* réglages : logos, tags */
+html.tel .rg-ll{min-height:30px;display:flex;align-items:flex-end;justify-content:center;font-size:9.5px;letter-spacing:.03em}html.tel .rg-logo{justify-content:flex-start}
+html.tel .rg-al-l{display:grid;grid-template-columns:1fr auto;gap:8px;padding:11px 0}html.tel .rg-al-l>b,html.tel .rg-al-l>.chips{grid-column:1/-1}html.tel .rg-al-l input{width:100%!important}
+/* accès */
+.acc-aj summary{font:700 14px 'Sans';color:#b5121b;cursor:pointer;list-style:none}.acc-aj summary::-webkit-details-marker{display:none}.acc-aj label{display:block;margin-top:10px;font:600 12.5px 'Sans';color:#666}.acc-aj input,.acc-aj select{display:block;width:100%;margin-top:3px}.acc-aj button{width:100%;margin-top:12px}.acc-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+html.tel .acc-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}html.tel .acc-tabs button{flex:none}
+html.tel .acc-t,html.tel .acc-t tbody{display:block;width:100%}html.tel .acc-t thead{display:none}html.tel .acc-t tr{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding:11px 14px;border-top:1px solid #ece4e4}html.tel .acc-t tr:first-child{border-top:0}
+html.tel .acc-t td{display:block;padding:0!important;border:0!important;background:none!important;text-align:left!important;font-size:12.5px;color:#666}html.tel .acc-t td.nom{grid-column:1/-1;font:700 15px 'Sans';color:inherit;white-space:normal}html.tel .acc-t td:nth-child(3) small{display:inline;margin-left:5px}html.tel .acc-t td:nth-child(even){text-align:left!important}
+html.tel .acc-t td:nth-child(5)::before{content:'vu : '}html.tel .t-det .seg2{max-width:100%}html.tel .t-det .seg2 button{letter-spacing:.02em;padding:7px 9px}
+/* NM3 */
+html.tel .scroll:has(>.n3-ev),html.tel .scroll:has(>.n3-ef),html.tel .scroll:has(>.n3-acr){background:none!important;overflow:visible}html.tel .n3-ev td,html.tel .n3-acr td{box-shadow:none!important}html.tel .n3-ev td::before,html.tel .n3-ev td::after,html.tel .n3-acr td::before,html.tel .n3-acr td::after{display:none!important}
+.tn-t{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.tn-t h2{margin:0}.tn-t .t-leg{margin:0!important}
+.tn-fe{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--bord);border-radius:12px;padding:8px 12px;margin-bottom:9px}.tn-fe b{display:block;font:700 14px 'Sans'}.tn-fe small{color:#777;font-size:12px}#app .tn-fe .btn-file{min-height:34px;padding:6px 12px;font-size:12px;flex:none}
+.tn-sans{display:flex;align-items:center;justify-content:space-between;gap:8px;border-left:3px solid #c77d12;background:#fff;border-radius:8px;padding:5px 8px 5px 10px;margin-bottom:9px;font-size:13.5px}.tn-sans .t-leg{margin:0!important}
+html.tel .n3-acr,html.tel .n3-acr tbody,html.tel .n3-ef,html.tel .n3-ef tbody,html.tel .n3-ev,html.tel .n3-ev tbody{display:block;width:100%;min-width:0}html.tel .n3-acr thead,html.tel .n3-ef thead,html.tel .n3-ev thead{display:none}
+html.tel .n3-acr tr{display:grid;grid-template-columns:1fr auto;gap:5px 8px;padding:10px 0;border-top:1px solid #ece4e4}html.tel .n3-acr td,html.tel .n3-ef td,html.tel .n3-ev td{display:block;padding:0!important;border:0!important;background:none!important;text-align:left!important}
+html.tel .n3-acr td:nth-child(2){display:none}html.tel .n3-acr td:nth-child(3){grid-column:1/-1;grid-row:2}html.tel .n3-acr select{width:100%;min-width:0}
+html.tel .n3-ef tr{display:grid;grid-template-columns:58px 1fr 1fr;gap:6px;padding:9px 0;border-top:1px solid #ece4e4}html.tel .n3-ef td:nth-child(4){grid-column:2/-1}html.tel .n3-ef input{width:100%!important;min-width:0}
+html.tel .n3-ev tr{display:grid;grid-template-columns:34px 1fr;gap:5px 6px;padding:9px 0;border-top:1px solid #ece4e4;align-items:center}html.tel .n3-ev td:nth-child(2){display:none}html.tel .n3-ev td:nth-child(4){grid-column:2/-1}
+html.sombre .rg-ph tr,html.sombre .acc-t tr,html.sombre .n3-acr tr,html.sombre .n3-ef tr,html.sombre .n3-ev tr,html.sombre table.tv-2l tbody tr{border-color:#2c2c2e!important}html.sombre .tn-fe,html.sombre .tn-sans{background:#1c1c1e;border-color:#3a3a3c}html.sombre .tn-sans{border-left-color:#c77d12}html.sombre .tv-p{color:#a8a8a8}html.sombre .acc-aj label,html.sombre .acc-t td{color:#a8a8a8}html.sombre .acc-t td.nom{color:#ececec}
+}
+
 /* SOMBRE-AUTO */
 html.sombre{color-scheme:dark;--gris:#121212;--bord:#3a3a3c;--texte:#ececec;--mut:#a8a8a8}
 html.sombre body{background:#121212;color:#ececec}
@@ -829,7 +878,7 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer">Comparer</a><a href="#joueurs" data-u18>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.11</span></footer>
+<footer><span>Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:#e9bd6c">Mon compte</a> · <span id="etat"></span> · v1.4.12</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 /* Vue fiches : sur écran tactile ou étroit, chaque ligne de tableau devient une carte (choix mémorisé).
@@ -887,7 +936,7 @@ html.sombre .barre i[style*="#141414"]{background:#d8d8d8 !important}html.sombre
         var col = 0;
         Array.prototype.forEach.call(r.cells, function (c) {
           var span = c.colSpan || 1;
-          if (col <= k && col + span - 1 <= k) { c.classList.add('stk'); if (col + span - 1 === k) c.classList.add('stk-d'); c.style.position = 'sticky'; c.style.left = lims[col] + 'px'; c.style.zIndex = '2'; c.style.background = fond(c); }
+          if (col <= k && col + span - 1 <= k) { c.classList.add('stk'); if (col + span - 1 === k) c.classList.add('stk-d'); c.style.position = 'sticky'; c.style.left = lims[col] + 'px'; c.style.zIndex = c.tagName === 'TH' ? '4' : '2'; c.style.background = fond(c); }
           col += span;
         });
       });
