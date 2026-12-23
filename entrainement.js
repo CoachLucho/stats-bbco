@@ -1,6 +1,7 @@
 // Entraînement U18 : séances lues dans le Word (ou les PDF) de l'entraîneur, temps passé par thématique.
 // Chaque exercice reçoit une thématique proposée automatiquement ; l'entraîneur la valide une fois et elle
 // est retenue pour toutes les séances où l'exercice revient (même principe que les abréviations NM3).
+import { chargerPdf } from './outils.js';
 let H = null; // fonctions de l'appli (esc, toast, ecrire…) fournies par app.js
 export function init(h) { H = h; }
 const E = () => H.st.ent;
@@ -117,9 +118,8 @@ async function enregistrerSchemas(S, z, medias) {
 function reduire(blob) {
   return new Promise(res => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { const r = Math.min(1, 560 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * r); c.height = Math.round(i.height * r); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res({ data: c.toDataURL('image/jpeg', .84), w: c.width, h: c.height }); }; i.onerror = () => res(null); i.src = u; });
 }
-let pdfjs = null;
 async function lignesPdf(file) {
-  if (!pdfjs) { pdfjs = await import('./pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', import.meta.url).href; }
+  const pdfjs = await chargerPdf();
   const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise, L = [];
   for (let p = 1; p <= pdf.numPages; p++) {
     const tc = await (await pdf.getPage(p)).getTextContent(), rangs = [];
@@ -402,7 +402,7 @@ function valider(cle, th) {
   for (const s of e.seances) { let ch = false; for (const x of s.exos) if (x.cle === cle && !x.perso) { x.th = th; x.ok = true; ch = true; } if (ch) sauveSeance(s); }
 }
 export function clic(d) {
-  const e = E(), I = index();
+  const e = E();
   switch (d.act) {
     case 'entTab': e.tab = d.k; H.render(); return true;
     case 'entFiche': { const [sid, i] = d.k.split('|'); ouvrirFiche(sid, i); return true; }
@@ -440,7 +440,7 @@ export function clic(d) {
   return false;
 }
 export async function change(d, t) {
-  const e = E(), I = index();
+  const e = E();
   if (d.entfile !== undefined) { const fs = [...t.files]; t.value = ''; if (fs.length) await importer(fs); return true; }
   if (d.entf !== undefined) { const f = e.f = e.f || {}; f[d.entf] = t.value; f.mois = []; H.render(); return true; }
   if (d.entnom !== undefined) { const r = trouve(d.entnom); if (r && t.value.trim()) { r.n.nom = t.value.trim(); sauveCfg(); } return true; }

@@ -1,3 +1,4 @@
+import { extremes, pctMin } from './outils.js';
 // Visuels à télécharger : fiches Team / Player Stats (1600 x 2000) et feuille de match (1920 x 1080)
 const RED = '#b5121b', DARK = '#8b0d17', BROWN = '#5B3423', NOIR = '#141414', GRIS = '#f4f0f0', BORD = '#e2d8d8';
 const CO = '"Cond", "Roboto Condensed", Arial Narrow, sans-serif', SA = '"Sans", Arial, sans-serif', NA = '"Narrow", "Arial Narrow", sans-serif';
@@ -342,15 +343,6 @@ export function drawMatch(c, d) {
 }
 // meilleur (jaune) / moins bon (rouge) d'une colonne
 const JAUNE = '#ffd43b', ROUGE_X = '#e03131';
-function extremes(vals, sens) {
-  const it = x => x == null ? null : Array.isArray(x) ? x : [x, 0];
-  const v = vals.map(it).filter(x => x && !isNaN(x[0])); if (v.length < 2) return () => '';
-  const p = v.map(x => x[0]), mx = Math.max(...p), mn = Math.min(...p); if (mx === mn) return () => '';
-  const choisir = cible => { const c = v.filter(x => x[0] === cible), ma = Math.max(...c.map(x => x[1])), sel = c.filter(x => x[1] === ma); return sel.length >= 3 ? null : [cible, ma]; };
-  const B = choisir(sens > 0 ? mx : mn), Wo = choisir(sens > 0 ? mn : mx);
-  return x => { const y = it(x); if (!y || isNaN(y[0])) return ''; if (B && y[0] === B[0] && y[1] === B[1]) return 'best'; if (Wo && y[0] === Wo[0] && y[1] === Wo[1]) return 'worst'; return ''; };
-}
-const pctMin = (m, a, n) => a >= n ? [m / a, a] : null;
 // texte avec, si besoin, une pastille arrondie jaune (meilleur) ou rouge (moins bon) juste autour du chiffre
 function txtX(c, s, x, y, font, e, align = 'center', max) {
   if (e) {

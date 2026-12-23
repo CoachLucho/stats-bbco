@@ -45,4 +45,3 @@ export function matchGlyph(f, lib){
     if(d<bd){bd=d;best=e;} }
   return bd<0.08?best.ch:'?';
 }
-export function readWords(words, lib){ return words.map(w=>({...w,text:w.glyphs.map(g=>matchGlyph(g,lib)).join('')})); }

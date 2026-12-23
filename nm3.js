@@ -1,4 +1,5 @@
 // ================= Équipe NM3 =================
+import { lev } from './outils.js';
 // Analyse des plays (systèmes) et des cinq joueurs sur le terrain, d'après le CSV Donkidunk.
 // Une ligne du CSV = une possession offensive : bouton = play, tags = résultat + un tag « cinq » (ex. « AB / Cd / Ef / Gh / Ij »).
 // Données dans des collections à part : nm3_joueurs, nm3_matchs, nm3_cal, et le document config/nm3.
@@ -18,7 +19,6 @@ export function role(tag) {
 }
 // nom de play : fautes de frappe corrigées (« Tansition » → « Transition ») d'après la liste des plays connus
 export const PLAYS = ['Transition', 'Corne', 'Fist', 'Chest', 'RJ Fond', 'RJ Côté', 'Tete 2/3', 'Zone 3/2', '2'];
-const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 export function canonPlay(b) { const n = norm(b); if (!n) return b; const ex = PLAYS.find(p => norm(p) === n); if (ex) return ex; if (n.length >= 4) { const c = PLAYS.filter(p => norm(p).length >= 4 && lev(norm(p), n) <= 1); if (c.length === 1) return c[0]; } return b; }
 export const vide = () => ({ poss: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, f: 0, pts: 0, tx: 0, tax: 0, pnd: 0 });
 // tx / tax : tirs marqués / pris sans détail 2 ou 3 pts ; pnd : possessions sans détail (match « plays seulement ») : ni 2/3 pts, ni LF, ni balles perdues, ni fautes
@@ -154,7 +154,6 @@ const valInd = (k, v, moy) => v == null ? v : k === 'sec' ? mmss(v) : moy ? v.to
 const INDR = [['t', 'Tirs'], ['t3', '3 pts'], ['lf', 'LF']];
 // réussis/tentés ; tentatives inconnues (feuille de match) : « 7/– »
 const fr = (x, k) => x[k + 'a'] != null ? `${x[k + 'm'] ?? 0}/${x[k + 'a']}` : x[k + 'm'] != null ? `${x[k + 'm']}/–` : '';
-const lib = m => `${m.journee || ''} · ${m.adversaire || ''}`;
 const res = m => m.score && m.score.nous != null && m.score.eux != null ? (m.score.nous > m.score.eux ? 'V' : m.score.nous < m.score.eux ? 'D' : 'N') : '';
 // logos des adversaires (Réglages NM3) : clé = nom du club sans le numéro d'équipe (« - 1 », « - 2 »)
 export const cleAdv = a => norm(String(a || '').replace(/\s*-\s*\d+\s*$/, ''));
@@ -292,7 +291,7 @@ const chips = (vals, cur, act, extra = '') => `<div class="chips">${vals.map(([k
 
 // ---------- vue : matchs ----------
 export function vMatchs() {
-  const n = N(), ed = H.peut('csvNM3'), a = auj(), ms = MS();
+  const ed = H.peut('csvNM3'), a = auj(), ms = MS();
   const cal = [...CAL()].sort((x, y) => (x.date || '').localeCompare(y.date || ''));
   if (!cal.length && !ms.length) return `<div class="card"><h2>NM3 BBCO</h2><p>Aucune donnée NM3 pour l’instant. ${ed ? 'Restaurez le fichier de départ NM3 dans Réglages › Sauvegarde, puis importez vos CSV Donkidunk.' : ''}</p></div>`;
   const prochain = cal.find(c => c.date >= a && !ms.some(m => m.id === c.id && aPoss(m))), direct = ms.find(m => m.enCours);
@@ -314,7 +313,7 @@ export function vMatchs() {
   ${bilanCouv(cal, a)}<div class="card scroll" style="padding:0"><table class="n3-liste"><tbody>${rows}</tbody></table></div>`;
 }
 function bilanCouv(cal, a) {
-  const n = N(), joues = cal.filter(c => c.date && c.date < a); if (!joues.length) return '';
+  const joues = cal.filter(c => c.date && c.date < a); if (!joues.length) return '';
   const g = { c: [], p: [], j: [], r: [] }; for (const c of joues) g[couverture(MS().find(m => m.id === c.id)).k].push(c.journee);
   const L = [['c', 'complet', 'complets'], ['p', 'en morceaux', 'en morceaux'], ['j', 'stats joueurs seulement', 'stats joueurs seulement'], ['r', 'sans donnée', 'sans donnée']].filter(([k]) => g[k].length);
   return `<div class="card cov-bilan"><b>${joues.length} match${joues.length > 1 ? 's' : ''} joué${joues.length > 1 ? 's' : ''}</b>${L.map(([k, l1, l2]) => `<span><span class="cov ${k}">${g[k].length} ${g[k].length > 1 ? l2 : l1}</span> <span class="mut cov-d">${g[k].join(', ')}</span></span>`).join('')}</div>`;
@@ -626,7 +625,7 @@ function devinerMatch(nom, pris = []) {
 }
 // résumés et feuilles de match e-Marque déposés dans Importer : reliés au match du calendrier NM3 par leur date
 async function lirePdfsImport(pdfs) {
-  const n = N(), groupes = new Map(), perdus = [];
+  const groupes = new Map(), perdus = [];
   for (const f of pdfs) {
     H.toast(`Lecture de ${f.name}…`);
     let lu; try { lu = await H.lirePdfs([f]); } catch (e) { perdus.push(`${f.name} (illisible)`); continue; }
@@ -840,7 +839,6 @@ export function clic(d) {
   switch (d.act) {
     case 'n3tab': n.tab[d.id] = d.k; H.render(); return true;
     case 'n3play': n.tab[d.id + ':p'] = d.k; H.render(); return true;
-    case 'n3cinq': n.tab[d.id + ':k'] = d.k; H.render(); return true;
     case 'n3sjo': n.tab.sJo = togJ(n.tab.sJo, d.k); n.tab.sK = ''; H.render(); return true;
     case 'n3cp': { const c = n.tab.cmp[d.s]; c.P = !d.k ? [] : c.P.includes(d.k) ? c.P.filter(x => x !== d.k) : [...c.P, d.k]; c.K = ''; H.render(); return true; }
     case 'n3cj': { const c = n.tab.cmp[d.s]; c.J = togJ(c.J, d.k); c.K = ''; H.render(); return true; }
@@ -849,7 +847,6 @@ export function clic(d) {
     case 'n3evg': { const F = n.tab[d.id + ':ef'] = { ...(n.tab[d.id + ':ef'] || {}) }; F.g = F.g === d.k ? '' : d.k; H.render(); return true; }
     case 'n3evx': n.tab[d.id + ':ef'] = {}; H.render(); return true;
     case 'n3evAdd': { const m = n.matchs.find(x => x.id === d.id); if (m) ouvrirPossession(m, -1); return true; }
-    case 'n3evp': n.tab[d.id + ':ep'] = d.k; H.render(); return true;
     case 'n3sv': n.tab.sV = d.k; H.render(); return true;
     case 'n3sj': n.tab.sJ = d.k; H.render(); return true;
     case 'n3fus': { const fu = n.fusion; n.fusion = null; if (fu && d.k) enregistrer({ ...fu, forcer: d.k }); else H.render(); return true; }
@@ -860,7 +857,6 @@ export function clic(d) {
       m.minutesChoix = d.k; appliquerMinutes(m, avant); m.stats = statsMatch(m); sauveMatch(m); H.toast(d.k === 'compter' ? 'Minutes comptées' : 'Minutes non comptées'); H.render(); return true; }
     case 'n3cv': n.tab.cV = d.k; H.render(); return true;
     case 'n3sp': n.tab.sP = d.k; H.render(); return true;
-    case 'n3sk': n.tab.sK = d.k; H.render(); return true;
     case 'n3pre': n[d.s ? 'cmp' + d.s : 'sel'] = preset(d.k); H.render(); return true;
     case 'n3sel': { const k = d.s ? 'cmp' + d.s : 'sel', L = idsSel(d.s); n[k] = L.includes(d.id) ? L.filter(x => x !== d.id) : [...L, d.id]; H.render(); return true; }
     case 'n3imp': n.cible = d.id; location.hash = 'import'; H.render(); return true;

@@ -1,8 +1,8 @@
 import { majTel, tableauxTel } from './tel.js';
+import { esc } from './outils.js';
 // Aides d'affichage, appliquées après chaque dessin de la page :
 // tri des tableaux par clic sur l'en-tête, titres de colonnes qui restent visibles, légendes repliées derrière « ? Légende »,
 // explications des calculs (« ? » à côté des chiffres calculés), affichage confortable ou compact (retenu sur l'appareil).
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- explications des calculs : [titre, calcul, ce que ça montre] ----------
 const D = {
@@ -70,7 +70,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#b-theme')) { basculerTheme(); return; }
   const th = e.target.closest('table.tri-ok > thead th');
   if (th && appuiFait) { appuiFait = false; return; } // appui long = explication, pas de tri
-  if (th && !document.documentElement.classList.contains('vue-fiches')) { if (bulle?._src === th) fermerBulle(); trier(th); }
+  if (th) { if (bulle?._src === th) fermerBulle(); trier(th); }
 }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape') fermerBulle(); });
 // ---------- clavier : lignes et cases cliquables (Entrée ou Espace = le même clic) ----------
@@ -79,7 +79,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
   const t = e.target; if (!(t instanceof Element) || t.matches('button, a, input, select, textarea, summary, [contenteditable]')) return;
   const th = t.closest('table.tri-ok > thead th');
-  if (th === t) { e.preventDefault(); if (!document.documentElement.classList.contains('vue-fiches')) trier(th); return; }
+  if (th === t) { e.preventDefault(); trier(th); return; }
   if (t.matches(CLIQUABLES) && t.getAttribute('tabindex') === '0') { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); }
 });
 function clavier(app) {
