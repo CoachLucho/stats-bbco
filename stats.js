@@ -43,8 +43,12 @@ const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpp
 export { norm };
 
 // rôle d'une colonne : config des tags + alias des joueurs
+// valeur propre d'un objet rangé par nom de tag (jamais « constructor », « __proto__ »… hérités) ; seulement un texte
+export const propre = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k) && typeof o[k] === 'string' ? o[k] : undefined;
+// rôles des tags d'un match, sans prototype (un tag nommé « constructor » ne trouve jamais un rôle hérité) ; seulement des textes (ou null)
+export const rolesSurs = r => Object.assign(Object.create(null), Object.fromEntries(Object.entries(r && typeof r === 'object' ? r : {}).filter(([, v]) => typeof v === 'string' || v === null)));
 export function roleOf(col, cfg, joueurs) {
-  const r = (cfg.roles || {})[col] || DEFAULT_ROLES[col];
+  const r = propre(cfg.roles, col) || propre(DEFAULT_ROLES, col);
   if (r) return r;
   if (/fautes?\s*off/i.test(col)) return 'to'; // « Faute offensive » (et ses variantes d'écriture) : type de perte adverse
   const n = norm(col);
@@ -54,9 +58,11 @@ export function roleOf(col, cfg, joueurs) {
 
 // ---------- contrôles sur les événements ----------
 export function controles(events, roles) {
+  roles = rolesSurs(roles); if (!Array.isArray(events)) return [];
   const has = (e, r) => e.t.some(x => roles[x] === r);
   const out = [];
   events.forEach((e, i) => {
+    if (!e || !Array.isArray(e.t)) return;
     if (e.c === 'Attaque' || e.c === 'Défense') {
       const tirsRates = (has(e, 'r2r') ? 1 : 0) + (has(e, 'r3r') ? 1 : 0), tirsMarques = (has(e, 'r2m') ? 1 : 0) + (has(e, 'r3m') ? 1 : 0);
       if (tirsRates + tirsMarques > 1) out.push({ i, type: 'tir', msg: 'Plusieurs résultats de tir sur la même possession' });
@@ -97,15 +103,15 @@ function addShot(o, rr) {
 }
 export const TIRS = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa'];
 export function statsMatch(m) {
-  const roles = m.roles || {};
-  const J = {}, eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
-  const att = {}, def = {}, attSys = {}, defSys = {}, toPB = {}, toBG = {}, toJ = {}, jpSans = forme(), play = forme(), defInd = {}, defZone = {};
+  const roles = rolesSurs(m.roles), D = () => Object.create(null); // objets rangés par nom de tag ou de joueur : sans prototype (un tag « constructor » ne casse rien)
+  const J = D(), eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
+  const att = D(), def = D(), attSys = D(), defSys = D(), toPB = D(), toBG = D(), toJ = D(), jpSans = forme(), play = forme(), defInd = D(), defZone = D();
   const ajoute = (g, rr, foul) => { addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; };
   const jl = id => (J[id] = J[id] || Z());
-  for (const e of m.events || []) {
+  for (const e of Array.isArray(m.events) ? m.events : []) { if (!e) continue;
     // pl : joueurs de l'action, chacun une seule fois (un joueur tagué sous deux noms Donkidunk ne compte pas double)
     const rr = {}, pl = [], sysA = [], sysD = [], tos = [];
-    for (const t of e.t) { const r = roles[t]; if (!r) continue; if (r.startsWith('j:')) { if (!pl.includes(r.slice(2))) pl.push(r.slice(2)); } else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
+    for (const t of Array.isArray(e.t) ? e.t : []) { const r = propre(roles, t); if (!r) continue; if (r.startsWith('j:')) { if (!pl.includes(r.slice(2))) pl.push(r.slice(2)); } else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
     const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
     if (e.c === 'Attaque') {
       poss++;
@@ -115,7 +121,7 @@ export function statsMatch(m) {
       // systèmes d'attaque (plays) : seulement les tags de rôle « système d'attaque »
       for (const s of sysA) ajoute(attSys[s] = attSys[s] || forme(), rr, foul);
       if (sysA.length) ajoute(play, rr, foul); else if (e.b === 'Jeu placé') ajoute(jpSans, rr, foul);
-      if (rr.perte) for (const t of tos) { toPB[t] = (toPB[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: {}, bg: {} }; o.pb[t] = (o.pb[t] || 0) + 1; } }
+      if (rr.perte) for (const t of tos) { toPB[t] = (toPB[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: D(), bg: D() }; o.pb[t] = (o.pb[t] || 0) + 1; } }
     } else if (e.c === 'Défense') {
       possDef++;
       // faute offensive adverse : toujours un ballon gagné (même sans le tag « Perte de balle »), et une faute provoquée (plus bas)
@@ -129,7 +135,7 @@ export function statsMatch(m) {
       for (const s of sysD) ajoute(defSys[s] = defSys[s] || forme(), rr, foul);
       // chaque forme de jeu adverse est séparée en défense de zone (1-3-1…) et individuelle (tout le reste)
       const part = sysD.length ? defZone : defInd; ajoute(part[e.b] = part[e.b] || forme(), rr, foul);
-      if (rr.perte) for (const t of tos) { toBG[t] = (toBG[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: {}, bg: {} }; o.bg[t] = (o.bg[t] || 0) + 1; } }
+      if (rr.perte) for (const t of tos) { toBG[t] = (toBG[t] || 0) + 1; for (const id of pl) { const o = toJ[id] = toJ[id] || { pb: D(), bg: D() }; o.bg[t] = (o.bg[t] || 0) + 1; } }
       if (e.b !== 'Jeu placé') ptsJR += ptsOf({ ...Z(), ...countShot(rr) });
     } else if (e.c === 'Rebond') {
       if (e.b === 'Def') { eq.rd++; for (const id of pl) jl(id).rd++; }
@@ -144,7 +150,7 @@ export function statsMatch(m) {
     for (const k of TIRS) eq[k] = Object.values(J).reduce((a, s) => a + (s[k] || 0), 0);
   }
   const off = m.officiel || {};
-  const joueurs = {};
+  const joueurs = D();
   const ids = new Set([...Object.keys(J), ...(m.presents || [])]);
   for (const id of ids) {
     const s = J[id] || Z();
@@ -224,7 +230,8 @@ export function aggEquipe(matchs) {
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
 export function aggFormes(matchs) {
   const ms = matchs.filter(m => m.stats?.formes && m.source !== 'excel');
-  const out = { att: {}, def: {}, attSys: {}, defSys: {}, defInd: {}, defZone: {}, jpSans: {}, play: {}, n: ms.length, poss: 0, possDef: 0, ms };
+  const D = () => Object.create(null); // rangés par nom de forme de jeu ou de système : sans prototype
+  const out = { att: D(), def: D(), attSys: D(), defSys: D(), defInd: D(), defZone: D(), jpSans: {}, play: {}, n: ms.length, poss: 0, possDef: 0, ms };
   for (const m of ms) {
     out.poss += m.stats.equipe.poss || 0; out.possDef += m.stats.equipe.possDef || m.stats.equipe.poss || 0;
     for (const g of ['jpSans', 'play']) for (const x in m.stats.formes[g] || {}) out[g][x] = (out[g][x] || 0) + (m.stats.formes[g][x] || 0);

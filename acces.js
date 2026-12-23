@@ -153,7 +153,7 @@ export function vDemande(etat) {
   const u = H.user(), d = st().maDemande, q = quiSuisJe();
   if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2><p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici et touchez « J’ai confirmé » : votre demande d’accès partira vers l’entraîneur.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accVerifie">J’ai confirmé</button><button class="ghost" data-act="accRenvoi">Renvoyer l’e-mail</button><button class="ghost" data-act="logout">Changer de compte</button></div><p class="mut">Pensez à regarder dans les courriers indésirables.</p></div>`;
-  if (d) return `<div class="card login"><h2>Demande envoyée</h2><p>Votre demande d’accès (${esc(d.prenom)} ${esc(d.nom)}, ${esc(u?.email)}) a été envoyée le ${esc(H.frDate((d.le || '').slice(0, 10)))}. Dès qu’elle est acceptée, l’appli s’ouvre ici automatiquement.</p>
+  if (d) return `<div class="card login"><h2>Demande envoyée</h2><p>Votre demande d’accès (${esc(d.prenom)} ${esc(d.nom)}, ${esc(u?.email)}) a été envoyée le ${esc(H.frDate(String(d.le ?? '').slice(0, 10)))}. Dès qu’elle est acceptée, l’appli s’ouvre ici automatiquement.</p>
     <p class="mut">En attendant, vous pouvez <a href="#installer">installer l’appli</a> sur cet appareil.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
   return `<div class="card login"><h2>Demander l’accès</h2><p>Vous êtes connecté avec <b>${esc(u?.email)}</b>. Indiquez qui vous êtes : l’entraîneur valide votre demande.</p>
     <form id="dm" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"><label>Prénom<br><input id="dm-p" required value="${esc(q.prenom)}" style="width:100%"></label><label>Nom<br><input id="dm-n" required value="${esc(q.nom)}" style="width:100%"></label>
@@ -190,14 +190,14 @@ export function vAcces() {
   if (tab === 'profils') h += vProfils(a.profils);
   if (tab === 'inviter') h += vInviter(a.profils);
   if (tab === 'invitations') h += vInvitations();
-  if (tab === 'journal') h += vJournal(a.journal);
+  if (tab === 'journal') { a.voitJournal = true; h += vJournal(a.journal || []); } // le journal n'est lu que pendant qu'il est affiché
   return h;
 }
 function optProfils(L, sel) { return L.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.nom)}</option>`).join(''); }
 function vDemandes(L, profils) {
   if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune demande en attente. Envoyez le lien de l’appli (onglet Inviter) : chacun crée son compte et fait sa demande, vous n’avez plus qu’à l’accepter ici.</p></div>';
   return L.map(d => { const iv = invitationDe(d), msg = sansCode(d.message);
-    return `<div class="card acc-dem"><div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div class="grow"><b>${esc(d.prenom)} ${esc(d.nom)}</b> · ${esc(d.email)}${msg ? `<p class="mut" style="margin:4px 0 0">« ${esc(msg)} »</p>` : ''}<p class="mut" style="margin:4px 0 0">Demande du ${esc(H.frDate((d.le || '').slice(0, 10)))}</p></div>
+    return `<div class="card acc-dem"><div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div class="grow"><b>${esc(d.prenom)} ${esc(d.nom)}</b> · ${esc(d.email)}${msg ? `<p class="mut" style="margin:4px 0 0">« ${esc(msg)} »</p>` : ''}<p class="mut" style="margin:4px 0 0">Demande du ${esc(H.frDate(String(d.le ?? '').slice(0, 10)))}</p></div>
     ${iv ? `<div class="acc-inv-l"><b>${iv.par === 'lien' ? 'Venue de l’invitation préparée' : `Ressemble à l’invitation préparée (même ${iv.par})`}</b> pour ${esc([iv.i.prenom, iv.i.nom].filter(Boolean).join(' '))} : ${esc(iv.i.profilNom || 'accès')}${iv.i.modifie ? ' ajusté' : ''} · ${esc((iv.i.equipes || []).join(' + '))}
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button data-act="accAccInv" data-k="${esc(d.email)}" data-i="${esc(iv.i.id)}">Accepter avec l’accès préparé</button><button class="ghost mini" data-act="accInvOuv" data-k="${esc(iv.i.id)}">Voir l’invitation</button></div></div>` : ''}
     <label>${iv ? 'Ou profil de départ' : 'Profil de départ'}<br><select data-accdemp="${esc(d.email)}">${optProfils(profils, d._profil || profils[0]?.id)}</select></label>
@@ -252,19 +252,68 @@ function vInviter(profils) {
 }
 const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', o13_matchs: 'Match U13M', o13_joueurs: 'Joueur U13M', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
 // « Annuler » une ligne du journal : seulement là où son auteur avait le droit d'écrire (matchs, séances…), jamais sur les accès ni les réglages.
-// La ligne est écrite par l'appareil de cette personne : sans ce contrôle, une ligne fabriquée ferait écrire n'importe quoi par le compte du propriétaire.
-const DROITS_CHEMIN = { matchs: ['csvU18', 'emarqueU18', 'evU18'], joueurs: ['csvU18'], nm3_matchs: ['csvNM3', 'evNM3', 'statsNM3'], nm3_joueurs: ['csvNM3'], seances: ['seances'], schemas: ['seances'], 'config/entrainement': ['seances'] };
-function annulable(j) {
-  const c = String(j?.chemin || ''), seg = c.split('/'); if (seg.length !== 2 || !seg[1]) return false;
-  const L = DROITS_CHEMIN[c === 'config/entrainement' ? c : seg[0]]; if (!L) return false;
-  const p = (A().personnes || []).find(x => x.email === String(j.qui || '').toLowerCase());
-  return !!p && L.some(d => (p.droits || []).includes(d));
+// La ligne est écrite par l'appareil de cette personne : sans ces contrôles, une ligne fabriquée ferait écrire n'importe quoi par le compte du propriétaire.
+// Champs remis en place : seulement ceux que cette personne a le droit de modifier elle-même (mêmes listes que firestore.rules) ; TOUS = tout le document.
+const TOUS = '*';
+const DROITS_CHEMIN = {
+  matchs: { eq: 'U18', droits: { csvU18: TOUS, emarqueU18: TOUS, evU18: ['events', 'cols', 'roles', 'stats', 'minutesOK', 'note'] }, creer: ['csvU18', 'emarqueU18'] },
+  joueurs: { eq: 'U18', droits: { csvU18: ['alias'] } },
+  nm3_matchs: { eq: 'NM3', droits: { csvNM3: TOUS, evNM3: ['events', 'cols', 'cinqs', 'acr'], statsNM3: ['indiv', 'indivSrc'] }, creer: ['csvNM3', 'statsNM3'] },
+  nm3_joueurs: { eq: 'NM3', droits: { csvNM3: ['alias'] } },
+  seances: { eq: 'U18', verrou: 'entrainement', droits: { seances: TOUS }, creer: ['seances'] },
+  schemas: { eq: 'U18', verrou: 'entrainement', droits: { seances: TOUS }, creer: ['seances'] },
+  'config/entrainement': { eq: 'U18', verrou: 'entrainement', droits: { seances: ['connus', 'imgs'] } } };
+const TRACE = ['modifiePar', 'modifieLe'];
+const regleDe = j => { const c = String(j?.chemin ?? ''), seg = c.split('/'); if (seg.length !== 2 || !seg[0] || !seg[1]) return null; return DROITS_CHEMIN[c === 'config/entrainement' ? c : seg[0]] || null; };
+// champs que l'auteur de la ligne peut modifier lui-même sur ce document : TOUS, une liste, ou null (aucun droit)
+function champsPermis(j) {
+  const R = regleDe(j); if (!R) return null;
+  const p = (A().personnes || []).find(x => x.email === String(j.qui ?? '').toLowerCase()); if (!p || p.actif === false) return null;
+  if (!(p.equipes || []).includes(R.eq) || (R.verrou && (p.verrous || []).includes(R.verrou))) return null;
+  const L = new Set(); for (const [d, ch] of Object.entries(R.droits)) if ((p.droits || []).includes(d)) { if (ch === TOUS) return { tous: true, p, R }; ch.forEach(k => L.add(k)); }
+  return L.size ? { tous: false, champs: L, p, R } : null;
+}
+function annulable(j) { return !!champsPermis(j) && (j.avant == null || (typeof j.avant === 'object' && !Array.isArray(j.avant))); }
+// document à remettre en place : le document actuel, avec seulement les champs permis repris d'avant la modification
+// - ligne récente (v 2) : « avant » ne contient que les champs modifiés, « absents » ceux qui n'existaient pas encore (à retirer) ;
+// - ligne ancienne : « avant » est tout le document d'avant.
+function remiseEnPlace(j, actuel, P) {
+  const avant = j.avant, ok = k => !TRACE.includes(k) && (P.tous || P.champs.has(k));
+  const saisonOk = s => !(P.p.saisons || []).length || (P.p.saisons || []).includes(s);
+  if (actuel && actuel.saison != null && P.R.eq === 'U18' && !saisonOk(actuel.saison)) return 'saison'; // document d'une saison que cette personne ne peut pas modifier
+  const n = { ...(actuel || {}) }; let fait = 0;
+  const cles = j.v === 2 ? Object.keys(avant) : [...new Set([...Object.keys(avant), ...Object.keys(actuel || {})])];
+  for (const k of cles) { if (!ok(k)) continue;
+    if (k === 'saison' && Object.prototype.hasOwnProperty.call(avant, k) && !saisonOk(avant[k])) continue;
+    if (Object.prototype.hasOwnProperty.call(avant, k)) { n[k] = avant[k]; fait++; } else if (Object.prototype.hasOwnProperty.call(n, k)) { delete n[k]; fait++; } }
+  if (j.v === 2 && Array.isArray(j.absents)) for (const k of j.absents) if (typeof k === 'string' && ok(k) && Object.prototype.hasOwnProperty.call(n, k)) { delete n[k]; fait++; }
+  return fait ? n : null;
 }
 function vJournal(L) {
+  if (!A().journalLu) return '<div class="card"><p class="mut" style="margin:0">Chargement du journal…</p></div>';
   if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune modification faite par d’autres personnes. Chaque modification faite par quelqu’un à qui vous avez donné un droit apparaîtra ici (qui, quand, quoi), avec la possibilité de l’annuler.</p></div>';
-  return `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Quand</th><th class="g">Qui</th><th class="g">Quoi</th><th></th></tr></thead><tbody>${L.slice(0, 300).map(j => `<tr class="${j.annule ? 'acc-off' : ''}"><td>${esc(new Date(j.quand).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td class="nom">${esc(j.nom || j.qui)}<small>${esc(j.qui)}</small></td>
-    <td>${esc(LIB_COLL[j.chemin.split('/')[0]] || j.chemin.split('/')[0])} <b>${esc(j.chemin.split('/')[1] || '')}</b> · ${esc(j.action)}${j.champs?.length ? `<small>${esc(j.champs.join(', '))}</small>` : ''}</td>
-    <td>${j.annule ? '<span class="mut">annulé</span>' : annulable(j) ? `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>` : ''}</td></tr>`).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet le document tel qu’il était juste avant cette modification (les modifications faites ensuite sur le même document sont aussi perdues). Par sécurité, il n’apparaît que là où la personne a un droit de modification (matchs, séances…).</p>`;
+  const quand = q => { const d = new Date(typeof q === 'string' ? q : NaN); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
+  return `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Quand</th><th class="g">Qui</th><th class="g">Quoi</th><th></th></tr></thead><tbody>${L.slice(0, 300).map(j => { const ch = String(j.chemin ?? ''), [c0, c1] = ch.split('/'); return `<tr class="${j.annule ? 'acc-off' : ''}"><td>${esc(quand(j.quand))}</td><td class="nom">${esc(j.nom || j.qui)}<small>${esc(j.qui)}</small></td>
+    <td>${esc(LIB_COLL[c0] || c0)} <b>${esc(c1 || '')}</b> · ${esc(j.action)}${Array.isArray(j.champs) && j.champs.length ? `<small>${esc(j.champs.join(', '))}</small>` : ''}</td>
+    <td>${j.annule ? '<span class="mut">annulé</span>' : annulable(j) ? `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet les champs modifiés tels qu’ils étaient juste avant cette modification (les modifications faites ensuite sur ces champs sont aussi perdues). Par sécurité, il n’apparaît que là où la personne a un droit de modification (matchs, séances…), et ne touche qu’aux champs qu’elle a le droit de modifier. Le journal montre les 300 dernières modifications.</p>`;
+}
+async function annulerLigne(j) {
+  const P = champsPermis(j); if (!P || !annulable(j)) { H.toast('Annulation impossible pour cette ligne'); return; }
+  let actuel = null; try { actuel = await H.lireDoc(j.chemin); } catch (e) { H.toast('Document illisible pour l’instant, réessayez avec Internet'); return; }
+  if (j.avant == null) { // ligne « ajouté » : annuler = supprimer le document, seulement si cette personne pouvait le créer et en est le dernier auteur
+    if (!actuel) { H.toast('Ce document n’existe plus'); return; }
+    if (!(P.R.creer || []).some(d => (P.p.droits || []).includes(d))) { H.toast('Annulation impossible pour cette ligne'); return; }
+    if (actuel.modifiePar !== String(j.qui ?? '').toLowerCase()) { H.toast('Annulation impossible : ce document a été modifié depuis par quelqu’un d’autre'); return; }
+    if (!confirm('Cette ligne est un ajout : l’annuler supprime ce document. Continuer ?')) return;
+    H.effacer(j.chemin);
+  } else {
+    if (!actuel && !(P.tous && j.v !== 2)) { H.toast('Ce document n’existe plus : rien à remettre en place'); return; }
+    const n = remiseEnPlace(j, actuel, P); if (n === 'saison') { H.toast('Annulation impossible : cette personne n’a pas accès à la saison de ce document'); return; }
+    if (!n) { H.toast('Rien à remettre en place dans ce que cette personne a le droit de modifier'); return; }
+    if (!confirm('Remettre les champs modifiés tels qu’ils étaient avant cette modification ?')) return;
+    H.ecrire(j.chemin, n);
+  }
+  H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée');
 }
 
 // ---------- actions du propriétaire ----------
@@ -323,7 +372,7 @@ export function clic(d) {
     case 'accProfilNew': { const p = { id: 'p' + Date.now().toString(36), nom: 'Nouveau profil', equipes: ['U18'], saisons: [], verrous: [], masques: [], droits: [] }; H.ecrire('profils/' + p.id, p); a.profils.push(p); a.profil = p.id; H.render(); return true; }
     case 'accProfilSuppr': { const p = a.profils.find(x => x.id === d.k); if (!p || !confirm(`Supprimer le profil « ${p.nom} » ? Les fiches déjà créées gardent leurs réglages.`)) return true; H.effacer('profils/' + p.id); a.profil = null; H.render(); return true; }
     case 'accProfilTous': { const p = a.profils.find(x => x.id === d.k), L = a.personnes.filter(q => q.profil === d.k); if (!p || !confirm(`Appliquer le profil « ${p.nom} » aux ${L.length} personne(s) qui l’ont ? Leurs ajustements individuels seront remplacés.`)) return true; for (const q of L) { Object.assign(q, depuisProfil(p), { modifie: false, profilNom: p.nom }); ecrireAcces(q); } H.toast(`${L.length} fiche(s) mise(s) à jour`); H.render(); return true; }
-    case 'accAnnuler': { const j = a.journal.find(x => x.id === d.k); if (!j || !annulable(j)) { H.toast('Annulation impossible pour cette ligne'); return true; } if (!confirm('Remettre ce document tel qu’il était avant cette modification ?')) return true; if (j.avant == null) H.effacer(j.chemin); else H.ecrire(j.chemin, j.avant); H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée'); return true; }
+    case 'accAnnuler': { const j = a.journal.find(x => x.id === d.k); if (!j) { H.toast('Annulation impossible pour cette ligne'); return true; } annulerLigne(j); return true; }
   }
   return false;
 }
@@ -356,6 +405,7 @@ export async function envoyerDemande(auto) {
   const p = auto ? auto.prenom : document.querySelector('#dm-p')?.value.trim(), n = auto ? auto.nom : document.querySelector('#dm-n')?.value.trim(), m = auto ? auto.message : document.querySelector('#dm-m')?.value.trim();
   if (!p || !n) { H.toast('Indiquez votre prénom et votre nom'); return; }
   const email = (H.user()?.email || '').toLowerCase(); let inv = ''; try { inv = (localStorage.getItem('bbco-inv') || '').replace(/[^a-z0-9]/gi, ''); } catch (e) { }
-  try { await H.ecrireDemande(email, { email, prenom: p, nom: n, message: ((m || '') + (inv ? ` [inv:${inv}]` : '')).trim(), le: new Date().toISOString() }); try { localStorage.removeItem('bbco-qui'); localStorage.removeItem('bbco-inv'); } catch (e) { } H.toast('Demande envoyée'); }
+  // longueurs limitées comme dans firestore.rules (prénom et nom 120 caractères, message 1000)
+  try { await H.ecrireDemande(email, { email, prenom: String(p).slice(0, 120), nom: String(n).slice(0, 120), message: (String(m || '').slice(0, 900) + (inv ? ` [inv:${inv.slice(0, 40)}]` : '')).trim(), le: new Date().toISOString() }); try { localStorage.removeItem('bbco-qui'); localStorage.removeItem('bbco-inv'); } catch (e) { } H.toast('Demande envoyée'); }
   catch (e) { H.toast('Envoi impossible : ' + (e.code || e.message)); }
 }

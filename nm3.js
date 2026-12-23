@@ -70,9 +70,11 @@ export function fusion(A, B, sA, sB) {
 
 // clé d'un cinq : identifiants triés (le même cinq écrit dans un autre ordre donne la même clé)
 export const cleCinq = ids => [...ids].sort().join('+');
+// objets rangés par nom de play, de cinq ou de joueur : sans prototype (un play nommé « __proto__ » ou « constructor » ne casse rien)
+const D0 = () => Object.create(null);
 // stats d'un match : équipe, par cinq, par play, par play et par cinq
 export function statsMatch(m) {
-  const tot = vide(), cinq = {}, play = {}, pc = {}, sans = [], multi = [];
+  const tot = vide(), cinq = D0(), play = D0(), pc = D0(), sans = [], multi = [];
   // match saisi « plays seulement » (tableau par play : possessions, tirs pris, tirs marqués, points) : pas de cinq
   if (Array.isArray(m.parPlay)) { for (const x of m.parPlay) { const o = { ...vide(), poss: x.poss || 0, tx: x.marques || 0, tax: x.tirs || 0, pts: x.pts || 0, pnd: x.poss || 0 }; ajoute(tot, o); ajoute(play[x.play] = play[x.play] || vide(), o); } return { tot, cinq, play, pc, sans, multi, parPlay: true }; }
   (m.events || []).forEach((ev, i) => {
@@ -84,13 +86,13 @@ export function statsMatch(m) {
     const ids = (m.cinqs || {})[tags[0]]; if (!ids || !ids.length) { sans.push(i); return; }
     const k = cleCinq(ids);
     cinq[k] = cinq[k] || { ...vide(), ids: [...ids] }; ajoute(cinq[k], o);
-    pc[p] = pc[p] || {}; pc[p][k] = pc[p][k] || { ...vide(), ids: [...ids] }; ajoute(pc[p][k], o);
+    pc[p] = pc[p] || D0(); pc[p][k] = pc[p][k] || { ...vide(), ids: [...ids] }; ajoute(pc[p][k], o);
   });
   return { tot, cinq, play, pc, sans, multi };
 }
 // cumul de plusieurs matchs ; filtre par play (p) ou par cinq (k)
 export function cumul(ms, p = '', k = '', J = []) {
-  const tot = vide(), cinq = {}, play = {};
+  const tot = vide(), cinq = D0(), play = D0();
   for (const m of ms) {
     const s = m.stats; if (!s) continue;
     // joueurs choisis : seulement les possessions où ils sont tous sur le terrain
@@ -152,7 +154,7 @@ const res = m => m.score && m.score.nous != null && m.score.eux != null ? (m.sco
 // logos des adversaires (Réglages NM3) : clé = nom du club sans le numéro d'équipe (« - 1 », « - 2 »)
 export const cleAdv = a => norm(String(a || '').replace(/\s*-\s*\d+\s*$/, ''));
 const initiales = a => String(a || '?').replace(/\s*-\s*\d+\s*$/, '').replace(/^(IE|AL|AS|CJF|GCO|ASPTT)\s*-?\s*/i, '').split(/[\s'’-]+/).filter(w => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-const logoAdv = (a, t = 26) => { const u = (N().cfg.logos || {})[cleAdv(a)]; return u ? `<span class="n3-logo" style="width:${t}px;height:${t}px"><img src="${u}" alt=""></span>` : `<span class="n3-logo vide" style="width:${t}px;height:${t}px;font-size:${Math.round(t * .38)}px">${esc(initiales(a))}</span>`; };
+const logoAdv = (a, t = 26) => { const u = (N().cfg.logos || {})[cleAdv(a)]; return u ? `<span class="n3-logo" style="width:${t}px;height:${t}px"><img src="${esc(u)}" alt=""></span>` : `<span class="n3-logo vide" style="width:${t}px;height:${t}px;font-size:${Math.round(t * .38)}px">${esc(initiales(a))}</span>`; };
 
 // couleurs : meilleur en jaune, moins bon en rouge, parmi les lignes assez fournies
 function extremes(vals, sens) {
@@ -226,7 +228,7 @@ function lectureRapide(cinq, play, marques) { // marques : points réellement ma
   // groupes de 3 et 2 joueurs ensemble sur le terrain
   const min = Math.max(5, Math.round(T.poss * 0.12));
   for (const taille of [3, 2]) {
-    const G = {};
+    const G = D0();
     for (const a of L) { const ids2 = [...a.ids].sort(); const rec = (i, pris) => { if (pris.length === taille) { const k = pris.join('+'); (G[k] = G[k] || { ...vide(), ids: pris }); ajoute(G[k], a); return; } for (let j = i; j < ids2.length; j++) rec(j + 1, [...pris, ids2[j]]); }; rec(0, []); }
     const gs = Object.values(G).filter(g => g.poss >= min && T.poss - g.poss >= 1).sort(classe);
     if (gs.length) tel.g[taille] = gs[0];
@@ -293,16 +295,16 @@ export function vMatchs() {
     const m = n.matchs.find(x => x.id === c.id), sc = c.score || m?.score, r = sc && sc.nous != null ? (sc.nous > sc.eux ? 'V' : 'D') : '';
     const titre = `<td><b>${esc(c.journee)}</b> ${logoAdv(c.adversaire)} ${esc(c.adversaire)} <span class="mut">${esc(H.frDate(c.date))}${c.heure && !sc ? ' · ' + esc(c.heure) : ''}</span></td><td><span class="mut">${c.domicile ? 'Domicile' : 'Extérieur'}</span></td><td>${r ? `<b class="${r === 'V' ? 'ok' : 'bad'}">${r}</b> ${sc.nous} - ${sc.eux}` : '<span class="mut">–</span>'}</td>`;
     if (m && m.stats && (aPoss(m) || m.parPlay || aIndiv(m)) || (c.date && c.date <= a)) {
-      const cv = couverture(m), t = m?.stats?.tot, go = m ? ` style="cursor:pointer" onclick="location.hash='n-${esc(m.id)}'"` : '';
+      const cv = couverture(m), t = m?.stats?.tot, go = m ? ` style="cursor:pointer" data-go="n-${esc(m.id)}"` : '';
       const det = [t && t.poss ? `${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.` : '', m && aIndiv(m) && cv.k !== 'j' ? '+ stats joueurs' : ''].filter(Boolean).join(' · ');
-      const act = !m || !aPoss(m) && !m.parPlay ? (ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}" onclick="event.stopPropagation()">Importer</button>${m ? '' : ` <button class="mini ghost" onclick="location.hash='n-${esc(c.id)}'">Stats joueurs</button>`}${c.date === a ? ` <button class="mini" onclick="event.stopPropagation();location.hash='n-${esc(c.id)}'">Direct</button>` : ''}` : '') : m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '';
+      const act = !m || !aPoss(m) && !m.parPlay ? (ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button>${m ? '' : ` <button class="mini ghost" data-go="n-${esc(c.id)}">Stats joueurs</button>`}${c.date === a ? ` <button class="mini" data-go="n-${esc(c.id)}">Direct</button>` : ''}` : '') : m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '';
       return `<tr class="cv-${cv.k}${cv.k === 'r' ? ' manque' : ''}"${go}>${titre}<td class="cov-c">${pillCouv(cv, false)}<div class="mut cov-d">${esc(cv.det)}${det ? ' · ' + det : ''}</div></td><td class="cov-a">${act}</td></tr>`;
     }
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
   }).join('');
   return `<div class="row" style="margin-bottom:14px"><h2 class="grow">Matchs NM3</h2>${ed ? '<button onclick="location.hash=\'import\'">Importer un match</button>' : ''}</div>
-  ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span>${logoAdv(prochain.adversaire, 30)}<span class="pill">${esc(H.frDate(prochain.date))}${prochain.heure ? ' · ' + esc(prochain.heure) : ''} · ${esc(prochain.adversaire)} · ${prochain.domicile ? 'domicile' : 'extérieur'}</span>${ed && prochain.date === a && !direct ? `<span class="grow"></span><button onclick="location.hash='n-${esc(prochain.id)}'">Direct : premier CSV</button>` : ''}</div>` : ''}
-  ${direct ? `<div class="direct vif" style="cursor:pointer" onclick="location.hash='n-${esc(direct.id)}'"><span class="dot"></span><div class="grow"><b>Direct</b><span>${esc(direct.journee)} · ${esc(direct.adversaire)} · mis à jour à ${esc(direct.maj || '')} · ${(direct.events || []).length} actions</span></div><button>Ouvrir</button></div>` : ''}
+  ${prochain ? `<div class="bloc"><span class="lab" style="color:#fff">Prochain match</span>${logoAdv(prochain.adversaire, 30)}<span class="pill">${esc(H.frDate(prochain.date))}${prochain.heure ? ' · ' + esc(prochain.heure) : ''} · ${esc(prochain.adversaire)} · ${prochain.domicile ? 'domicile' : 'extérieur'}</span>${ed && prochain.date === a && !direct ? `<span class="grow"></span><button data-go="n-${esc(prochain.id)}">Direct : premier CSV</button>` : ''}</div>` : ''}
+  ${direct ? `<div class="direct vif" style="cursor:pointer" data-go="n-${esc(direct.id)}"><span class="dot"></span><div class="grow"><b>Direct</b><span>${esc(direct.journee)} · ${esc(direct.adversaire)} · mis à jour à ${esc(direct.maj || '')} · ${(direct.events || []).length} actions</span></div><button>Ouvrir</button></div>` : ''}
   ${bilanCouv(cal, a)}<div class="card scroll" style="padding:0"><table class="n3-liste"><tbody>${rows}</tbody></table></div>`;
 }
 function bilanCouv(cal, a) {
@@ -409,7 +411,7 @@ function ouvrirPossession(m, i) {
     <p class="lab" style="margin:12px 0 4px">Play</p><div class="chips">${plays.map(p => `<button class="chip ${e.b === p ? 'on' : ''}" data-n3pb="${esc(p)}">${esc(p)}</button>`).join('')}</div>
     <p class="lab" style="margin:12px 0 4px">Résultat</p><div class="chips">${tirs.map(t => `<button class="chip ${e.t.includes(t) ? 'on' : ''}" data-n3chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>
     ${lf.length ? `<p class="lab" style="margin:12px 0 4px">Lancers francs</p><div class="chips">${lf.map(t => `<button class="chip ${e.t.includes(t) ? 'on' : ''}" data-n3chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
-    <p class="lab" style="margin:12px 0 4px">Cinq sur le terrain <span class="mut">(${ids.length}/5)</span></p><div class="chips">${joueurs.map(j => `<button class="chip ${ids.includes(j.id) ? 'on' : ''}" data-n3pj="${esc(j.id)}">${j.num != null ? '#' + j.num + ' ' : ''}${esc(court(j.id))}</button>`).join('')}</div>
+    <p class="lab" style="margin:12px 0 4px">Cinq sur le terrain <span class="mut">(${ids.length}/5)</span></p><div class="chips">${joueurs.map(j => `<button class="chip ${ids.includes(j.id) ? 'on' : ''}" data-n3pj="${esc(j.id)}">${j.num != null ? '#' + esc(j.num) + ' ' : ''}${esc(court(j.id))}</button>`).join('')}</div>
     <div class="row" style="margin-top:16px"><button id="n3ev-ok">Valider</button><button class="ghost" id="n3ev-x">Annuler</button>${nouv ? '' : '<button class="noir" id="n3ev-del">Supprimer</button>'}</div>`;
     dlg.querySelectorAll('[data-n3pb]').forEach(b => b.onclick = () => { e.b = b.dataset.n3pb; draw(); });
     dlg.querySelectorAll('[data-n3chip]').forEach(b => b.onclick = () => { const t = b.dataset.n3chip, r = role(t);
@@ -451,7 +453,7 @@ const btnFeuille = m => TELN() ? `<div class="tn-fe"><span><b>Feuille de match</
 function joueursHtml(m) {
   const n = N(), ed = H.peut('statsNM3'), modif = ed && (n.tab[m.id + ':ed'] || !aIndiv(m)), I = m.indiv || {};
   const J = [...n.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
-  const nomJ = j => `${j.num != null ? '<span class="mut">#' + j.num + '</span> ' : ''}<b>${esc(j.prenom)}</b> ${esc(j.nom || '')}`;
+  const nomJ = j => `${j.num != null ? '<span class="mut">#' + esc(j.num) + '</span> ' : ''}<b>${esc(j.prenom)}</b> ${esc(j.nom || '')}`;
   if (modif) return `${btnFeuille(m)}<div class="card"><div class="row"><h3 class="grow" style="margin:0">Stats des joueurs</h3>${aIndiv(m) ? `<button class="mini" data-act="n3indOk" data-id="${esc(m.id)}">Terminé</button>` : ''}</div>
     <p class="mut">Saisissez ce que vous avez (post du club, feuille de stats…) ; une case vide = stat inconnue, elle ne compte pas dans les moyennes. Tirs, 3 pts et LF : « réussis/tentés », par exemple 7/9.</p>
     <div class="scroll"><table class="n3-ind"><thead><tr><th class="g">Joueur</th>${IND.map(([, l]) => `<th>${l}</th>`).join('')}${INDR.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${J.map(j => { const x = I[j.id] || {};
@@ -666,7 +668,7 @@ function barreSel(cote, ids) {
 const court2 = a => String(a || '').replace(/^(IE|AL|AS|CJF|GCO|ASPTT|C')\s*-?\s*/i, '').split(/\s+-\s+|\s+/).slice(0, 2).join(' ');
 // stats joueurs cumulées sur des matchs : par joueur et par stat, total et nombre de matchs où elle est connue
 function cumulIndiv(ms) {
-  const R = {};
+  const R = D0();
   for (const m of ms) for (const [id, x] of Object.entries(m.indiv || {})) {
     const r = R[id] = R[id] || { id, n: 0, mvp: 0, s: {}, c: {} }; r.n++; if (x.mvp) r.mvp++;
     for (const [k] of IND) if (x[k] != null) { r.s[k] = (r.s[k] || 0) + x[k]; r.c[k] = (r.c[k] || 0) + 1; }
@@ -719,7 +721,7 @@ export function vSaison() {
 // ---------- vue : comparer (conditions A contre conditions B, cumulables : matchs, plays, joueurs sur le terrain, cinq précis) ----------
 // statistiques d'un ensemble de matchs selon les conditions { P: plays, J: joueurs sur le terrain, K: cinq précis }
 export function filtrer(ms, c = {}) {
-  const P = c.P || [], J = c.J || [], K = c.K || '', tot = vide(), play = {}, cinq = {}, okP = pp => !P.length || P.includes(pp);
+  const P = c.P || [], J = c.J || [], K = c.K || '', tot = vide(), play = D0(), cinq = D0(), okP = pp => !P.length || P.includes(pp);
   for (const m of ms) {
     const s = m.stats; if (!s) continue;
     if (!J.length && !K) { for (const [pp, a] of Object.entries(s.play)) if (okP(pp)) { ajoute(tot, a); ajoute(play[pp] = play[pp] || vide(), a); } }
@@ -775,7 +777,7 @@ export const nbJoueurs = () => N().joueurs.length;
 export function corpsEffectif() {
   const J = [...N().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
   return `<p class="mut" style="margin:0 0 10px">Les abréviations servent à reconnaître les joueurs dans les tags de cinq (« AD / Dam / Her / La / Lo »). Elles s’ajoutent toutes seules quand vous validez un import ; séparez-les par des virgules.</p>
-   <div class="scroll"><table class="n3-ef no-tri"><thead><tr><th>N°</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Abréviations</th></tr></thead><tbody>${J.map(j => `<tr><td><input type="number" style="width:70px" data-n3j="num" data-id="${esc(j.id)}" value="${j.num ?? ''}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="prenom" data-id="${esc(j.id)}" value="${esc(j.prenom || '')}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="nom" data-id="${esc(j.id)}" value="${esc(j.nom || '')}" ${ed ? '' : 'disabled'}></td><td><input style="width:220px" data-n3j="alias" data-id="${esc(j.id)}" value="${esc((j.alias || []).join(', '))}" ${ed ? '' : 'disabled'}></td></tr>`).join('')}</tbody></table></div>
+   <div class="scroll"><table class="n3-ef no-tri"><thead><tr><th>N°</th><th class="g">Prénom</th><th class="g">Nom</th><th class="g">Abréviations</th></tr></thead><tbody>${J.map(j => `<tr><td><input type="number" style="width:70px" data-n3j="num" data-id="${esc(j.id)}" value="${esc(j.num ?? '')}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="prenom" data-id="${esc(j.id)}" value="${esc(j.prenom || '')}" ${ed ? '' : 'disabled'}></td><td><input data-n3j="nom" data-id="${esc(j.id)}" value="${esc(j.nom || '')}" ${ed ? '' : 'disabled'}></td><td><input style="width:220px" data-n3j="alias" data-id="${esc(j.id)}" value="${esc((j.alias || []).join(', '))}" ${ed ? '' : 'disabled'}></td></tr>`).join('')}</tbody></table></div>
    ${ed ? '<div class="row" style="margin-top:10px"><button class="mini" data-act="n3addj">+ Ajouter un joueur</button></div>' : ''}`;
 }
 export function corpsLogos() {

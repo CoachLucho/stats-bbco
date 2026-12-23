@@ -6,7 +6,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function connecte() { return request.auth != null && request.auth.token.email_verified == true; }
     function mail() { return request.auth.token.email.lower(); }
-    function proprio() { return connecte() && mail() == 'llb.fluc@gmail.com'; }
+    function proprio() { return connecte() && request.auth.uid == '0pq736z34KeOJvKlblvrfu9wotx2'; }
     function fiche() { return /databases/$(database)/documents/acces/$(mail()); }
     function A() { return get(fiche()).data; }
     function membre() { return connecte() && exists(fiche()) && A().get('actif', true) != false; }
@@ -16,6 +16,17 @@ service cloud.firestore {
     function droit(d) { return membre() && d in A().get('droits', []); }
     function trace() { return request.resource.data.get('modifiePar', '') == mail(); }
     function seuls(L) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(L); }
+    // contrôles des valeurs écrites par les autres personnes (un texte glissé à la place d'un chiffre ne doit jamais casser l'appli)
+    function texte(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
+    function nombreOuVide(v) { return v == null || v is number; }
+    function matchOk() {
+      return texte(request.resource.data, 'saison', 19)
+        && (!('officiel' in request.resource.data) || request.resource.data.officiel == null
+          || (request.resource.data.officiel is map && nombreOuVide(request.resource.data.officiel.get('ptsNous', null)) && nombreOuVide(request.resource.data.officiel.get('ptsEux', null))));
+    }
+    // identifiant d'un nouveau match : U18 = lettres, chiffres, - et _ (comme l'appli les fabrique) ; NM3 = celui du calendrier, sans < > & ' " `
+    function idU18(id) { return id.matches('^[A-Za-z0-9_-]{1,120}$'); }
+    function idSur(id) { return id.size() <= 120 && !id.matches(".*[<>&`'].*") && !id.matches('.*["].*'); }
 
     // ---- gestion des accès : réservée au propriétaire ----
     match /acces/{email} {
@@ -32,13 +43,25 @@ service cloud.firestore {
     }
     match /demandes/{email} {
       allow read: if proprio() || (connecte() && mail() == email);
-      allow create, update: if proprio() || (connecte() && mail() == email && request.resource.data.keys().hasOnly(['email', 'prenom', 'nom', 'message', 'le']));
+      allow create, update: if proprio() || (connecte() && mail() == email && request.resource.data.keys().hasOnly(['email', 'prenom', 'nom', 'message', 'le'])
+        && texte(request.resource.data, 'email', 254) && texte(request.resource.data, 'prenom', 120) && texte(request.resource.data, 'nom', 120)
+        && texte(request.resource.data, 'message', 1000) && texte(request.resource.data, 'le', 40));
       allow delete: if proprio();
     }
     match /profils/{id} { allow read, write: if proprio(); }
     match /journal/{id} {
       allow read, update, delete: if proprio();
-      allow create: if proprio() || (membre() && request.resource.data.qui == mail());
+      // ligne écrite par l'appli d'une autre personne : seulement à son nom, avec des champs de la bonne forme
+      allow create: if proprio() || (membre() && request.resource.data.qui == mail()
+        && request.resource.data.keys().hasOnly(['qui', 'nom', 'quand', 'chemin', 'action', 'champs', 'avant', 'absents', 'v'])
+        && request.resource.data.quand is string && request.resource.data.quand.size() <= 40
+        && request.resource.data.chemin is string && request.resource.data.chemin.size() <= 200
+        && request.resource.data.action is string && request.resource.data.action.size() <= 20
+        && texte(request.resource.data, 'nom', 250)
+        && (!('champs' in request.resource.data) || (request.resource.data.champs is list && request.resource.data.champs.size() <= 50))
+        && (!('absents' in request.resource.data) || (request.resource.data.absents is list && request.resource.data.absents.size() <= 200))
+        && (!('avant' in request.resource.data) || request.resource.data.avant == null || request.resource.data.avant is map)
+        && (!('v' in request.resource.data) || request.resource.data.v is int));
     }
 
     // ---- réglages ----
@@ -60,8 +83,8 @@ service cloud.firestore {
     }
     match /matchs/{id} {
       allow read: if equipe('U18') && saisonOk(resource.data.get('saison', ''));
-      allow create: if proprio() || (equipe('U18') && (droit('csvU18') || droit('emarqueU18')) && trace() && saisonOk(request.resource.data.get('saison', '')));
-      allow update: if proprio() || (equipe('U18') && trace() && saisonOk(resource.data.get('saison', '')) && saisonOk(request.resource.data.get('saison', ''))
+      allow create: if proprio() || (equipe('U18') && (droit('csvU18') || droit('emarqueU18')) && trace() && saisonOk(request.resource.data.get('saison', '')) && idU18(id) && matchOk());
+      allow update: if proprio() || (equipe('U18') && trace() && saisonOk(resource.data.get('saison', '')) && saisonOk(request.resource.data.get('saison', '')) && matchOk()
         && (droit('csvU18') || droit('emarqueU18') || (droit('evU18') && seuls(['events', 'cols', 'roles', 'stats', 'minutesOK', 'note', 'modifiePar', 'modifieLe']))));
       allow delete: if proprio();
     }
@@ -88,8 +111,8 @@ service cloud.firestore {
     }
     match /nm3_matchs/{id} {
       allow read: if equipe('NM3');
-      allow create: if proprio() || (equipe('NM3') && (droit('csvNM3') || droit('statsNM3')) && trace());
-      allow update: if proprio() || (equipe('NM3') && trace() && (droit('csvNM3')
+      allow create: if proprio() || (equipe('NM3') && (droit('csvNM3') || droit('statsNM3')) && trace() && idSur(id) && matchOk());
+      allow update: if proprio() || (equipe('NM3') && trace() && matchOk() && (droit('csvNM3')
         || (droit('evNM3') && seuls(['events', 'cols', 'cinqs', 'acr', 'modifiePar', 'modifieLe']))
         || (droit('statsNM3') && seuls(['indiv', 'indivSrc', 'modifiePar', 'modifieLe']))));
       allow delete: if proprio();

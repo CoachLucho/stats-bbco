@@ -22,7 +22,7 @@ const NC = { id: '_nc', nom: 'Non classé', coul: '#a3a3a3' };
 const themes = () => E().cfg.themes || THEMES_DEFAUT;
 // index : id → { n (nœud), p (parent), f (famille), prof, chemin }
 function index() {
-  const I = {};
+  const I = Object.create(null); // sans prototype : un nom de thème comme « constructor » ne casse rien
   const va = (L, p, f, prof, ch) => L.forEach((n, i) => { const fam = f || n; I[n.id] = { n, p, f: fam, prof, chemin: [...ch, n.nom], ordre: i }; va(n.enf || [], n, fam, prof + 1, [...ch, n.nom]); });
   va(themes(), null, null, 0, []); return I;
 }
@@ -167,7 +167,7 @@ export async function importer(files) {
   // un PDF d'une seule séance redonne une séance déjà lue dans le Word : même date, mêmes exercices → identique
   for (const s of toutes) {
     const ex = e.seances.find(x => x.id === s.id);
-    s.exos.forEach((x, i) => { const k = connus[x.cle], av = ex?.exos.find(y => y.cle === x.cle && y.perso); x.th = av ? av.th : k ? k : proposer(x); x.ok = !!(av || k); if (av) x.perso = true; if (ex?.exos[i]?.cle === x.cle && ex.exos[i].exclu) x.exclu = true; });
+    s.exos.forEach((x, i) => { const k = Object.prototype.hasOwnProperty.call(connus, x.cle) && Array.isArray(connus[x.cle]) ? connus[x.cle] : null, av = ex?.exos.find(y => y.cle === x.cle && y.perso); x.th = av ? av.th : k ? k : proposer(x); x.ok = !!(av || k); if (av) x.perso = true; if (ex?.exos[i]?.cle === x.cle && ex.exos[i].exclu) x.exclu = true; });
     const sig = z => JSON.stringify(z.exos.map(x => [x.titre, x.duree]));
     if (ex && sig(ex) === sig(s) && ex.objectif === s.objectif) { // même séance : seule la page (texte, schémas) est mise à jour si besoin
       if (s.page && JSON.stringify(ex.page || null) !== JSON.stringify(s.page)) { ex.page = s.page; H.ecrire('seances/' + ex.id, ex); res.pages = (res.pages || 0) + 1; } else res.pareil++; continue; }
@@ -202,7 +202,7 @@ function poids(th) {
   return B.flatMap(b => { const tot = b.reduce((a, y) => a + (y.p || 0), 0) || 1; return b.map(y => ({ t: y.t, w: b.length === 1 ? 1 : (y.p || 0) / tot })); });
 }
 function minutesPar(ss) { // minutes attribuées directement à chaque thème (sans cumul) ; un exercice « compte double » compte entier dans chaque thème
-  const M = {}; for (const s of ss) for (const x of tousExos(s)) { if (x.exclu) continue; for (const y of poids(x.th)) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * y.w; }
+  const M = Object.create(null); for (const s of ss) for (const x of tousExos(s)) { if (x.exclu) continue; for (const y of poids(x.th)) M[y.t] = (M[y.t] || 0) + (x.duree || 0) * y.w; }
   return M;
 }
 // temps réel passé sur un thème (et ses sous-thèmes) : un exercice n'y compte jamais plus que sa durée
@@ -224,7 +224,7 @@ function decoupe(noeud, M, I) {
 const hm = min => { const m = Math.round(min); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`; };
 const lundi = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toLocaleDateString('fr-CA'); };
 function aValider() { // exercices proposés, pas encore validés, regroupés par exercice
-  const G = {};
+  const G = Object.create(null);
   for (const s of [...E().seances].sort((a, b) => a.date.localeCompare(b.date))) s.exos.forEach((x, i) => { if (x.ok || x.exclu) return; const g = G[x.cle] = G[x.cle] || { cle: x.cle, titre: x.titre, n: 0, min: 0, th: x.th, ex: x, sid: s.id, i, occ: [] }; g.n++; g.min += x.duree || 0; g.occ.push({ sid: s.id, i, date: s.date });
     // texte le plus complet parmi les occurrences
     if ((x.desc + x.obj + x.evo + x.focus).length > (g.ex.desc + g.ex.obj + g.ex.evo + g.ex.focus).length) { g.ex = x; g.sid = s.id; g.i = i; } });
@@ -303,7 +303,7 @@ function bilan(toutes) {
   h += `<div class="ent-g"><div class="card ent-c">${donut(L, tot, noeud ? noeud.nom : 'au total', vrai)}<p class="mut" style="text-align:center;margin:4px 0 0">Touchez une part pour voir son détail.</p>${dbl ? '<p class="mut" style="text-align:center;margin:4px 0 0">Les exercices « compte double » comptent en entier dans leurs deux thématiques : les pourcentages peuvent dépasser 100 % à eux tous, le temps total reste le temps réel.</p>' : ''}</div>
   <div class="card ent-t"><table class="t-t"><thead><tr><th class="g">${noeud ? esc(noeud.nom) : 'Thématique'}</th><th>Temps</th><th>%</th><th class="g" style="width:40%"></th></tr></thead><tbody>${L.sort((a, b) => b.min - a.min).map(x => `<tr ${x.enf ? `data-act="entNoeud" data-k="${esc(x.id)}" style="cursor:pointer"` : ''}><td class="nom"><span class="pastille" style="background:${x.coul}"></span>${esc(x.nom)}${x.enf ? ' <span class="mut">›</span>' : ''}</td><td class="big">${hm(x.min)}</td><td>${Math.round(100 * x.min / vrai)} %</td><td><div class="barre"><i style="width:${(100 * x.min / Math.max(...L.map(y => y.min))).toFixed(1)}%;background:${x.coul}"></i></div></td></tr>`).join('')}</tbody></table></div></div>`;
   // semaines
-  const sem = {}; for (const s of ss) { const k = lundi(s.date), Ms = minutesPar([s]), Ls = decoupe(noeud, Ms, I); const o = sem[k] = sem[k] || { lundi: k, par: {}, tot: 0 }; for (const x of Ls) o.par[x.id] = (o.par[x.id] || 0) + x.min; o.tot += reel([s], noeud); }
+  const sem = Object.create(null); for (const s of ss) { const k = lundi(s.date), Ms = minutesPar([s]), Ls = decoupe(noeud, Ms, I); const o = sem[k] = sem[k] || { lundi: k, par: Object.create(null), tot: 0 }; for (const x of Ls) o.par[x.id] = (o.par[x.id] || 0) + x.min; o.tot += reel([s], noeud); }
   const S = Object.values(sem).sort((a, b) => a.lundi.localeCompare(b.lundi)), couls = Object.fromEntries(L.map(x => [x.id, x.coul])), noms = Object.fromEntries(L.map(x => [x.id, x.nom]));
   h += `<div class="card"><h3>Semaine par semaine${noeud ? ' · ' + esc(noeud.nom) : ''}</h3><div class="ent-leg">${L.map(x => `<span><i style="background:${x.coul}"></i>${esc(x.nom)}</span>`).join('')}</div>${histo(S, L.map(x => x.id), couls, noms)}</div>`;
   // détail complet (tous niveaux)
@@ -324,10 +324,10 @@ function vRegles(I, ed) {
   const L = regles(); if (!L.length && !ed) return '';
   h += `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Exercices ajoutés sur une période</h3>${ed && !f ? '<button class="mini" data-act="entRegNew">+ Ajouter un exercice à toutes les séances d’une période</button>' : ''}</div>
     <p class="mut" style="margin:6px 0">Pour ce qui se fait à chaque séance sans être écrit dans le Word (routine, travail de pied…) : compté dans toutes les séances de la période, y compris celles importées plus tard.</p>`;
-  h += L.map(r => { const n = E().seances.filter(s => s.date >= r.du && s.date <= r.au).length; return `<div class="row ent-reg"><b>${esc(r.titre)}</b><span>${r.duree} min</span><span class="mut">du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))} · ${n} séance(s) · ${hm(n * r.duree)}</span>${chipsTh(r.th, I)}<span class="grow"></span>${ed ? `<button class="mini ghost" data-act="entRegEd" data-k="${esc(r.id)}">Modifier</button><button class="mini ghost" data-act="entRegDel" data-k="${esc(r.id)}">Supprimer</button>` : ''}</div>`; }).join('');
+  h += L.map(r => { const n = E().seances.filter(s => s.date >= r.du && s.date <= r.au).length; return `<div class="row ent-reg"><b>${esc(r.titre)}</b><span>${esc(r.duree)} min</span><span class="mut">du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))} · ${n} séance(s) · ${hm(n * r.duree)}</span>${chipsTh(r.th, I)}<span class="grow"></span>${ed ? `<button class="mini ghost" data-act="entRegEd" data-k="${esc(r.id)}">Modifier</button><button class="mini ghost" data-act="entRegDel" data-k="${esc(r.id)}">Supprimer</button>` : ''}</div>`; }).join('');
   if (f) h += `<div class="ent-bloc" style="margin-top:10px"><div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
     <label>Exercice<br><input data-entrg="titre" value="${esc(f.titre)}" placeholder="Travail de pied" style="min-width:240px"></label>
-    <label>Durée (min)<br><input data-entrg="duree" inputmode="numeric" value="${f.duree ?? ''}" style="width:70px"></label>
+    <label>Durée (min)<br><input data-entrg="duree" inputmode="numeric" value="${esc(f.duree ?? '')}" style="width:70px"></label>
     <label>Du<br><input type="date" data-entrg="du" value="${esc(f.du || '')}"></label><label>Au<br><input type="date" data-entrg="au" value="${esc(f.au || '')}"></label>
     <label>Thématique<br><select data-entrg="t">${optionsTh(f.th?.[0]?.t || '', I)}</select></label></div>
     <div class="row" style="margin-top:8px"><span class="mut grow">${f.du && f.au ? `${E().seances.filter(s => s.date >= f.du && s.date <= f.au).length} séance(s) déjà importée(s) sur la période` : ''}</span><button class="ghost" data-act="entRegX">Annuler</button><button data-act="entRegOk" ${f.titre && f.duree > 0 && f.du && f.au && f.th?.[0]?.t ? '' : 'disabled'}>Enregistrer</button></div></div>`;
@@ -344,10 +344,10 @@ function vSeances(ss) {
       ${ed ? `<div class="row" style="margin-bottom:8px"><label class="mut">Date <input type="date" data-entdate="${esc(s.id)}" value="${esc(s.date)}"></label><span class="grow"></span><button class="mini ghost" data-act="entSuppr" data-k="${esc(s.id)}">Supprimer la séance</button></div>` : ''}
       ${dbl ? `<div class="issue" style="margin:0 0 8px">Le même exercice est écrit ${dbl + 1} fois de suite. Touchez-le pour revoir la page : si c’est une copie en trop dans le Word, décochez « compté » sur les lignes en double.</div>` : ''}
       <table class="ent-ex"><thead><tr><th class="g">Exercice</th><th>Durée</th><th class="g">Thématique</th>${ed ? '<th>Compté</th>' : ''}</tr></thead><tbody>${s.exos.map((x, i) => `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom"><a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(s.id)}|${i}">${esc(x.titre)}</a>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}${x.focus ? `<small><b>Focus :</b> ${esc(x.focus)}</small>` : ''}</td>
-        <td>${ed ? `<input class="in-t" inputmode="numeric" data-entduree="${esc(s.id)}|${i}" value="${x.duree}" style="width:52px"> min` : x.duree + ' min'}</td>
+        <td>${ed ? `<input class="in-t" inputmode="numeric" data-entduree="${esc(s.id)}|${i}" value="${esc(x.duree)}" style="width:52px"> min` : esc(x.duree) + ' min'}</td>
         <td>${chipsTh(x.th, I)}${x.ok ? '' : ' <span class="pill">proposé</span>'}${ed ? `<div style="margin-top:4px"><select data-entth="${esc(s.id)}|${i}">${optionsTh('', I, 'Changer pour cette séance seulement…')}</select></div>` : ''}</td>
         ${ed ? `<td><input type="checkbox" data-entexclu="${esc(s.id)}|${i}" ${x.exclu ? '' : 'checked'}></td>` : ''}</tr>`).join('')}</tbody></table>
-      ${reglesDe(s).length ? `<table class="ent-ex" style="margin-top:6px"><tbody>${tousExos(s).filter(x => x.regle).map(x => { const r = regles().find(z => z.id === x.regle); return `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom">${esc(x.titre)}<small>Ajouté à toutes les séances du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))}</small></td><td>${x.duree} min</td><td>${chipsTh(x.th, I)}</td>${ed ? `<td><input type="checkbox" data-entregx="${esc(s.id)}|${esc(r.id)}" ${x.exclu ? '' : 'checked'} title="Compté dans cette séance"></td>` : ''}</tr>`; }).join('')}</tbody></table>` : ''}
+      ${reglesDe(s).length ? `<table class="ent-ex" style="margin-top:6px"><tbody>${tousExos(s).filter(x => x.regle).map(x => { const r = regles().find(z => z.id === x.regle); return `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom">${esc(x.titre)}<small>Ajouté à toutes les séances du ${esc(H.frDate(r.du))} au ${esc(H.frDate(r.au))}</small></td><td>${esc(x.duree)} min</td><td>${chipsTh(x.th, I)}</td>${ed ? `<td><input type="checkbox" data-entregx="${esc(s.id)}|${esc(r.id)}" ${x.exclu ? '' : 'checked'} title="Compté dans cette séance"></td>` : ''}</tr>`; }).join('')}</tbody></table>` : ''}
       <p class="mut" style="margin:8px 0 0">${esc(s.fichier || '')}</p></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -466,7 +466,7 @@ const LARG = 605; // largeur de texte de la page Word (21 cm − 2 × 2,5 cm), e
 function pageHtml(s, ei) {
   if (!s.page?.length) return `<p class="mut">La page de cette séance n’est pas disponible${/\.pdf$/i.test(s.fichier || '') ? ' (séance lue dans un PDF)' : ''} : réimportez le Word des séances pour la revoir avec les schémas.</p>`;
   const lab = t => t.replace(/^(Description|Objectif|Evolution|Évolution|Focus|Consignes?|Variantes?)\s*:/i, '<b>$1 :</b>');
-  return `<div class="ent-pw"><div class="ent-page" data-pg="${esc(s.id)}">${s.page.map((p, i) => `<div class="pg pg-${p.k}${p.e === ei && ei >= 0 ? ' hl' : ''}" data-pi="${i}" style="margin-bottom:${Math.min(24, p.sp || 0)}px">${p.k === 'tb' ? p.t.split('\n').map(l => `<div>${esc(l)}</div>`).join('') : lab(esc(p.t)).replace(/\n/g, '<br>') || '&nbsp;'}</div>`).join('')}</div></div>`;
+  return `<div class="ent-pw"><div class="ent-page" data-pg="${esc(s.id)}">${s.page.map((p, i) => `<div class="pg pg-${esc(p.k)}${p.e === ei && ei >= 0 ? ' hl' : ''}" data-pi="${i}" style="margin-bottom:${Math.min(24, +p.sp || 0)}px">${p.k === 'tb' ? String(p.t ?? '').split('\n').map(l => `<div>${esc(l)}</div>`).join('') : lab(esc(p.t)).replace(/\n/g, '<br>') || '&nbsp;'}</div>`).join('')}</div></div>`;
 }
 // place les schémas comme dans Word (décalage depuis leur paragraphe), puis resserre le texte qui passe à côté (plusieurs passes)
 async function mettreEnPage(racine, s) {
@@ -497,7 +497,7 @@ export function ouvrirFiche(sid, i) {
   const autres = e.seances.filter(z => z.exos.some(y => y.cle === x.cle)).sort((a, b) => a.date.localeCompare(b.date));
   document.querySelector('.ent-ov')?.remove();
   const ov = document.createElement('div'); ov.className = 'ent-ov';
-  ov.innerHTML = `<div class="ent-ov-b"><div class="row" style="align-items:flex-start"><div class="grow"><span class="lab">${esc(H.frDate(s.date))}${s.objectif ? ' · ' + esc(s.objectif) : ''}</span><h2 style="margin:2px 0 6px">${esc(x.titre)} <span class="mut" style="font-size:20px">${x.duree} min</span></h2>${chipsTh(x.th, I)}</div><button class="ghost" data-ovx>Fermer</button></div>
+  ov.innerHTML = `<div class="ent-ov-b"><div class="row" style="align-items:flex-start"><div class="grow"><span class="lab">${esc(H.frDate(s.date))}${s.objectif ? ' · ' + esc(s.objectif) : ''}</span><h2 style="margin:2px 0 6px">${esc(x.titre)} <span class="mut" style="font-size:20px">${esc(x.duree)} min</span></h2>${chipsTh(x.th, I)}</div><button class="ghost" data-ovx>Fermer</button></div>
     <div class="ent-txt">${[['desc', 'Description'], ['obj', 'Objectif'], ['evo', 'Évolution'], ['focus', 'Focus']].filter(([k]) => x[k]).map(([k, l]) => `<p><b>${l} :</b> ${esc(x[k])}</p>`).join('') || '<p class="mut">Pas de texte pour cet exercice.</p>'}</div>
     ${autres.length > 1 ? `<div class="selj" style="margin:10px 0"><span class="lab">Aussi le</span><span class="chips">${autres.map(z => { const j = z.exos.findIndex(y => y.cle === x.cle); return `<button class="chip ${z.id === s.id ? 'on' : ''}" data-ovs="${esc(z.id)}|${j}">${esc(H.frDate(z.date).slice(0, 5))}</button>`; }).join('')}</span></div>` : ''}
     <h3 style="margin:14px 0 8px">La séance du ${esc(H.frDate(s.date))}, comme dans le Word</h3>${pageHtml(s, +i)}</div>`;
