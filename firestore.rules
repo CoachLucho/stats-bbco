@@ -14,6 +14,7 @@ service cloud.firestore {
     function ouvert(v) { return proprio() || (membre() && !(v in A().get('verrous', []))); }
     function saisonOk(s) { return proprio() || (membre() && (A().get('saisons', []).size() == 0 || s in A().get('saisons', []))); }
     function droit(d) { return membre() && d in A().get('droits', []); }
+    function joueurOk(j) { return !A().get('restreintJ', false) || j == '' || j in A().get('joueursNM3', []); }
     function trace() { return request.resource.data.get('modifiePar', '') == mail(); }
     function seuls(L) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(L); }
     // contrôles des valeurs écrites par les autres personnes (un texte glissé à la place d'un chiffre ne doit jamais casser l'appli)
@@ -117,6 +118,16 @@ service cloud.firestore {
         || (droit('statsNM3') && seuls(['indiv', 'indivSrc', 'modifiePar', 'modifieLe']))));
       allow delete: if proprio();
     }
+
+    // ---- VFC des joueurs NM3 : données de santé ----
+    // lecture : seulement les personnes à qui le propriétaire a donné le droit « vfcLire », dans leurs saisons et, si leur accès
+    // est limité à certains joueurs, seulement ces joueurs ; écriture : propriétaire seul
+    match /vfc/{id} {
+      allow read: if proprio() || (equipe('NM3') && droit('vfcLire') && saisonOk(resource.data.get('saison', '')) && joueurOk(resource.data.get('j', '')));
+      allow write: if proprio();
+    }
+    // autres indices (SDNN, pNN50, LF, HF) : propriétaire seul, quels que soient les droits donnés
+    match /vfc_prive/{id} { allow read, write: if proprio(); }
 
     // ---- U13M Espoir (sélection de l'Oise) ----
     match /o13_joueurs/{id} { allow read: if equipe('U13'); allow write: if proprio(); }

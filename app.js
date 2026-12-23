@@ -78,6 +78,7 @@ const st = { cfg: { ...DEF_CFG }, joueurs: [], matchs: [], cal: [], user: undefi
 st.eq = ['NM3', 'U13'].includes(LS.get('equipe', 'U18')) ? LS.get('equipe', 'U18') : 'U18';
 st.o13 = { joueurs: [], matchs: [] }; // U13M Espoir (module oise.js)
 st.n3 = { cfg: {}, joueurs: [], matchs: [], cal: [], tab: {}, imp: null };
+st.vfc = { docs: {}, prive: {}, pret: false, pretP: false, tab: 'courbes' }; // VFC des joueurs NM3 (module vfc.js) : données de santé, à part
 st.ent = { cfg: {}, seances: [], tab: 'bilan' }; // entraînement U18 : séances et thématiques
 st.moi = null; st.maDemande = null; // accès de la personne connectée (fiche acces/<email>)
 // lien d'invitation personnel (?inv=code) : gardé sur l'appareil jusqu'à l'envoi de la demande d'accès
@@ -96,6 +97,7 @@ const verrou = v => membre() && (st.moi?.verrous || []).includes(v);
 const saisonsMoi = () => membre() ? (st.moi?.saisons || []) : [];
 const restreintJ = () => membre() && !!st.moi?.restreintJ;
 const voitJoueur = (id, eq = 'U18') => !restreintJ() || (st.moi?.[eq === 'NM3' ? 'joueursNM3' : 'joueursU18'] || []).includes(id);
+const voitVfc = () => peut('vfcLire'); // VFC (données de santé) : le propriétaire et les personnes à qui il a donné ce droit
 const peutEv = () => peut('evU18') || peut('csvU18');
 const peutImporter = () => estU13() ? false : estNM3() ? peut('csvNM3') : peut('csvU18') || peut('emarqueU18');
 const monMail = () => (st.user?.email || '').toLowerCase();
@@ -174,7 +176,7 @@ function demarrer(u) {
       if (a.actif === false) { st.role = 'suspendu'; stopData(); sigAcces = ''; render(); return; }
       st.moi = a; st.role = 'membre';
       if (!a.equipes?.includes(st.eq) && a.equipes?.length) { st.eq = a.equipes[0]; LS.set('equipe', st.eq); }
-      const sig = JSON.stringify([a.equipes, a.saisons, a.verrous, a.restreintJ, a.joueursU18, a.joueursNM3]);
+      const sig = JSON.stringify([a.equipes, a.saisons, a.verrous, a.restreintJ, a.joueursU18, a.joueursNM3, (a.droits || []).includes('vfcLire')]);
       if (sig !== sigAcces) { sigAcces = sig; abonnerDonnees(); }
       if (!demarrer.co) { demarrer.co = 1; F.setDoc(F.doc(db, 'acces', mail), { derniereCo: new Date().toISOString() }, { merge: true }).catch(() => { }); }
       render(); return;
@@ -222,9 +224,28 @@ function abonnerDonnees() {
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_cal'), suivi('nm3_cal', s => { st.n3.cal = s.docs.map(d => assainirN3({ ...d.data(), id: d.id })); sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', (lireN => s => { st.n3.matchs = lireN(s); sched(); })(parDoc(d => { const m = assainirN3({ ...d.data(), id: d.id }); if (restreintJ() && m.indiv) m.indiv = Object.fromEntries(Object.entries(m.indiv).filter(([k]) => voitJoueur(k, 'NM3'))); try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }))), err));
   } else { st.n3.cfg = {}; st.n3.joueurs = []; st.n3.cal = []; st.n3.matchs = []; }
+  abonnerVfc(P, err);
   if (voitEquipe('U13')) for (const c of ['joueurs', 'matchs']) subsData.push(F.onSnapshot(F.collection(db, 'o13_' + c), suivi('o13_' + c, s => { st.o13[c] = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), err));
   else st.o13 = { joueurs: [], matchs: [] };
 }
+// VFC : lue seulement par le propriétaire et les personnes autorisées (les règles Firestore refusent les autres) ;
+// les autres indices (vfc_prive) ne sont demandés que par le propriétaire.
+// pret : reçu du serveur, ou déjà gardé sur l'appareil ; avant cela, aucune saisie n'est enregistrée (elle pourrait passer à côté de l'existant)
+function abonnerVfc(P, err) {
+  const Z = st.vfc; Object.assign(Z, { docs: {}, prive: {}, pret: false, pretP: !P, br: null }); if (!voitEquipe('NM3') || !voitVfc()) return;
+  const recu = (cible, ok) => s => { const D = Object.fromEntries(s.docs.map(d => [d.id, VFCassainir(d.data())])); if (cible === 'docs' && restreintJ()) Z.docs = { ...Object.fromEntries(Object.entries(Z.docs).filter(([k]) => k.startsWith('_'))), ...D }; else Z[cible] = D; if (!s.metadata.fromCache || s.docs.length) Z[ok] = true; if (Z[ok]) sched(); };
+  if (P) {
+    subsData.push(F.onSnapshot(F.collection(db, 'vfc'), { includeMetadataChanges: true }, suivi('vfc', recu('docs', 'pret')), err));
+    subsData.push(F.onSnapshot(F.collection(db, 'vfc_prive'), { includeMetadataChanges: true }, suivi('vfc_prive', recu('prive', 'pretP')), err));
+    return;
+  }
+  if (!restreintJ()) { subsData.push(F.onSnapshot(parSaisons('vfc'), { includeMetadataChanges: true }, recu('docs', 'pret'), err)); return; }
+  // personne limitée à certains joueurs : seulement leurs documents (la base refuse les autres)
+  const js = (st.moi?.joueursNM3 || []).slice(0, 10), M = saisonsMoi().slice(0, 3); if (!js.length) { Z.pret = true; return; }
+  subsData.push(F.onSnapshot(F.query(F.collection(db, 'vfc'), F.where('j', 'in', js), ...(M.length ? [F.where('saison', 'in', M)] : [])), { includeMetadataChanges: true }, recu('docs', 'pret'), err));
+  for (const s of M.length ? M : [st.cfg.saison || SAISON_1]) subsData.push(F.onSnapshot(F.doc(db, 'vfc', '_reglages~' + s), x => { if (x.exists()) { Z.docs = { ...Z.docs, [x.id]: VFCassainir(x.data()) }; sched(); } }, err));
+}
+const VFCassainir = x => { const o = { ...x }; for (const k of ['joueurs', 'groupes', 'seuils', 'etal', 'fixes']) if (k in o && !Array.isArray(o[k])) o[k] = []; if (o.mesures && typeof o.mesures === 'object') o.mesures = Object.fromEntries(Object.entries(o.mesures).map(([d, m]) => [d, m && typeof m === 'object' ? nbCles({ ...m }, ['r', 'fc', 'bc', 'sd', 'pn', 'lf', 'hf']) : null])); else o.mesures = {}; return o; };
 // documents écrits avant les saisons : on leur ajoute le champ saison, sinon les personnes limitées à une saison ne les verraient pas
 const dejaComplete = new Set();
 function completerSaisons(coll, s) {
@@ -377,7 +398,7 @@ function appliquer(ops, sens) {
   for (const o of sens === 'annul' ? [...ops].reverse() : ops) { const [c, id] = o.chemin.split('/'), v = sens === 'annul' ? o.avant : o.apres, ref = F.doc(db, c, id);
     (v == null ? F.deleteDoc(ref) : F.setDoc(ref, clone(v))).catch(e => toast('Échec : ' + e.code)); }
 }
-const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/')[0]))]; const L = { matchs: 'match', nm3_matchs: 'match NM3', joueurs: 'joueur', nm3_joueurs: 'joueur NM3', calendrier: 'calendrier', nm3_cal: 'calendrier NM3', config: 'réglages' }; return cs.map(c => L[c] || c).join(', ') + (g.ops.length > 1 ? ` (${g.ops.length} éléments)` : ''); };
+const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/')[0]))]; const L = { matchs: 'match', nm3_matchs: 'match NM3', joueurs: 'joueur', nm3_joueurs: 'joueur NM3', calendrier: 'calendrier', nm3_cal: 'calendrier NM3', vfc: 'VFC', vfc_prive: 'VFC (autres indices)', config: 'réglages' }; return cs.map(c => L[c] || c).join(', ') + (g.ops.length > 1 ? ` (${g.ops.length} éléments)` : ''); };
 function annuler() { if (!canEdit()) return; const g = histo.annul.pop(); if (!g) { toast('Rien à annuler'); return; } appliquer(g.ops, 'annul'); histo.retab.push(g); majHisto(); toast('Annulé : ' + libEtape(g)); }
 function retablir() { if (!canEdit()) return; const g = histo.retab.pop(); if (!g) { toast('Rien à rétablir'); return; } appliquer(g.ops, 'retab'); g.t = 0; histo.annul.push(g); majHisto(); toast('Rétabli : ' + libEtape(g)); }
 function majHisto() { const a = $('#h-annul'), r = $('#h-retab'), z = $('footer .histo'); if (z) z.hidden = !st.user || !canEdit(); if (a) { a.disabled = !histo.annul.length; a.title = histo.annul.length ? 'Annuler (Ctrl+Z) : ' + libEtape(histo.annul[histo.annul.length - 1]) : 'Rien à annuler'; } if (r) { r.disabled = !histo.retab.length; r.title = histo.retab.length ? 'Rétablir (Ctrl+Y) : ' + libEtape(histo.retab[histo.retab.length - 1]) : 'Rien à rétablir'; } }
@@ -419,6 +440,14 @@ function ecrire(chemin, data) {
   F.setDoc(F.doc(db, c, id), v).catch(e => toast('Échec de l’enregistrement : ' + (e.code === 'permission-denied' ? 'modification non autorisée' : e.code)));
   if (membre()) journaliser(chemin, avant ? 'modifié' : 'ajouté', avant, v);
 }
+// VFC : n'écrit que les champs donnés (les autres mesures du document ne sont jamais touchées, même si l'appareil n'est pas à jour)
+function fusionner(chemin, data) {
+  if (!canEdit()) { toast('Vous n’avez pas le droit de modifier ceci'); return; }
+  const [c, id] = chemin.split('/'), v = clone(data), loc = c === 'vfc_prive' ? st.vfc.prive : st.vfc.docs, av = miroir[chemin] ? clone(miroir[chemin].data()) : null;
+  const uni = o => ({ ...(o || {}), ...v, ...(v.mesures ? { mesures: { ...(o?.mesures || {}), ...v.mesures } } : {}) });
+  noter(chemin, uni(loc[id] || av)); loc[id] = VFCassainir(uni(loc[id] || av));
+  F.setDoc(F.doc(db, c, id), v, { merge: true }).catch(e => toast('Échec de l’enregistrement : ' + (e.code === 'permission-denied' ? 'modification non autorisée' : e.code)));
+}
 function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); noter(chemin, null); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
 // journal des modifications faites par d'autres que le propriétaire (lui seul le lit)
 // avant : seulement les champs modifiés, avec leur valeur d'avant ; absents : champs qui n'existaient pas avant (Annuler les retire) ; v: 2 = ce format
@@ -456,6 +485,8 @@ ACC.init({ st, esc, toast, frDate, ecrire, effacer, lireDoc, render: () => rende
 // L'appli s'affiche sans les attendre ; ils sont chargés juste après, dès que la page est calme (déjà sur l'appareil, hors ligne aussi).
 let ENT = null, E = null, CAL = null;
 const chargerEnt = () => ENT ? Promise.resolve(ENT) : import('./entrainement.js').then(m => { if (!ENT) { m.init({ st, esc, toast, canEdit, peut, ecrire, effacer, render: () => render(), frDate, zipLib: () => zipLib(), saison: () => saisonActive(), equipe: () => st.cfg.equipe || 'U18', lireDoc: async chemin => { const [c, id] = chemin.split('/'); const x = await F.getDoc(F.doc(db, c, id)); return x.exists() ? x.data() : null; } }); ENT = m; } return ENT; });
+let VFC = null;
+const chargerVfc = () => VFC ? Promise.resolve(VFC) : import('./vfc.js').then(m => { if (!VFC) { m.init({ st, esc, toast, canEdit, ecrire, fusionner, render: () => render(), saison: () => saisonActive() }); VFC = m; } return VFC; });
 const chargerEmarque = async () => E || (E = await import('./emarque.js'));
 const chargerCal = async () => CAL || (CAL = await import('./calffbb.js'));
 (f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500))(() => { chargerEnt().catch(e => console.warn('entrainement.js', e)); chargerEmarque().catch(() => { }); chargerCal().catch(() => { }); });
@@ -486,7 +517,7 @@ function renderInner() {
   if (connecte && !voitEquipe(st.eq)) { const e = ['U18', 'NM3', 'U13'].find(voitEquipe); if (e) st.eq = e; }
   O13.habiller(estU13()); if (estU13()) O13.lireScores();
   $('#nav').hidden = !connecte;
-  document.querySelectorAll('#nav a').forEach(a => { const k = a.getAttribute('href').slice(1); a.hidden = (a.hasAttribute('data-edit') && !canEdit()) || (a.hasAttribute('data-imp') && !peutImporter()) || (estNM3() && a.hasAttribute('data-u18')) || (estU13() && (a.hasAttribute('data-pas13') || (a.hasAttribute('data-u18') && !a.hasAttribute('data-u13')))) || ongletCache(k); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' || v === 'n' || v === 'o' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
+  document.querySelectorAll('#nav a').forEach(a => { const k = a.getAttribute('href').slice(1); a.hidden = (a.hasAttribute('data-edit') && !canEdit()) || (a.hasAttribute('data-vfc') && !(estNM3() && voitVfc())) || (a.hasAttribute('data-imp') && !peutImporter()) || (estNM3() && a.hasAttribute('data-u18')) || (estU13() && (a.hasAttribute('data-pas13') || (a.hasAttribute('data-u18') && !a.hasAttribute('data-u13')))) || ongletCache(k); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' || v === 'n' || v === 'o' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
   const nb = canEdit() && st.eq === 'U18' ? st.matchs.filter(m => aTraiter(m).length).length : estNM3() && (canEdit() || peut('csvNM3')) ? N3.nbATraiter() : 0; // nombre de matchs qui ont quelque chose à traiter
   const a0 = $('#nav a[href="#matchs"]'); a0.innerHTML = 'Matchs' + (nb ? `<span class="badge" title="${nb} match${nb > 1 ? 's' : ''} à traiter">${nb}</span>` : '');
   $('#nav a[href="#saison"]').textContent = estU13() ? 'TIC' : 'Saison';
@@ -521,7 +552,7 @@ function renderInner() {
   if (!st.attenteMax) st.attenteMax = Date.now() + 5000;
   if (!st.loaded.m || (!(st.loaded.j && st.loaded.cfg && st.loaded.c) && Date.now() < st.attenteMax)) { setTimeout(sched, 600); app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
   if (estU13()) { const V = { matchs: O13.vMatchs, joueurs: O13.vJoueurs, saison: O13.vTIC, o: O13.vMatch, compte: vCompte }; app.innerHTML = (V[v] || O13.vMatchs)(id); return; }
-  if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: vReglages, compte: vCompte, n: N3.vMatch };
+  if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: vReglages, compte: vCompte, n: N3.vMatch, ...(voitVfc() ? { vfc: () => VFC ? VFC.vVfc() : (chargerVfc().then(() => render(), e => { console.warn(e); toast('Onglet VFC indisponible : rechargez la page'); }), '<p class="mut">Chargement…</p>') } : {}) };
     const v3 = (v === 'reglages' && !canEdit()) || (v === 'import' && !peut('csvNM3')) || ongletCache(v) ? premierOnglet() : v;
     app.innerHTML = (V[v3] || V[premierOnglet()] || N3.vMatchs)(id); return; }
   const views = { matchs: vMatchs, import: vImport, saison: vSaison, comparer: vComparer, joueurs: vJoueurs, bilans: vBilans, calendrier: vCalendrier, entrainement: id => ENT ? ENT.vEntrainement(id) : (chargerEnt().then(() => render(), e => { console.warn(e); toast('Onglet Entraînement indisponible : rechargez la page'); }), '<p class="mut">Chargement…</p>'), reglages: vReglages, compte: vCompte, m: vMatch, j: vJoueur };
@@ -3214,7 +3245,7 @@ function vReglages() {
   }
   if (vue === 'motifs') h += sec('Motifs d’absence', `${raisons().length} motif(s) · dans l’ordre des menus`, `<p class="mut" style="margin:0 0 12px">Ces motifs sont proposés dans le menu de chaque absence (page du match, onglet « À traiter », fiche joueur). Renommer un motif met aussi à jour les absences déjà notées avec ce motif. Supprimer un motif le retire du menu, sans toucher aux absences déjà notées.</p><div class="deco"><table class="rg-ph"><thead><tr><th>#</th><th class="g">Motif</th><th class="g">Utilisé</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${raisons().map((r, i, L) => { const u = usageRaison(r); return `<tr><td class="ph-n">${i + 1}</td><td class="ph-i"><input data-raison="${i}" value="${esc(r)}" ${ed ? '' : 'disabled'}></td><td class="ph-u">${u ? `${u} absence(s)` : '<span class="mut">jamais</span>'}</td>${ed ? `<td class="ph-a"><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Monter" aria-label="Monter">↑</button><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="1" ${i < L.length - 1 ? '' : 'disabled'} title="Descendre" aria-label="Descendre">↓</button><button class="x-del" data-act="raiDel" data-i="${i}" title="Supprimer ce motif" aria-label="Supprimer ce motif">✕</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>${ed ? `<div class="row" style="margin-top:12px;gap:8px"><input id="rai-new" placeholder="Nouveau motif (ex. Suspendu)" class="grow" style="max-width:360px"><button data-act="raiAdd">+ Ajouter</button></div>` : ''}`);
   if (vue === 'partage') h += `</div>${ACC.vAcces()}<div class="rg rg-une">`;
-  if (vue === 'sauve') h += sec('Sauvegarde', 'U18 et NM3 · joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données des deux équipes, à garder de côté ou à restaurer sur un autre compte. Chaque fichier va toujours dans la bonne équipe, que vous soyez sur U18 ou NM3 : un fichier NM3 ne touche pas aux U18, un fichier U18 ne touche pas à la NM3.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
+  if (vue === 'sauve') h += sec('Sauvegarde', 'U18 et NM3 · joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données des deux équipes, à garder de côté ou à restaurer sur un autre compte. Chaque fichier va toujours dans la bonne équipe, que vous soyez sur U18 ou NM3 : un fichier NM3 ne touche pas aux U18, un fichier U18 ne touche pas à la NM3. La VFC (données de santé) n’y est pas : elle a sa propre sauvegarde dans NM3 › VFC › Réglages.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
   if (vue === 'ign') h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
   if (vue === 'tags') { const inc = tagsInconnus(st.all.m);
     if (Object.keys(inc).length) h += `<section class="grp rg-s rg-full" style="grid-column:1/-1"><div class="rg-c">${blocTagsInconnus(inc, 'Tags non reconnus dans les matchs enregistrés.')}</div></section>`;
@@ -3284,6 +3315,7 @@ app.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
   if (d.partielnote !== undefined) { const m = matchPartiel(d); if (m?.partiel) { m.partiel = { ...m.partiel, note: t.value.trim() }; savePartiel(m, d.eq); } return; }
   if (Object.keys(d).some(k => k.startsWith('n3')) && await N3.change(d, t)) return;
+  if (VFC && Object.keys(d).some(k => k.startsWith('vf')) && VFC.change(d, t)) return;
   if (ENT && Object.keys(d).some(k => k.startsWith('ent')) && await ENT.change(d, t)) return;
   if (Object.keys(d).some(k => k.startsWith('acc')) && ACC.change(d, t)) return;
   if (d.lotin !== undefined && t.files.length) { const ok = f => /\.pdf$/i.test(f.name) ? peut('emarqueU18') : peut('csvU18'); const L = [...t.files].filter(ok); if (L.length < t.files.length) toast(`${t.files.length - L.length} fichier(s) ignoré(s) : type non autorisé pour vous`); if (L.length) analyserLot(L); return; }
@@ -3410,6 +3442,7 @@ function afterEdit(m) { if (m !== st.draft) saveMatch(m); render(); }
 function restaurer(file) {
   file.text().then(txt => {
     const d = JSON.parse(txt); let n = 0;
+    if (d.type === 'vfc') { toast('Sauvegarde de la VFC : à restaurer dans NM3 › VFC › Réglages'); return; }
     if (d.nm3) { // données NM3 : collections à part, rien n'est effacé côté U18 ; joueurs fusionnés (abréviations ajoutées)
       const x = d.nm3; if (x.config) { st.n3.cfg = { ...st.n3.cfg, ...x.config, logos: { ...(st.n3.cfg.logos || {}), ...(x.config.logos || {}) } }; ecrire('config/nm3', st.n3.cfg); n++; }
       for (const j of x.joueurs || []) { const ex = st.n3.joueurs.find(y => y.id === j.id); ecrire('nm3_joueurs/' + j.id, ex ? { ...ex, ...j, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j); n++; }
@@ -3459,6 +3492,7 @@ document.addEventListener('click', async ev => {
   const go = ev.target.closest('[data-act], [data-go]'); if (go && go.dataset.go != null && go.dataset.act == null) { location.hash = go.dataset.go; return; }
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   if (d.act.startsWith('n3') && N3.clic(d)) return;
+  if (VFC && d.act.startsWith('vfc') && VFC.clic(d)) return;
   if (d.act.startsWith('o13') && O13.clic(d)) return;
   if (ENT && d.act.startsWith('ent') && ENT.clic(d)) return;
   if (d.act.startsWith('acc') && ACC.clic(d)) return;

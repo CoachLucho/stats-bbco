@@ -16,7 +16,9 @@ export const VERROUS = [['entrainement', 'Entraînement (séances, textes, sché
 export const DROITS = [
   ['csvU18', 'Importer les CSV Donkidunk', 'U18'], ['emarqueU18', 'Importer les feuilles et résumés de match (e-Marque)', 'U18'], ['evU18', 'Corriger les événements des matchs', 'U18'],
   ['seances', 'Importer et classer les séances d’entraînement', 'U18'],
-  ['csvNM3', 'Importer les CSV Donkidunk et le direct', 'NM3'], ['evNM3', 'Corriger les possessions', 'NM3'], ['statsNM3', 'Saisir les stats des joueurs (feuilles de stats)', 'NM3']];
+  ['csvNM3', 'Importer les CSV Donkidunk et le direct', 'NM3'], ['evNM3', 'Corriger les possessions', 'NM3'], ['statsNM3', 'Saisir les stats des joueurs (feuilles de stats)', 'NM3'],
+  // lecture seule, mais jamais donnée par défaut : données de santé, refusées par la base sans ce droit (les autres indices restent au propriétaire)
+  ['vfcLire', 'Voir la VFC des joueurs (données de santé, lecture seule)', 'NM3']];
 export const PROFILS_DEPART = [
   { id: 'lecture', nom: 'Lecture complète', equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [] },
   { id: 'parent-u18', nom: 'Parent U18', equipes: ['U18'], saisons: ['courante'], verrous: ['entrainement'], masques: ['comparer', 'bilans', 'entrainement'], droits: [], restreintJ: true },
@@ -179,7 +181,7 @@ function editeur(x, attr, fiche, attrR) { // réglages communs à une fiche, une
     <div><b>Verrous</b> <span class="mut">(données refusées par la base)</span>${cases('verrous', VERROUS, x.verrous, attr)}</div>
     <div><b>Joueurs</b> <span class="mut">(les stats collectives de l’équipe restent visibles ; les autres joueurs n’apparaissent pas)</span><div class="acc-cases">${caseJ}</div>${listeJ}</div>
     <div><b>Onglets masqués</b>${cases('masques', ONGLETS, x.masques, attr)}</div>
-    <div><b>Droits de modification</b> <span class="mut">(rien de coché = consultation seule)</span>${cases('droits', DROITS, x.droits, attr)}</div></div>`;
+    <div><b>Droits</b> <span class="mut">(rien de coché = consultation seule, sans la VFC)</span>${cases('droits', DROITS, x.droits, attr)}</div></div>`;
 }
 export function vAcces() {
   const a = A(), dem = a.demandes, tab = a.tab || (dem.length ? 'demandes' : 'personnes');
