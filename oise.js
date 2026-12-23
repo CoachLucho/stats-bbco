@@ -73,6 +73,20 @@ const court = k => { const [j, h, g] = PROG[k]; return `${{ 28: 'lun.', 29: 'mar
 function carteRang() { const { r, sur } = rang(), ed = H.canEdit();
   const L = [[1, '1er', 'Quart de finale', court(26), 'contre le 2e de la poule A'], [2, '2e', 'Quart de finale', court(25), 'contre le 1er de la poule A'], [3, '3e', 'Places 9 à 12', court(29), 'puis 2 autres matchs']];
   return `<div class="oi-k"><p>Classement de la poule B${sur ? ` <small>${vd(bilanPoule('B').Oise)}</small>` : ed && !r ? ' <small>à choisir lundi soir</small>' : ''}</p><div>${L.map(([k, l, a, b, c]) => `<${ed ? `button data-act="o13r" data-r="${k}"` : 'div'} class="${r === k ? 'on' : ''}"><b>${l}</b><span>${a}<small>${b}<br>${c}</small></span></${ed ? 'button' : 'div'}>`).join('')}</div></div>`; }
+// ----- matchs d'adversaires à aller voir : ceux qui peuvent décider du prochain match de l'Oise, à un moment et un endroit accessibles -----
+// [n°, jour, heure, gymnase, dispo (libre / joue / meme), pourquoi] ; les gymnases 3 et 4 sont dans le même complexe à Oignies
+const VOIR = {
+  0: [[4, 28, '14:15', 4, 'libre', 'Vos deux adversaires du jour, dans votre gymnase'], [3, 28, '14:15', 3, 'meme', 'Poule A : votre adversaire de mardi en viendra'],
+    [9, 28, '15:30', 3, 'joue', 'Poule A : votre adversaire de mardi en viendra'], [15, 28, '16:45', 3, 'libre', 'Poule A, entre vos deux matchs, même complexe']],
+  1: [[32, 29, '10:30', 2, 'libre', 'Votre adversaire suivant, juste après votre quart'], [31, 29, '10:30', 1, 'meme', 'Adversaires possibles mercredi']],
+  2: [[31, 29, '10:30', 1, 'libre', 'Votre adversaire suivant, juste après votre quart'], [32, 29, '10:30', 2, 'meme', 'Adversaires possibles mercredi']],
+  3: [[35, 29, '10:30', 5, 'libre', 'Vos deux prochains adversaires, même gymnase'], [41, 29, '15:00', 5, 'libre', 'Le 3e de la poule C, votre adversaire de mercredi']] };
+const nomRef = x => equipe(x) || `${{ 1: '1er', 2: '2e', 3: '3e' }[x[0]]} poule ${x[1]}`;
+function aVoir() {
+  const r = rang().r || 0, L = VOIR[r].filter(([k, j, h]) => !OFF.scores[k] && Date.now() < Date.parse(`2026-12-${j}T${h}:00+01:00`) + 75 * 6e4); if (!L.length) return '';
+  return `<div class="oi-g">À aller voir ${r ? 'mardi' : 'lundi'}</div><div class="oi-w">${L.map(([k, , h, g, c, t]) => { const [a, b] = FIX[k] ? FIX[k].slice(1) : KO[k].map(nomRef);
+    return `<div class="${c === 'libre' ? 'on' : ''}"><b class="h">${h_(h)}</b><span><b>${H.esc(a)} – ${H.esc(b)}</b><small>Gymnase ${g}, ${G[g]}<br>${t}</small></span><em>${{ libre: 'Libre', joue: 'Vous jouez', meme: 'Même heure' }[c]}</em></div>`; }).join('')}</div>`;
+}
 function bandeau(M) {
   const J = M.filter(joue), v = J.filter(m => issue(m) === 'v').length, d = J.filter(m => issue(m) === 'd').length;
   return `<div class="oi-r"><div><p>Bilan</p><b><i>${v}V</i> ${d}D</b></div><div><p>Pts marqués</p><b>${moy(J, m => m.nous)}</b></div><div><p>Pts encaissés</p><b>${moy(J, m => m.eux)}</b></div></div>`;
@@ -82,7 +96,7 @@ const vide = (t, p) => `<div class="oi-v"><b>${t}</b><p>${p}</p></div>`;
 const statsPlusTard = () => vide('Statistiques', 'Elles s’afficheront ici une fois leur liste définie.');
 export function vMatchs() {
   const T = parcours(), vus = new Set(T.map(m => m.id)), M = D().matchs.filter(m => !vus.has(m.id)).sort(parDate), g = [...new Set(M.map(m => m.tournoi || ''))];
-  const lundi = T.slice(0, 2), suite = T.slice(2), tic = `<div class="oi-g">${TOURNOI} · poule B</div>${lundi.map(ligne).join('')}${carteRang()}${suite.length ? `<div class="oi-g">${rang().r === 3 ? 'Places 9 à 12' : 'Phase finale'}</div>${suite.map(ligne).join('')}` : ''}`;
+  const lundi = T.slice(0, 2), suite = T.slice(2), tic = `<div class="oi-g">${TOURNOI} · poule B</div>${lundi.map(ligne).join('')}${rang().r ? '' : aVoir()}${carteRang()}${suite.length ? `<div class="oi-g">${rang().r === 3 ? 'Places 9 à 12' : 'Phase finale'}</div>${suite.map(ligne).join('')}${aVoir()}` : ''}`;
   return `<div class="oi-h"><h2>Matchs</h2>${ajout('o13m', 'Match')}</div>` + majTxt() + tic + (M.length ? g.map(t => `<div class="oi-g">${H.esc(t || 'Autres matchs')}</div>${M.filter(m => (m.tournoi || '') === t).map(ligne).join('')}`).join('') : '');
 }
 export function vMatch(id) {
