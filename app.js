@@ -245,7 +245,7 @@ function abonnerVfc(P, err) {
   subsData.push(F.onSnapshot(F.query(F.collection(db, 'vfc'), F.where('j', 'in', js), ...(M.length ? [F.where('saison', 'in', M)] : [])), { includeMetadataChanges: true }, recu('docs', 'pret'), err));
   for (const s of M.length ? M : [st.cfg.saison || SAISON_1]) subsData.push(F.onSnapshot(F.doc(db, 'vfc', '_reglages~' + s), x => { if (x.exists()) { Z.docs = { ...Z.docs, [x.id]: VFCassainir(x.data()) }; sched(); } }, err));
 }
-const VFCassainir = x => { const o = { ...x }; for (const k of ['joueurs', 'groupes', 'seuils', 'etal', 'fixes']) if (k in o && !Array.isArray(o[k])) o[k] = []; if (o.mesures && typeof o.mesures === 'object') o.mesures = Object.fromEntries(Object.entries(o.mesures).map(([d, m]) => [d, m && typeof m === 'object' ? nbCles({ ...m }, ['r', 'fc', 'bc', 'sd', 'pn', 'lf', 'hf']) : null])); else o.mesures = {}; return o; };
+const VFCassainir = x => { const o = { ...x }; for (const k of ['joueurs', 'groupes', 'seuils', 'etal', 'fixes']) if (k in o && !Array.isArray(o[k])) o[k] = []; if (o.mesures && typeof o.mesures === 'object') o.mesures = Object.fromEntries(Object.entries(o.mesures).map(([d, m]) => [d, m && typeof m === 'object' ? nbCles({ ...m }, ['r', 'fc', 'bc', 'sd', 'pn', 'lf', 'hf']) : null])); else o.mesures = {}; if ('accord' in o && (!o.accord || typeof o.accord !== 'object')) o.accord = {}; return o; };
 // documents écrits avant les saisons : on leur ajoute le champ saison, sinon les personnes limitées à une saison ne les verraient pas
 const dejaComplete = new Set();
 function completerSaisons(coll, s) {
@@ -486,7 +486,7 @@ ACC.init({ st, esc, toast, frDate, ecrire, effacer, lireDoc, render: () => rende
 let ENT = null, E = null, CAL = null;
 const chargerEnt = () => ENT ? Promise.resolve(ENT) : import('./entrainement.js').then(m => { if (!ENT) { m.init({ st, esc, toast, canEdit, peut, ecrire, effacer, render: () => render(), frDate, zipLib: () => zipLib(), saison: () => saisonActive(), equipe: () => st.cfg.equipe || 'U18', lireDoc: async chemin => { const [c, id] = chemin.split('/'); const x = await F.getDoc(F.doc(db, c, id)); return x.exists() ? x.data() : null; } }); ENT = m; } return ENT; });
 let VFC = null;
-const chargerVfc = () => VFC ? Promise.resolve(VFC) : import('./vfc.js').then(m => { if (!VFC) { m.init({ st, esc, toast, canEdit, ecrire, fusionner, render: () => render(), saison: () => saisonActive() }); VFC = m; } return VFC; });
+const chargerVfc = () => VFC ? Promise.resolve(VFC) : import('./vfc.js').then(m => { if (!VFC) { m.init({ st, esc, toast, canEdit, ecrire, fusionner, enregistrer, pdfDe, render: () => render(), saison: () => saisonActive() }); VFC = m; } return VFC; });
 const chargerEmarque = async () => E || (E = await import('./emarque.js'));
 const chargerCal = async () => CAL || (CAL = await import('./calffbb.js'));
 (f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500))(() => { chargerEnt().catch(e => console.warn('entrainement.js', e)); chargerEmarque().catch(() => { }); chargerCal().catch(() => { }); });

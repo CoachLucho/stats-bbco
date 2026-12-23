@@ -263,6 +263,7 @@ function vReglages() {
       <h4>Nouvel étalonnage</h4><div class="vf-2"><label class="vf-i">Commence le<span><input id="vfEt" type="date" value="${auj()}"></span></label></div><button class="ghost" data-act="vfcEtal" data-k="${esc(j)}">Lancer un étalonnage</button>` : '<p class="vf-note">Le premier étalonnage commence tout seul à la première mesure de la saison.</p>'}</div>` : ''}</div>`; }).join('')}</section>`;
   if (J.length) { const S = [...(R.seuils || [])].sort((a, b) => a.du.localeCompare(b.du)), s = seuilsAu(R.seuils, auj());
     h += `<section class="vf-c"><h3>Seuils communs</h3><p class="vf-note">Ils servent aux joueurs qui n’ont pas leurs propres seuils, et aux groupes. En cours : ${txtS(s)}.</p>${S.map((x, i) => `<div class="vf-hi"><span>depuis le ${dCourt(x.du)} · ${txtS(x.s)}</span><button class="mini ghost" data-act="vfcSDel" data-k="${esc(x.du)}">Retirer</button></div>`).join('')}${inS(s, 'vfC')}<div class="vf-2"><label class="vf-i">À partir du<span><input id="vfCd" type="date" value="${auj()}"></span></label></div><button class="ghost" data-act="vfcSeuils">Changer les seuils communs</button></section>`; }
+  h += `<section class="vf-c"><h3>Information et accord des joueurs</h3><p class="vf-note">Le texte à faire lire et signer à chaque joueur avant ses premières mesures : à quoi sert le suivi, qui voit quoi, ses droits, son accord.</p><button data-act="vfcTab" data-k="accord">Ouvrir le texte</button></section>`;
   h += `<section class="vf-c"><h3>Sauvegarde de la VFC</h3><p class="vf-note">Ce sont des données de santé : elles ne sont pas dans la sauvegarde générale de l’appli. Gardez ce fichier pour vous, ne l’envoyez à personne.</p><div class="vf-bt"><button data-act="vfcSauve">Télécharger</button><label class="btn-up ghost-up">Restaurer<input type="file" accept=".json,application/json" data-vfrest hidden></label></div></section>`;
   return h;
 }
@@ -276,6 +277,30 @@ function restaurer(f) {
     const L = ['vfc', 'vfc_prive'].flatMap(c => Object.entries(d[c] || {}).filter(([k, v]) => /^[\w-]+~\d{4}-\d{4}$/.test(k) && v && typeof v === 'object').map(([k, v]) => [c + '/' + k, v]));
     if (!L.length || !confirm(`Restaurer cette sauvegarde (${L.length} élément(s)) ? Chaque joueur reprend les mesures du fichier ; celles saisies depuis sont remplacées.`)) return;
     for (const [k, v] of L) H.ecrire(k, v); H.toast('Sauvegarde de la VFC restaurée'); H.render(); }).catch(() => H.toast('Fichier illisible'));
+}
+
+// ---------- information et accord des joueurs (propriétaire) ----------
+let AC = null; const chargerAccord = () => AC ? Promise.resolve(AC) : import('./accord.js').then(m => AC = m);
+function vAccord() {
+  if (!AC) { chargerAccord().then(() => H.render(), () => H.toast('Texte indisponible : rechargez la page')); return '<p class="mut">Chargement…</p>'; }
+  const a = regl().accord || {}, n = AC.manque(a);
+  return `<div class="vf-h"><button class="mini ghost" data-act="vfcTab" data-k="reglages">‹ Réglages</button><h2 class="grow">Accord des joueurs</h2></div>
+  <section class="vf-c"><div class="vf-ct"><h3>Cases à compléter</h3><span class="grow"></span><span id="vfAcN">${pastAccord(n)}</span></div>${AC.CHAMPS.map(([k, l, ex]) => `<label class="vf-i">${l}<span><input data-vfac="${k}" maxlength="200" autocomplete="off" value="${esc(a[k] || '')}" placeholder="${esc(ex || 'facultatif')}"></span></label>`).join('')}<p class="vf-note">Gardées pour la saison ${esc(H.saison())}. Elles ne sont pas dans le code public de l’appli.</p></section>
+  <section class="vf-c"><p class="vf-note"><b>Brouillon à faire relire par le club avant toute signature.</b> Si un joueur a un contrat avec le club, son accord pourrait ne pas être jugé libre : posez d’abord la question.</p><div class="vf-bt"><button data-act="vfcAcPdf">Télécharger le PDF</button><button class="ghost" data-act="vfcAcEnv">Partager</button></div></section>
+  <section class="vf-c vf-ac">${AC.html(a, H.saison(), esc)}</section>`;
+}
+const pastAccord = n => `<span class="vf-p ${n ? 'n1' : 'nv'}">${n ? n + ' à remplir' : 'Tout est rempli'}</span>`;
+// pendant la saisie : seuls le compteur et le texte changent (la case suivante garde le curseur)
+function majAccord(a) { const t = document.querySelector('.vf-ac'), p = document.getElementById('vfAcN'); if (t) t.innerHTML = AC.html(a, H.saison(), esc); if (p) p.innerHTML = pastAccord(AC.manque(a)); }
+async function pdfAccord(partager) {
+  const a = regl().accord || {}, n = AC.manque(a);
+  if (n && !confirm(`Il reste ${n} case${n > 1 ? 's' : ''} à compléter : ${n > 1 ? 'elles apparaîtront' : 'elle apparaîtra'} entre crochets dans le PDF.\n\nContinuer ?`)) return;
+  H.toast('Préparation…');
+  try {
+    const nomF = `Suivi VFC - information et accord ${H.saison()}.pdf`, f = new File([await H.pdfDe(await AC.pages(a, H.saison()))], nomF, { type: 'application/pdf' });
+    if (partager && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: 'Suivi VFC : information et accord' }); } catch (e) { if (e.name !== 'AbortError') H.toast('Partage refusé par l’appareil'); } return; }
+    H.enregistrer(f, nomF); H.toast(partager ? 'Partage direct indisponible ici : le PDF est téléchargé' : 'PDF téléchargé');
+  } catch (e) { console.error(e); H.toast('Le PDF n’a pas pu être préparé'); }
 }
 
 // ---------- notice ----------
@@ -297,11 +322,11 @@ function vNotice() {
 export function vVfc() {
   const z = Z(), T = [['courbes', 'Courbes'], ...(ed() ? [['saisie', 'Saisie']] : []), ['groupes', 'Groupes'], ['notice', 'Notice'], ...(ed() ? [['reglages', 'Réglages']] : [])];
   if (!z.pret) return '<p class="mut">Chargement de la VFC…</p>';
-  const L = suivis(); let tab = T.some(x => x[0] === z.tab) ? z.tab : 'courbes';
-  const nav = `<div class="vf-t" role="tablist">${T.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab ? 'on' : ''}" data-act="vfcTab" data-k="${k}">${l}</button>`).join('')}</div>`;
+  const L = suivis(); let tab = T.some(x => x[0] === z.tab) || (z.tab === 'accord' && ed()) ? z.tab : 'courbes';
+  const nav = `<div class="vf-t" role="tablist">${T.map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" class="${k === tab || (k === 'reglages' && tab === 'accord') ? 'on' : ''}" data-act="vfcTab" data-k="${k}">${l}</button>`).join('')}</div>`;
   let c;
   if (!L.length && (tab === 'courbes' || tab === 'saisie' || tab === 'groupes')) c = ed() ? '<div class="vf-c vf-vide"><h3>Suivi VFC</h3><p>Choisissez d’abord les joueurs suivis cette saison, puis vos groupes.</p><button data-act="vfcTab" data-k="reglages">Choisir les joueurs</button></div>' : '<div class="vf-c vf-vide"><p>Aucun joueur suivi cette saison.</p></div>';
-  else c = { courbes: vCourbes, saisie: vSaisie, groupes: vGroupes, notice: vNotice, reglages: vReglages }[tab]();
+  else c = { courbes: vCourbes, saisie: vSaisie, groupes: vGroupes, notice: vNotice, reglages: vReglages, accord: vAccord }[tab]();
   return `<div class="vf">${nav}${c}</div>`;
 }
 
@@ -336,6 +361,8 @@ export function clic(d) {
       if (saveRegl({ seuils: [...(regl().seuils || []).filter(x => x.du !== du), { du, s }] })) { H.render(); H.toast('Seuils communs changés'); } return true; }
     case 'vfcSDel': if (confirm('Retirer ces seuils ?') && saveRegl({ seuils: (regl().seuils || []).filter(x => x.du !== k) })) H.render(); return true;
     case 'vfcSauve': sauver(); return true;
+    case 'vfcAcPdf': pdfAccord(false); return true;
+    case 'vfcAcEnv': pdfAccord(true); return true;
   }
   return false;
 }
@@ -345,6 +372,7 @@ export function change(d, t) {
   if (d.vfec !== undefined) { if (z.br) z.br.ec = t.checked; t.blur(); H.render(); return true; }
   if (d.vfmo !== undefined) { if (z.br) z.br.mo = t.value; return true; }
   if (d.vfi !== undefined) return true;
+  if (d.vfac !== undefined) { const a = { ...(regl().accord || {}), [d.vfac]: t.value.replace(/\s+/g, ' ').trim().slice(0, 200) }; if (saveRegl({ accord: a })) majAccord(a); return true; }
   if (d.vfj !== undefined) { const L = regl().joueurs || []; if (saveRegl({ joueurs: t.checked ? [...new Set([...L, d.vfj])] : L.filter(x => x !== d.vfj) })) { t.blur(); H.render(); } return true; }
   if (d.vfgn !== undefined) { const v = t.value.trim(); if (v && saveRegl({ groupes: groupes().map(g => g.id === d.vfgn ? { ...g, nom: v.slice(0, 40) } : g) })) { t.blur(); H.render(); } return true; }
   if (d.vfgj !== undefined) { const [g0, j] = d.vfgj.split('|'); if (saveRegl({ groupes: groupes().map(g => g.id !== g0 ? g : { ...g, j: t.checked ? [...new Set([...(g.j || []), j])] : (g.j || []).filter(x => x !== j) }) })) { t.blur(); H.render(); } return true; }
