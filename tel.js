@@ -25,8 +25,8 @@ export function majTel() {
   const dansBas = BAS.filter(([k]) => { const a = lienNav(k); return a && !a.hidden; });
   const plusActif = !dansBas.some(([k]) => k === actif);
   const autresBadge = [...nav.querySelectorAll('a')].filter(a => !a.hidden && !BAS.some(([k]) => a.getAttribute('href') === '#' + k)).some(a => a.querySelector('.badge'));
-  bar.innerHTML = dansBas.map(([k, l]) => `<a href="#${k}" class="${actif === k ? 'on' : ''}">${svg(l)}<span>${k === 'saison' ? lienNav(k).textContent : l}</span>${badge(lienNav(k))}</a>`).join('') +
-    `<a href="#" data-plus class="${plusActif || plusOuvert ? 'on' : ''}">${svg('Plus')}<span>Plus</span>${autresBadge ? '<span class="tb-badge pt">•</span>' : ''}</a>`;
+  bar.innerHTML = dansBas.map(([k, l]) => `<a href="#${k}" class="${actif === k ? 'on' : ''}"${actif === k ? ' aria-current="page"' : ''}>${svg(l)}<span>${k === 'saison' ? lienNav(k).textContent : l}</span>${badge(lienNav(k))}</a>`).join('') +
+    `<a href="#" data-plus role="button" aria-expanded="${plusOuvert}" aria-controls="plus-volet" class="${plusActif || plusOuvert ? 'on' : ''}"${plusActif ? ' aria-current="page"' : ''}>${svg('Plus')}<span>Plus</span>${autresBadge ? '<span class="tb-badge pt">•</span>' : ''}</a>`;
   if (plusOuvert) ouvrirPlus();
   compacterFiltres();
 }
@@ -49,9 +49,9 @@ function ouvrirPlus() {
     <p class="pv-g">Affichage sur cet appareil</p><div class="pv-o">
       <button data-clic="b-theme">${txt('b-theme')}</button><button data-clic="b-compact">${txt('b-compact')}</button></div>
     <p class="pv-e">${txt('etat')}${version ? ' · ' + version : ''}</p></div>`;
-  v.hidden = false; document.getElementById('tabbar')?.querySelector('[data-plus]')?.classList.add('on');
+  v.hidden = false; const bp = document.getElementById('tabbar')?.querySelector('[data-plus]'); bp?.classList.add('on'); bp?.setAttribute('aria-expanded', 'true');
 }
-function fermerPlus() { plusOuvert = false; const v = document.getElementById('plus-volet'); if (v) v.hidden = true; }
+function fermerPlus() { plusOuvert = false; const v = document.getElementById('plus-volet'); if (v) v.hidden = true; document.getElementById('tabbar')?.querySelector('[data-plus]')?.setAttribute('aria-expanded', 'false'); }
 addEventListener('hashchange', fermerPlus);
 matchMedia('(max-width: 700px)').addEventListener('change', majTel);
 
@@ -88,11 +88,11 @@ function compacterFiltres() {
     const cle = location.hash + '|' + iz;
     const P = S.flatMap(pastillesDe);
     const barre = document.createElement('div'); barre.className = 'tf tf-auto';
-    barre.innerHTML = `<div class="tf-l">${P.map((p, i) => `<button class="tf-p${p.x ? '' : ' fixe'}" data-i="${i}">${p.l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}${p.x ? '<i>×</i>' : ''}</button>`).join('') || '<span class="tf-tout">Tout</span>'}<button class="tf-plus">＋ Filtres</button></div>`;
+    barre.innerHTML = `<div class="tf-l">${P.map((p, i) => `<button class="tf-p${p.x ? '' : ' fixe'}" data-i="${i}"${p.x ? ` aria-label="Retirer le filtre ${p.l.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}"` : ''}>${p.l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}${p.x ? '<i aria-hidden="true">×</i>' : ''}</button>`).join('') || '<span class="tf-tout">Tout</span>'}<button class="tf-plus">＋ Filtres</button></div>`;
     barre.querySelectorAll('.tf-p').forEach(b => { const p = P[+b.dataset.i]; if (p.x) b.addEventListener('click', e => { e.preventDefault(); p.x(); }); else b.addEventListener('click', () => ouvrir()); });
     // les rangées d'origine vont dans un volet (cachées tant qu'il est fermé)
     const cache = document.createElement('div'); cache.className = 'tf-cache t-voile'; cache.hidden = true;
-    cache.innerHTML = '<div class="t-volet"><div class="pv-poignee"></div><div class="pv-t"><b>Filtres</b><button class="pv-x" type="button">×</button></div><div class="tf-corps"></div><div class="tf-b"><button type="button" class="tf-ok">Voir</button></div></div>';
+    cache.innerHTML = '<div class="t-volet"><div class="pv-poignee"></div><div class="pv-t"><b>Filtres</b><button class="pv-x" type="button" aria-label="Fermer">×</button></div><div class="tf-corps"></div><div class="tf-b"><button type="button" class="tf-ok">Voir</button></div></div>';
     S[0].before(barre); barre.after(cache);
     const corps = cache.querySelector('.tf-corps'); S.forEach(s => corps.appendChild(s));
     const ouvrir = () => { cache.hidden = false; voletsOuverts.add(cle); };
@@ -106,8 +106,10 @@ function compacterFiltres() {
 // ===== grands tableaux de stats sur le téléphone =====
 // Au lieu d'un tableau de 13 à 16 colonnes qui glisse, 3 petites vues qui tiennent dans l'écran (Efficacité / Tirs / Pertes et fautes).
 // Le tableau d'origine n'est pas recalculé : on cache des colonnes et on met chaque % sous ses tirs.
-const VUES_EFF = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'TO / poss.', 'Matchs', 'Éval.', 'Min.']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['TO', 'PB', 'PB / poss.', 'Fautes', 'Fautes / poss.']]];
-const VUES_J = [['e', 'Général', ['Matchs', 'Pts', 'Éval.', 'Min.', 'Fautes']], ['t', 'Tirs', ['Tirs', '3 pts', 'LF']], ['p', 'Autres stats', ['Reb.', 'Passes', 'Int.', 'Contres']]];
+const VUES_EFF = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'Matchs', 'Éval', 'Min']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['PB', 'PB / poss.', 'Fautes', 'Fautes / poss.']]];
+// NM3 : balles perdues par possession aussi dans « Efficacité » (comme avant)
+const VUES_N3 = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'PB / poss.', 'Matchs', 'Éval', 'Min']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['PB', 'Fautes', 'Fautes / poss.']]];
+const VUES_J = [['e', 'Général', ['Matchs', 'Pts', 'Éval', 'Min', 'Fautes']], ['t', 'Tirs', ['Tirs', '3 pts', 'LF']], ['p', 'Autres stats', ['Reb', 'Passes', 'Int.', 'Contres']]];
 let vueTab = 'e';
 function appliquerVue(app) {
   app.querySelectorAll('table.tv').forEach(t => { const V = t._vues.find(v => v[0] === vueTab) || t._vues[0]; let n = 0;
@@ -126,7 +128,7 @@ export function tableauxTel(app) {
         lignes.forEach(r => { const a = r.cells[i - 1], p = r.cells[i]; if (!a || !p) return; const s = document.createElement('span'); s.className = 'tv-p'; s.innerHTML = p.innerHTML; a.dataset.tri = p.textContent.replace(/[^\d,.-]/g, ''); a.append(s); }); }
       else if (i && lignes.length && lignes.every(r => /^[–-]?$/.test((r.cells[i]?.textContent || '').trim()))) th.dataset.l = '~'; // colonne entièrement vide
     });
-    const base = lab.includes('Pts / poss.') ? VUES_EFF : VUES_J;
+    const base = lab.includes('Pts / poss.') ? (t.closest('.n3-t') ? VUES_N3 : VUES_EFF) : VUES_J;
     t._vues = base.map(v => [v[0], v[1], v[2].filter(l => ths.some(th => th.dataset.l === l))]).filter(v => v[2].length);
     if (!t._vues.length) return;
     t.querySelector('colgroup')?.remove(); t.classList.add('tv'); if (/^Cinq/.test(lab[0])) t.classList.add('tv-2l');

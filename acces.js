@@ -70,7 +70,7 @@ function invitationDe(d) {
   const nm = L.find(i => normNom(i.prenom, i.nom) && normNom(i.prenom, i.nom) === normNom(d.prenom, d.nom)); if (nm) return { i: nm, par: 'nom' };
   return null;
 }
-const etatInv = i => { if (i.statut === 'acceptee') return `<span class="pill" style="background:#dcf3e3">accès donné${i.auto ? ' automatiquement' : ''}${i.demande ? ' · ' + esc(i.demande) : ''}</span>`;
+const etatInv = i => { if (i.statut === 'acceptee') return `<span class="pill pill-ok">accès donné${i.auto ? ' automatiquement' : ''}${i.demande ? ' · ' + esc(i.demande) : ''}</span>`;
   if (i.auto && i.email) return `<span class="pill or">accès automatique prêt</span>`;
   const d = (A().demandes || []).find(x => invitationDe(x)?.i.id === i.id); if (d) return `<span class="pill or">demande reçue</span>`;
   return i.envoyeLe ? `<span class="mut">envoyée le ${esc(H.frDate(i.envoyeLe.slice(0, 10)))}</span>` : '<span class="mut">préparée, pas encore envoyée</span>'; };
@@ -87,7 +87,7 @@ function vInvitation(i) {
   return `<p><button class="ghost mini" data-act="accInvFermer">← Toutes les invitations</button></p>
   <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
     <label>Prénom<br><input data-accinv="prenom" value="${esc(i.prenom || '')}"></label><label>Nom<br><input data-accinv="nom" value="${esc(i.nom || '')}"></label>
-    <label>E-mail (facultatif)<br><input data-accinv="email" type="email" value="${esc(i.email || '')}"></label><label>Rôle / précision<br><input data-accinv="role" value="${esc(i.role || '')}" placeholder="ex. parent d’Eliott"></label><span class="grow"></span>${etatInv(i)}</div>
+    <label>E-mail (facultatif)<br><input data-accinv="email" type="email" value="${esc(i.email || '')}"></label><label>Rôle / précision<br><input data-accinv="role" value="${esc(i.role || '')}" placeholder="ex. parent d’un joueur"></label><span class="grow"></span>${etatInv(i)}</div>
     <p class="mut">Lien personnel : <b>${esc(lienInvitation(i.id))}</b></p>
     ${i.statut === 'acceptee' ? '' : `<label class="acc-auto${i.email ? '' : ' mut'}"><input type="checkbox" data-accinv="auto"${i.auto ? ' checked' : ''}${i.email ? '' : ' disabled'}><span><b>Accès automatique</b> : dès que <b>${esc(i.email || 'l’adresse e-mail de l’invitation')}</b> se connecte (adresse confirmée), elle reçoit l’accès préparé, sans demande à accepter. Une autre adresse qui utilise le lien n’obtient rien : elle fait une demande, comme d’habitude.${i.email ? '' : ' <i>Indiquez d’abord l’e-mail.</i>'}</span></label>`}
     ${i.statut === 'acceptee' ? '' : `<div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accInvEnv" data-k="${e}">Envoyer par e-mail</button><button class="ghost" data-act="accInvPart" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accInvCop" data-k="${e}">Copier le message</button></div>`}
@@ -157,7 +157,7 @@ export function vDemande(etat) {
     <p class="mut">En attendant, vous pouvez <a href="#installer">installer l’appli</a> sur cet appareil.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
   return `<div class="card login"><h2>Demander l’accès</h2><p>Vous êtes connecté avec <b>${esc(u?.email)}</b>. Indiquez qui vous êtes : l’entraîneur valide votre demande.</p>
     <form id="dm" style="display:flex;flex-direction:column;gap:10px;margin:12px 0"><label>Prénom<br><input id="dm-p" required value="${esc(q.prenom)}" style="width:100%"></label><label>Nom<br><input id="dm-n" required value="${esc(q.nom)}" style="width:100%"></label>
-    <label>Message (facultatif)<br><input id="dm-m" value="${esc(q.message || '')}" placeholder="ex. parent d’Eliott, kiné, adjoint NM3…" style="width:100%"></label><button type="submit">Envoyer la demande</button></form>
+    <label>Message (facultatif)<br><input id="dm-m" value="${esc(q.message || '')}" placeholder="ex. parent d’un joueur, kiné, adjoint NM3…" style="width:100%"></label><button type="submit">Envoyer la demande</button></form>
     <button class="ghost" data-act="logout">Changer de compte</button></div>`;
 }
 
@@ -220,7 +220,7 @@ function vFiche(p) {
   return `<p><button class="ghost mini" data-act="accFermer">← Toutes les personnes</button></p>
   <div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
     <label>Prénom<br><input data-accp="prenom" value="${esc(p.prenom || '')}"></label><label>Nom<br><input data-accp="nom" value="${esc(p.nom || '')}"></label>
-    <label>Rôle / précision<br><input data-accp="role" value="${esc(p.role || '')}" placeholder="ex. parent d’Eliott"></label><span class="grow"></span>
+    <label>Rôle / précision<br><input data-accp="role" value="${esc(p.role || '')}" placeholder="ex. parent d’un joueur"></label><span class="grow"></span>
     <label class="acc-case"><input type="checkbox" data-accp="actif" ${p.actif === false ? '' : 'checked'}>Accès actif</label></div>
     <p class="mut">${e} · ajouté le ${esc(H.frDate((p.creeLe || '').slice(0, 10)))} · dernière connexion : ${p.derniereCo ? esc(new Date(p.derniereCo).toLocaleString('fr-FR')) : 'jamais'}</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn-lien" href="${mailto(p.email, sujetInvitation(), messageInvitation(p.prenom))}">Envoyer le lien par e-mail</a><button class="ghost" data-act="accPartager" data-k="${e}">Partager (WhatsApp, SMS…)</button><button class="ghost" data-act="accMdp" data-k="${e}">Envoyer un e-mail pour changer de mot de passe</button></div></div>

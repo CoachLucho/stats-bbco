@@ -234,6 +234,8 @@ function aValider() { // exercices proposés, pas encore validés, regroupés pa
 // ---------- graphiques (SVG) ----------
 function donut(L, tot, actif, vrai = tot) {
   const R = 110, r = 64, cx = 130, cy = 130; let a0 = -Math.PI / 2, h = '';
+  // nom du thème au centre : jamais en dessous de 10 ; trop long, il n'est pas écrit (il est en tête du tableau à côté)
+  const lab = Math.min(11, Math.floor(118 / Math.max(1, actif.length) * 1.7));
   const arc = (a, b, R) => [Math.cos(a) * R + cx, Math.sin(a) * R + cy, Math.cos(b) * R + cx, Math.sin(b) * R + cy];
   if (L.length === 1) h = `<circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="${L[0].coul}" stroke-width="${R - r}" data-act="entNoeud" data-k="${L[0].enf ? L[0].id : ''}"/>`;
   else for (const x of L) {
@@ -242,7 +244,7 @@ function donut(L, tot, actif, vrai = tot) {
     const am = (a0 + a1) / 2; if (a1 - a0 > 0.32) h += `<text x="${(Math.cos(am) * (R + r) / 2 + cx).toFixed(1)}" y="${(Math.sin(am) * (R + r) / 2 + cy + 5).toFixed(1)}" text-anchor="middle" class="d-pct" fill="${texteSur(x.coul)}" pointer-events="none">${Math.round(100 * x.min / vrai)}%</text>`;
     a0 = a1;
   }
-  return `<svg viewBox="0 0 260 260" class="ent-donut">${h}<text x="130" y="124" text-anchor="middle" class="d-tot" pointer-events="none">${hm(vrai)}</text><text x="130" y="146" text-anchor="middle" class="d-lab" pointer-events="none" style="font-size:${Math.min(11, Math.floor(118 / Math.max(1, actif.length) * 1.7))}px">${esc(actif)}</text></svg>`;
+  return `<svg viewBox="0 0 260 260" class="ent-donut">${h}<text x="130" y="124" text-anchor="middle" class="d-tot" pointer-events="none">${hm(vrai)}</text>${lab >= 10 ? `<text x="130" y="146" text-anchor="middle" class="d-lab" pointer-events="none" style="font-size:${lab}px">${esc(actif)}</text>` : ''}</svg>`;
 }
 function histo(sem, cles, couls, noms) {
   const W = 760, Hh = 250, g = 44, b = 30, n = sem.length; if (!n) return '';
@@ -340,7 +342,7 @@ function vSeances(ss) {
     const tete = `<tr class="ent-sl ${ouv === s.id ? 'on' : ''}" data-act="entOuv" data-k="${esc(s.id)}" style="cursor:pointer"><td class="nom">${esc(H.frDate(s.date))}${s.id !== s.date ? ' <small class="mut">(2e séance)</small>' : ''}<small>${esc(s.objectif || '')}</small></td><td class="big">${hm(d)}</td><td style="width:42%"><div class="barre-s">${L.map(x => `<i style="width:${(100 * x.min / d).toFixed(1)}%;background:${x.coul}" title="${esc(x.nom)} : ${hm(x.min)}"></i>`).join('')}</div></td><td>${nv ? `<span class="pill">${nv} à valider</span>` : '<span class="ok">✓</span>'}</td></tr>`;
     if (ouv !== s.id) return tete;
     const dbl = s.exos.filter((x, i) => i && x.cle === s.exos[i - 1].cle && x.duree === s.exos[i - 1].duree).length;
-    return tete + `<tr><td colspan="4" style="background:#faf7f7;padding:12px 14px">
+    return tete + `<tr class="ent-det"><td colspan="4">
       ${ed ? `<div class="row" style="margin-bottom:8px"><label class="mut">Date <input type="date" data-entdate="${esc(s.id)}" value="${esc(s.date)}"></label><span class="grow"></span><button class="mini ghost" data-act="entSuppr" data-k="${esc(s.id)}">Supprimer la séance</button></div>` : ''}
       ${dbl ? `<div class="issue" style="margin:0 0 8px">Le même exercice est écrit ${dbl + 1} fois de suite. Touchez-le pour revoir la page : si c’est une copie en trop dans le Word, décochez « compté » sur les lignes en double.</div>` : ''}
       <table class="ent-ex"><thead><tr><th class="g">Exercice</th><th>Durée</th><th class="g">Thématique</th>${ed ? '<th>Compté</th>' : ''}</tr></thead><tbody>${s.exos.map((x, i) => `<tr class="${x.exclu ? 'exclu' : ''}"><td class="nom"><a href="javascript:void 0" class="ent-lien" data-act="entFiche" data-k="${esc(s.id)}|${i}">${esc(x.titre)}</a>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}${x.focus ? `<small><b>Focus :</b> ${esc(x.focus)}</small>` : ''}</td>
@@ -365,7 +367,7 @@ function vValider(av) {
 function editeurBlocs(th, k, I) {
   const B = blocs(th); if (!B.length) B.push([{ t: '', p: 1 }]);
   return `<div class="ent-blocs">${B.map((b, bi) => { const tot = b.reduce((a, y) => a + (y.p || 0), 0) || 1;
-    return `<div class="ent-bloc"><div class="lab">${B.length > 1 ? `Bloc ${bi + 1} · ` : ''}temps compté en entier${b.length > 1 ? ', partagé entre :' : ''}</div>${b.map((y, ti) => `<div class="row ent-bl"><select data-entb="${k}|${bi}|${ti}">${optionsTh(y.t || '', I)}</select>${b.length > 1 ? `<label class="mut"><input class="in-t" inputmode="numeric" data-entbp="${k}|${bi}|${ti}" value="${Math.round(100 * (y.p || 0) / tot)}" style="width:52px"> %</label>` : ''}${b.length > 1 || B.length > 1 ? `<button class="mini ghost" data-act="entBDel" data-k="${k}|${bi}|${ti}" title="Retirer">✕</button>` : ''}</div>`).join('')}
+    return `<div class="ent-bloc"><div class="lab">${B.length > 1 ? `Bloc ${bi + 1} · ` : ''}temps compté en entier${b.length > 1 ? ', partagé entre :' : ''}</div>${b.map((y, ti) => `<div class="row ent-bl"><select data-entb="${k}|${bi}|${ti}">${optionsTh(y.t || '', I)}</select>${b.length > 1 ? `<label class="mut"><input class="in-t" inputmode="numeric" data-entbp="${k}|${bi}|${ti}" value="${Math.round(100 * (y.p || 0) / tot)}" style="width:52px"> %</label>` : ''}${b.length > 1 || B.length > 1 ? `<button class="mini ghost" data-act="entBDel" data-k="${k}|${bi}|${ti}" title="Retirer" aria-label="Retirer">✕</button>` : ''}</div>`).join('')}
       <button class="mini ghost" data-act="entBAdd" data-k="${k}|${bi}">+ partager ce temps avec un autre thème</button></div>`; }).join('')}
     <button class="mini ghost" data-act="entBlocAdd" data-k="${k}">+ autre thématique comptée en entier (compte double)</button></div>`;
 }
@@ -379,7 +381,7 @@ function vThemes() {
   const I = index(), M = minutesPar(E().seances);
   const lig = (n, prof, freres, i) => `<div class="th-l" style="margin-left:${prof * 26}px"><span class="pastille" style="background:${couleur(n.id, I)}"></span>${prof === 0 ? `<input type="color" data-entcoul="${esc(n.id)}" value="${esc(couleurFam(n, themes().indexOf(n)))}" title="Couleur de la famille">` : ''}
     <input class="in-t" data-entnom="${esc(n.id)}" value="${esc(n.nom)}"><span class="mut">${hm(cumul(n, M))}</span><span class="grow"></span>
-    <button class="mini ghost" data-act="entMonte" data-k="${esc(n.id)}" ${i ? '' : 'disabled'} title="Monter">↑</button><button class="mini ghost" data-act="entDesc" data-k="${esc(n.id)}" ${i < freres - 1 ? '' : 'disabled'} title="Descendre">↓</button>
+    <button class="mini ghost" data-act="entMonte" data-k="${esc(n.id)}" ${i ? '' : 'disabled'} title="Monter" aria-label="Monter">↑</button><button class="mini ghost" data-act="entDesc" data-k="${esc(n.id)}" ${i < freres - 1 ? '' : 'disabled'} title="Descendre" aria-label="Descendre">↓</button>
     <button class="mini ghost" data-act="entAjout" data-k="${esc(n.id)}">+ sous-thème</button><button class="mini ghost" data-act="entSupTh" data-k="${esc(n.id)}">Supprimer</button></div>` + (n.enf || []).map((c, j) => lig(c, prof + 1, n.enf.length, j)).join('');
   return `<div class="card"><h3>Thématiques</h3><p class="mut">Renommez, ajoutez, déplacez ou supprimez comme vous voulez : les séances déjà comptées suivent. Le temps d’un thème supprimé revient au thème du dessus (ou à « Non classé »).</p>
     ${themes().map((n, i) => lig(n, 0, themes().length, i)).join('')}<div class="row" style="margin-top:12px"><button class="ghost" data-act="entAjout" data-k="">+ grande famille</button>${E().cfg.themes ? '<button class="mini ghost" data-act="entDefaut">Revenir au classement de départ</button>' : ''}</div></div>`;

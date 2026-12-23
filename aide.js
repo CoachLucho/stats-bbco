@@ -21,21 +21,26 @@ const D = {
   pct: ['Pourcentage aux tirs', 'Tirs réussis ÷ tirs tentés.', 'L’adresse. Calculé seulement si les tentatives sont connues.'],
   min: ['Minutes', 'Temps de jeu tiré de la feuille de match e-Marque.', 'Le temps passé sur le terrain.'],
   ppp: ['Points par possession', 'Points marqués ÷ possessions notées.', 'L’efficacité de l’attaque : 1,00 = 1 point par attaque en moyenne.'],
-  topp: ['Pertes par possession', 'Balles perdues ÷ possessions notées (sans les matchs « plays seulement »).', 'La part des attaques perdues : plus c’est bas, mieux c’est.'],
-  fpp: ['Fautes provoquées par possession', 'Fautes provoquées ÷ possessions notées.', 'Avec quelle fréquence l’attaque provoque une faute.'],
+  topp: ['PB / poss. · balles perdues par possession', 'Balles perdues ÷ possessions notées. NM3 : seulement les possessions des matchs où le détail est noté (les matchs « plays seulement » ne comptent pas).', 'La part des attaques perdues : plus c’est bas, mieux c’est.'],
+  fpp: ['Fautes provoquées par possession', 'Fautes provoquées ÷ possessions des matchs où le détail des possessions est noté (les matchs « plays seulement » ne comptent pas, ni dans les fautes ni dans les possessions).', 'Avec quelle fréquence l’attaque provoque une faute.'],
   avec: ['Avec / sans chaque joueur', 'Points par possession quand le joueur est sur le terrain, moins points par possession quand il n’y est pas (seulement les possessions où le cinq est noté). Couleur seulement si les deux côtés ont au moins N possessions.', 'L’effet du joueur sur l’efficacité de l’attaque. Ce n’est que l’attaque (la défense n’est pas notée) et seulement les possessions notées : à lire sur plusieurs matchs, pas sur un seul.'],
   poss3: ['% poss.', 'Part des possessions du tableau (ligne principale), ou de sa ligne principale (sous-ligne).', 'Ce qui a été le plus joué.'],
   ro1: ['RO · rebonds offensifs', 'Rebonds pris sur nos tirs ratés.', ''], rd1: ['RD · rebonds défensifs', 'Rebonds pris sur les tirs ratés de l’adversaire.', ''],
-  bg1: ['BG · ballons gagnés', 'Interceptions et pertes de balle provoquées chez l’adversaire.', ''], pb1: ['PB · balles perdues', 'Pertes de balle en attaque.', ''],
-  to1: ['TO · pertes de balle', 'Balles perdues sur les possessions notées.', '']
+  bg1: ['BG · ballons gagnés', 'Interceptions et pertes de balle provoquées chez l’adversaire.', ''], pb1: ['PB · balles perdues', 'Ballons perdus en attaque (sur les possessions notées).', ''],
+  // tableaux « Défense » : les mêmes colonnes parlent de l'adversaire
+  pppD: ['Pts / poss. · en défense', 'Points encaissés ÷ possessions de l’adversaire.', 'Combien l’adversaire marque à chaque attaque : plus c’est bas, meilleure est la défense.'],
+  pbD: ['PB · balles perdues par l’adversaire', 'Ballons perdus par l’adversaire sur ses attaques face à cette défense.', 'Plus c’est haut, plus la défense provoque de pertes.'],
+  pbpD: ['PB / poss. · en défense', 'Balles perdues par l’adversaire ÷ ses possessions.', 'Plus c’est haut, plus la défense provoque de pertes.'],
+  ptsD: ['Pts · en défense', 'Points encaissés.', ''], faD: ['Fautes · en défense', 'Fautes provoquées par l’adversaire sur ses attaques (tag « Faute » ou lancers francs obtenus).', '']
 };
 // textes de la page qui reçoivent un « ? » (texte exact d'un élément sans enfant)
 const LIBELLES = { 'Éval': 'eval', 'Possessions': 'poss', 'Rendement offensif': 'rendOff', 'Rendement défensif': 'rendDef', 'Rebonds défensifs': 'rd', 'Rebonds offensifs': 'ro',
   'Rendement BG / PB': 'bgpb', 'Balles perdues par possession': 'pbPoss', 'Fautes provoquées': 'fp', 'marqués en jeu rapide': 'jro', 'dont encaissés sur jeu rapide': 'jrd', 'dont encaissés en 2e chance': 'c2',
   'Avec / sans chaque joueur': 'avec' };
 // en-têtes de tableau → explication ajoutée à la légende du tableau
-const ENTETES = { 'ÉVAL': 'eval', 'EVAL': 'eval', 'MIN': 'min', 'FP': 'fp', 'RO': 'ro1', 'RD': 'rd1', 'BG': 'bg1', 'PB': 'pb1', 'TO': 'to1', 'PTS / POSS.': 'ppp', 'TO / POSS.': 'topp', 'FAUTES / POSS.': 'fpp',
-  '% 2 PTS': 'pct', '% 3 PTS': 'pct', '% LF': 'pct', '%': 'pct', '% POSS.': 'poss3', 'PTS/POSS AVEC': 'ppp', 'TO/POSS AVEC': 'topp' };
+const ENTETES = { 'ÉVAL': 'eval', 'EVAL': 'eval', 'MIN': 'min', 'FP': 'fp', 'RO': 'ro1', 'RD': 'rd1', 'BG': 'bg1', 'PB': 'pb1', 'PTS / POSS.': 'ppp', 'PB / POSS.': 'topp', 'FAUTES / POSS.': 'fpp',
+  '% 2 PTS': 'pct', '% 3 PTS': 'pct', '% LF': 'pct', '%': 'pct', '% POSS.': 'poss3', 'PTS/POSS AVEC': 'ppp', 'PB/POSS AVEC': 'topp' };
+const ENTETES_DEF = { 'PTS / POSS.': 'pppD', 'PB': 'pbD', 'PB / POSS.': 'pbpD', 'PTS': 'ptsD', 'FAUTES': 'faD' };
 const ligneDef = k => { const [t, c, s] = D[k]; return `<li><b>${esc(t)}</b> : ${esc(c)}${s ? ` <span class="mut">${esc(s)}</span>` : ''}</li>`; };
 
 // ---------- bulle (légende ou explication) ----------
@@ -68,10 +73,25 @@ document.addEventListener('click', e => {
   if (th && !document.documentElement.classList.contains('vue-fiches')) { if (bulle?._src === th) fermerBulle(); trier(th); }
 }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape') fermerBulle(); });
+// ---------- clavier : lignes et cases cliquables (Entrée ou Espace = le même clic) ----------
+const CLIQUABLES = '#app tr[data-act], #app tr[data-go], #app tr[data-ev], #app tr[data-n3ev], #app .issue.clic, #app [data-act]:not(button, a, input, select, textarea, label, option, summary, details, form, tr, .t-voile, [data-entf])';
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const t = e.target; if (!(t instanceof Element) || t.matches('button, a, input, select, textarea, summary, [contenteditable]')) return;
+  const th = t.closest('table.tri-ok > thead th');
+  if (th === t) { e.preventDefault(); if (!document.documentElement.classList.contains('vue-fiches')) trier(th); return; }
+  if (t.matches(CLIQUABLES) && t.getAttribute('tabindex') === '0') { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); }
+});
+function clavier(app) {
+  for (const el of app.querySelectorAll(CLIQUABLES.replace(/#app /g, ''))) {
+    if (el.closest('button, a') || el.hasAttribute('tabindex')) continue;
+    el.tabIndex = 0; if (el.tagName !== 'TR') el.setAttribute('role', 'button');
+  }
+}
 let largeur = innerWidth; addEventListener('resize', () => { if (innerWidth !== largeur) { largeur = innerWidth; fermerBulle(); } });
 
 // ---------- abréviations des titres de colonnes ----------
-const defTh = th => ENTETES[th.textContent.trim().toUpperCase()];
+const defTh = th => { const t = th.textContent.trim().toUpperCase(); return (th.closest('table.tab-def') && ENTETES_DEF[t]) || ENTETES[t]; };
 let survol = 0, appui = 0, appuiFait = false;
 document.addEventListener('mouseover', e => {
   const th = e.target.closest?.('#app thead th'); clearTimeout(survol);
@@ -113,7 +133,7 @@ function triable(t) {
 }
 function appliquer(t) {
   const k = t.dataset.trik, s = tri[k], ths = [...t.tHead.rows[0].cells];
-  ths.forEach((th, i) => { th.classList.toggle('tri-asc', !!s && s.c === i && s.d > 0); th.classList.toggle('tri-desc', !!s && s.c === i && s.d < 0); th.title = 'Cliquer pour trier'; });
+  ths.forEach((th, i) => { const asc = !!s && s.c === i && s.d > 0, desc = !!s && s.c === i && s.d < 0; th.classList.toggle('tri-asc', asc); th.classList.toggle('tri-desc', desc); th.title = 'Cliquer pour trier'; th.tabIndex = 0; th.setAttribute('aria-sort', asc ? 'ascending' : desc ? 'descending' : 'none'); });
   if (!s) return;
   const tb = t.tBodies[0], rows = [...tb.rows], fixes = rows.filter(epingle), L = rows.filter(r => !fixes.includes(r));
   L.forEach((r, i) => r._o = r._o ?? i);
@@ -173,7 +193,7 @@ function majBoutonCompact() { const b = document.querySelector('#b-compact'); if
 // ---------- mode clair / sombre (retenu sur l'appareil) ----------
 const LST = 'bbco-theme';
 export const sombre = () => { try { return localStorage.getItem(LST) === 'sombre'; } catch (e) { return false; } };
-function appliquerTheme() { document.documentElement.classList.toggle('sombre', sombre()); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sombre() ? '#121212' : '#b5121b'; const b = document.querySelector('#b-theme'); if (b) b.textContent = sombre() ? 'Mode : sombre' : 'Mode : clair'; }
+function appliquerTheme() { document.documentElement.classList.toggle('sombre', sombre()); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = sombre() ? '#121212' : '#b5121b'; const b = document.querySelector('#b-theme'); if (b) { b.textContent = sombre() ? 'Mode clair' : 'Mode sombre'; b.title = sombre() ? 'Passer en mode clair (choix gardé sur cet appareil)' : 'Passer en mode sombre (choix gardé sur cet appareil)'; } }
 export function basculerTheme() { try { localStorage.setItem(LST, sombre() ? 'clair' : 'sombre'); } catch (e) { } appliquerTheme(); }
 
 // ---------- après chaque dessin de la page ----------
@@ -181,7 +201,7 @@ export function apresRendu(app) {
   fermerBulle();
   document.body.classList.toggle('compact', compact()); majBoutonCompact(); appliquerTheme(); majTel();
   if (location.hash !== triHash) { for (const k in tri) delete tri[k]; triHash = location.hash; }
-  plier(app); tableauxTel(app);
+  plier(app); tableauxTel(app); clavier(app);
   let n = 0;
   for (const t of app.querySelectorAll('table')) {
     if (triable(t)) {
