@@ -393,6 +393,7 @@ ACC.init({ st, esc, toast, frDate, ecrire, effacer, render: () => render(), user
   motDePasse: e => U.sendPasswordResetEmail(auth, e).then(() => toast('E-mail envoyé à ' + e + ' : il choisit lui-même son nouveau mot de passe'), er => toast('Envoi impossible : ' + msgAuth(er))),
   ecrireDemande: (e, d) => F.setDoc(F.doc(db, 'demandes', e), d) });
 ENT.init({ st, esc, toast, canEdit, peut, ecrire, effacer, render: () => render(), frDate, zipLib: () => zipLib(), saison: () => saisonActive(), equipe: () => st.cfg.equipe || 'U18', lireDoc: async chemin => { const [c, id] = chemin.split('/'); const x = await F.getDoc(F.doc(db, c, id)); return x.exists() ? x.data() : null; } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && estU13()) O13.lireScores(); });
 O13.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate });
 N3.init({ st, lirePdfs: f => lirePdfs(f), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
@@ -417,7 +418,7 @@ function renderInner() {
   const [v, id] = route();
   const connecte = st.user && (st.role === 'proprio' || st.role === 'membre');
   if (connecte && !voitEquipe(st.eq)) { const e = ['U18', 'NM3', 'U13'].find(voitEquipe); if (e) st.eq = e; }
-  O13.habiller(estU13());
+  O13.habiller(estU13()); if (estU13()) O13.lireScores();
   $('#nav').hidden = !connecte;
   document.querySelectorAll('#nav a').forEach(a => { const k = a.getAttribute('href').slice(1); a.hidden = (a.hasAttribute('data-edit') && !canEdit()) || (a.hasAttribute('data-imp') && !peutImporter()) || (estNM3() && a.hasAttribute('data-u18')) || (estU13() && (a.hasAttribute('data-pas13') || (a.hasAttribute('data-u18') && !a.hasAttribute('data-u13')))) || ongletCache(k); a.classList.toggle('on', a.getAttribute('href') === '#' + (v === 'm' || v === 'n' || v === 'o' ? 'matchs' : v === 'j' ? 'joueurs' : v)); });
   const nb = canEdit() && st.eq === 'U18' ? st.matchs.filter(m => aTraiter(m).length).length : 0; // nombre de matchs qui ont quelque chose à traiter

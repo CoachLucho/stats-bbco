@@ -4,7 +4,7 @@
 //    une nouvelle version s'installe en arrière-plan et un bandeau propose « Mettre à jour ») ;
 //  - FIXES : les fichiers qui ne changent (presque) jamais (polices, images, morceaux de Firebase, lecteur PDF, zip),
 //    gardés d'une version à l'autre. Le lecteur PDF et le zip ne sont téléchargés qu'à leur première utilisation.
-const VERSION = 'stats-bbco-1.4.15';
+const VERSION = 'stats-bbco-1.4.16';
 const FIXES = 'stats-bbco-fixes';
 const CORE = ['./', 'index.html', 'app.js', 'aide.js', 'tel.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'oise.js', 'entrainement.js', 'acces.js', 'vecocr.js', 'glyphs.json', 'manifest.webmanifest'];
 const STABLES = ['img/bbco.png', 'img/u18.png', 'img/u18-detoure.png', 'img/entete.svg', 'img/oise.png', 'img/entete-oise.svg', 'img/ballon-oise.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
@@ -32,6 +32,7 @@ self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (u.origin !== location.origin && !u.href.startsWith(FB)) return; // Firestore, connexion Google : toujours par le réseau
+  if (u.pathname.endsWith('/tic.json')) return; // scores du TIC : jamais gardés en cache ici, l'appli garde elle-même la dernière copie
   e.respondWith((async () => {
     if (estFixe(u)) {
       // copie gardée d'abord ; mise à jour discrète en arrière-plan (sauf Firebase, dont l'adresse change avec sa version)

@@ -3,6 +3,7 @@
 // Les statistiques seront ajoutées plus tard (différentes des deux autres équipes).
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h) { H = h; }
+
 const n = v => { const x = parseInt(v, 10); return isNaN(x) ? null : x; };
 // ----- programme du TIC U13 zone Nord (garçons, Oise = poule B), d'après le planning officiel -----
 const G = { 1: 'Dourges', 2: 'Dourges', 3: 'Oignies', 4: 'Oignies', 5: 'Courrières', 6: 'Carvin' }, TOURNOI = 'TIC zone Nord';
@@ -16,11 +17,41 @@ const PROG = {
   44: [29, '16:30', 2, 'Demi-finale', 'Vainqueur du n° 32', '1er poule D – 2e poule C', 60, 58], 43: [29, '16:30', 1, 'Demi-finale', 'Vainqueur du n° 31', '1er poule C – 2e poule D', 60, 58],
   38: [29, '15:00', 2, 'Places 5 à 8', 'Perdant du n° 32', '1er poule D – 2e poule C', 54, 56], 37: [29, '15:00', 1, 'Places 5 à 8', 'Perdant du n° 31', '1er poule C – 2e poule D', 54, 56],
   60: [30, '15:00', 1, 'Finale'], 58: [30, '11:30', 1, 'Match pour la 3e place'], 54: [30, '10:30', 3, 'Match pour la 5e place'], 56: [30, '10:30', 5, 'Match pour la 7e place'] };
+// ----- scores officiels : fichier tic.json du site (scores et départements seulement), relu à l'ouverture et au retour dans l'appli -----
+// scores : { n° : « 42-35 » } dans l'ordre de la rencontre du planning ; rangs : { B: [1er, 2e, 3e] } seulement si une égalité à trois a été départagée
+const FIX = { 3: ['A', 'Seine-Maritime', 'Mayotte'], 9: ['A', 'Eure', 'Mayotte'], 15: ['A', 'Seine-Maritime', 'Eure'], 4: ['B', 'Aisne', 'Réunion'], 10: ['B', 'Oise', 'Aisne'], 22: ['B', 'Oise', 'Réunion'], 12: ['C', 'Pas-de-Calais', 'Orne'], 18: ['C', 'Somme', 'Orne'], 24: ['C', 'Pas-de-Calais', 'Somme'], 6: ['D', 'Nord', 'Manche'], 16: ['D', 'Calvados', 'Manche'], 21: ['D', 'Nord', 'Calvados'] };
+const KO = { 25: ['1A', '2B'], 26: ['1B', '2A'], 31: ['1C', '2D'], 32: ['1D', '2C'], 29: ['3A', '3B'], 35: ['3C', '3D'], 41: ['3A', '3C'], 47: ['3B', '3D'], 50: ['3A', '3D'], 52: ['3B', '3C'], 37: ['P25', 'P31'], 38: ['P26', 'P32'], 43: ['V25', 'V31'], 44: ['V26', 'V32'], 54: ['V37', 'V38'], 56: ['P37', 'P38'], 58: ['P43', 'P44'], 60: ['V43', 'V44'] };
+const CLE = 'o13-tic'; let OFF = { scores: {}, rangs: {} }, luA = 0;
+const propre = d => { const o = { maj: typeof d?.maj === 'string' ? d.maj.slice(0, 40) : '', scores: {}, rangs: {} };
+  for (const [k, v] of Object.entries(d?.scores || {})) if ((FIX[k] || KO[k]) && /^\d{1,3}-\d{1,3}$/.test(v)) o.scores[k] = v.split('-').map(Number);
+  for (const [q, L] of Object.entries(d?.rangs || {})) if (POULES[q] && Array.isArray(L) && L.length === 3 && POULES[q].every(x => L.includes(x))) o.rangs[q] = L;
+  return o; };
+export async function lireScores(force) {
+  if (!luA) { try { OFF = propre(JSON.parse(localStorage.getItem(CLE) || '{}')); } catch { } }
+  if (!force && Date.now() - luA < 60000) return; luA = Date.now();
+  try { const res = await fetch('tic.json?t=' + luA, { cache: 'no-store' }); if (!res.ok) return; const d = await res.json(), avant = JSON.stringify(OFF); OFF = propre(d);
+    try { localStorage.setItem(CLE, JSON.stringify(d)); } catch { }
+    if (JSON.stringify(OFF) !== avant && !document.getElementById('dlg')?.open) H.render(); } catch { /* hors connexion : dernière copie gardée */ }
+}
 const idT = k => 'tic26-' + k, doc = k => D().matchs.find(m => m.id === idT(k));
+// score d'un match de poule : la saisie de l'entraîneur d'abord, sinon le score officiel
+const scP = k => { const d = +k === 10 || +k === 22 ? doc(k) : null; return d && d.nous != null && d.eux != null ? [d.nous, d.eux] : OFF.scores[k]; };
+function bilanPoule(q) { const B = Object.fromEntries(POULES[q].map(x => [x, { v: 0, d: 0 }]));
+  for (const [k, [p, a, b]] of Object.entries(FIX)) { const x = p === q && scP(k); if (!x || x[0] === x[1]) continue; B[x[0] > x[1] ? a : b].v++; B[x[0] > x[1] ? b : a].d++; }
+  return B; }
+// rang certain : 2 victoires = 1er, 2 défaites = 3e, 1 partout = 2e si un autre a 2 victoires ou 2 défaites ; égalité à trois : ordre de l'organisateur
+function rangsPoule(q) { const B = bilanPoule(q), R = [null, null, null];
+  for (const x of POULES[q]) { if (B[x].v === 2) R[0] = x; else if (B[x].d === 2) R[2] = x; }
+  if (R[0] && R[2]) R[1] = POULES[q].find(x => x !== R[0] && x !== R[2]);
+  return R[0] || R[2] ? R : OFF.rangs[q] || R; }
+function equipe(ref) { const t = ref[0], k = ref.slice(1); if (t !== 'V' && t !== 'P') return rangsPoule(k)[+t - 1];
+  const x = OFF.scores[k]; if (!x || x[0] === x[1]) return null; return equipe(KO[k][(x[0] > x[1]) === (t === 'V') ? 0 : 1]); }
 const prevu = (k, avant) => { const [j, heure, g, etape, adv, det] = PROG[k], autre = { 44: 43, 43: 44, 38: 37, 37: 38 }[avant];
-  const p = { k, etape, det: det || '' }, base = { id: idT(k), date: `2026-12-${j}`, heure, lieu: `Gymnase ${g}, ${G[g]}`, tournoi: TOURNOI, adversaire: adv || `${k === 60 || k === 54 ? 'Vainqueur' : 'Perdant'} du n° ${autre}`, nous: null, eux: null }, d = doc(k);
-  if (d?.adversaire && d.adversaire !== base.adversaire) p.det = '';
-  return { ...base, ...(d || {}), adversaire: d?.adversaire || base.adversaire, p }; };
+  const cote = k === 25 || k === 29 || avant === 44 || avant === 38 ? 1 : 0, off = OFF.scores[k], d = doc(k); // place de l'Oise dans la rencontre
+  const gen = adv || `${k === 60 || k === 54 ? 'Vainqueur' : 'Perdant'} du n° ${autre}`, nom = FIX[k] ? null : equipe(KO[k][1 - cote]);
+  const mien = d?.adversaire && d.adversaire !== gen ? d.adversaire : '', sais = d?.nous != null && d?.eux != null;
+  return { id: idT(k), date: `2026-12-${j}`, heure, lieu: `Gymnase ${g}, ${G[g]}`, tournoi: TOURNOI, ...(d || {}), adversaire: mien || nom || gen,
+    nous: sais ? d.nous : off ? off[cote] : null, eux: sais ? d.eux : off ? off[1 - cote] : null, p: { k, etape, det: mien || nom ? '' : det || '', off: !sais && !!off, auto: !mien } }; };
 const joue = m => m.nous != null && m.eux != null;
 const issue = m => !joue(m) ? '' : m.nous > m.eux ? 'v' : m.nous < m.eux ? 'd' : 'n';
 const parDate = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.heure || '').localeCompare(b.heure || '');
@@ -28,8 +59,10 @@ const jour = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? '' : x.t
 const sem = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? 'date ?' : x.toLocaleDateString('fr-FR', { weekday: 'long' }); };
 const moy = (L, f) => L.length ? (L.reduce((s, m) => s + f(m), 0) / L.length).toFixed(1).replace(/\.0$/, '').replace('.', ',') : '–';
 const ajout = (act, l) => H.canEdit() ? `<button class="oi-b mini" data-act="${act}">＋ ${l}</button>` : '';
-// classement de la poule : choisi à la main, sinon certain après 2 victoires (1er) ou 2 défaites (3e)
-function rang() { const r = doc(22)?.rang; if (r) return { r, sur: false }; const x = [10, 22].map(k => doc(k) ? issue(doc(k)) : '').join(''); return x === 'vv' ? { r: 1, sur: true } : x === 'dd' ? { r: 3, sur: true } : { r: null }; }
+// classement de la poule : choisi à la main, sinon calculé dès qu'il est certain
+function rang() { const r = doc(22)?.rang; if (r) return { r, sur: false }; const i = rangsPoule('B').indexOf('Oise'); return i < 0 ? { r: null } : { r: i + 1, sur: true }; }
+const vd = b => [b.v && `${b.v} victoire${b.v > 1 ? 's' : ''}`, b.d && `${b.d} défaite${b.d > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+const majTxt = () => { const d = new Date(OFF.maj || NaN); return isNaN(d) || !Object.keys(OFF.scores).length ? '' : `<p class="oi-maj">Scores officiels relevés le ${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')}</p>`; };
 function parcours() { const L = [prevu(10), prevu(22)], { r } = rang();
   if (r === 3) L.push(...[29, 47, 52].map(k => prevu(k)));
   else if (r) for (let k = r === 1 ? 26 : 25, a = null; k;) { const m = prevu(k, a); L.push(m); a = k; k = { v: PROG[k][6], d: PROG[k][7] }[issue(m)]; }
@@ -39,7 +72,7 @@ const h_ = h => (h || '').replace(':', 'h');
 const court = k => { const [j, h, g] = PROG[k]; return `${{ 28: 'lun.', 29: 'mar.', 30: 'mer.' }[j]} ${h_(h)} · gym. ${g}`; };
 function carteRang() { const { r, sur } = rang(), ed = H.canEdit();
   const L = [[1, '1er', 'Quart de finale', court(26), 'contre le 2e de la poule A'], [2, '2e', 'Quart de finale', court(25), 'contre le 1er de la poule A'], [3, '3e', 'Places 9 à 12', court(29), 'puis 2 autres matchs']];
-  return `<div class="oi-k"><p>Classement de la poule B${sur ? ` <small>${r === 1 ? '2 victoires' : '2 défaites'}</small>` : ed && !r ? ' <small>à choisir lundi soir</small>' : ''}</p><div>${L.map(([k, l, a, b, c]) => `<${ed ? `button data-act="o13r" data-r="${k}"` : 'div'} class="${r === k ? 'on' : ''}"><b>${l}</b><span>${a}<small>${b}<br>${c}</small></span></${ed ? 'button' : 'div'}>`).join('')}</div></div>`; }
+  return `<div class="oi-k"><p>Classement de la poule B${sur ? ` <small>${vd(bilanPoule('B').Oise)}</small>` : ed && !r ? ' <small>à choisir lundi soir</small>' : ''}</p><div>${L.map(([k, l, a, b, c]) => `<${ed ? `button data-act="o13r" data-r="${k}"` : 'div'} class="${r === k ? 'on' : ''}"><b>${l}</b><span>${a}<small>${b}<br>${c}</small></span></${ed ? 'button' : 'div'}>`).join('')}</div></div>`; }
 function bandeau(M) {
   const J = M.filter(joue), v = J.filter(m => issue(m) === 'v').length, d = J.filter(m => issue(m) === 'd').length;
   return `<div class="oi-r"><div><p>Bilan</p><b><i>${v}V</i> ${d}D</b></div><div><p>Pts marqués</p><b>${moy(J, m => m.nous)}</b></div><div><p>Pts encaissés</p><b>${moy(J, m => m.eux)}</b></div></div>`;
@@ -50,7 +83,7 @@ const statsPlusTard = () => vide('Statistiques', 'Elles s’afficheront ici une 
 export function vMatchs() {
   const T = parcours(), vus = new Set(T.map(m => m.id)), M = D().matchs.filter(m => !vus.has(m.id)).sort(parDate), g = [...new Set(M.map(m => m.tournoi || ''))];
   const lundi = T.slice(0, 2), suite = T.slice(2), tic = `<div class="oi-g">${TOURNOI} · poule B</div>${lundi.map(ligne).join('')}${carteRang()}${suite.length ? `<div class="oi-g">${rang().r === 3 ? 'Places 9 à 12' : 'Phase finale'}</div>${suite.map(ligne).join('')}` : ''}`;
-  return `<div class="oi-h"><h2>Matchs</h2>${ajout('o13m', 'Match')}</div>` + tic + (M.length ? g.map(t => `<div class="oi-g">${H.esc(t || 'Autres matchs')}</div>${M.filter(m => (m.tournoi || '') === t).map(ligne).join('')}`).join('') : '');
+  return `<div class="oi-h"><h2>Matchs</h2>${ajout('o13m', 'Match')}</div>` + majTxt() + tic + (M.length ? g.map(t => `<div class="oi-g">${H.esc(t || 'Autres matchs')}</div>${M.filter(m => (m.tournoi || '') === t).map(ligne).join('')}`).join('') : '');
 }
 export function vMatch(id) {
   const m = tous().find(x => x.id === id); if (!m) return vMatchs();
@@ -61,12 +94,14 @@ export function vJoueurs() {
   const J = [...D().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
   return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length} joueur${J.length > 1 ? 's' : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
 }
+const joues = q => Object.entries(FIX).some(([k, f]) => f[0] === q && scP(k));
+const ordre = (q, L) => { const R = rangsPoule(q); return R.every(Boolean) ? R : L; };
 export function vTIC() {
   const M = tous(), bout = (k, l, c = '') => `<div class="${c}"><b>${l}</b><small>${court(k)}</small></div>`;
   const quart = (r, k, [d, c]) => `<div class="oi-a"><h4>${r} de poule</h4>${bout(k, 'Quart de finale')}<div class="f"><i>Si victoire</i>${bout(d, 'Demi-finale')}<div class="g">${bout(60, 'Finale', 'or')}${bout(58, '3e place')}</div></div><div class="f"><i>Si défaite</i>${bout(c, 'Places 5 à 8')}<div class="g">${bout(54, '5e place')}${bout(56, '7e place')}</div></div></div>`;
   const chemins = `<div class="oi-as">${quart('1er', 26, [44, 38])}${quart('2e', 25, [43, 37])}<div class="oi-a"><h4>3e de poule</h4>${[[29, 'Contre le 3e A'], [47, 'Contre le 3e D'], [52, 'Contre le 3e C']].map(([k, l]) => bout(k, l)).join('')}<p>Places 9 à 12, selon le classement de ces 3 matchs.</p></div></div>`;
-  const poules = `<div class="oi-ps">${Object.entries(POULES).map(([k, L]) => `<div class="${k === 'B' ? 'on' : ''}"><b>Poule ${k}</b>${L.map(x => `<span${x === 'Oise' ? ' class="o"' : ''}>${x}</span>`).join('')}</div>`).join('')}</div>`;
-  return `<div class="oi-h"><h2>TIC<small>Zone Nord · 28 au 30 décembre 2026</small></h2></div>${bandeau(M)}<div class="oi-g">Résultats</div>${M.filter(joue).map(ligne).join('') || vide('Aucun match joué', 'Le bilan se remplit avec les scores des matchs.')}<div class="oi-g">Chemin selon le classement</div>${chemins}<div class="oi-g">Poules garçons</div>${poules}<div class="oi-g">Statistiques</div>${statsPlusTard()}`;
+  const poules = `<div class="oi-ps">${Object.entries(POULES).map(([k, L]) => `<div class="${k === 'B' ? 'on' : ''}"><b>Poule ${k}</b>${ordre(k, L).map(x => `<span${x === 'Oise' ? ' class="o"' : ''}>${x}${joues(k) ? `<em>${bilanPoule(k)[x].v}V ${bilanPoule(k)[x].d}D</em>` : ''}</span>`).join('')}</div>`).join('')}</div>`;
+  return `<div class="oi-h"><h2>TIC<small>Zone Nord · 28 au 30 décembre 2026</small></h2></div>${majTxt()}${bandeau(M)}<div class="oi-g">Résultats</div>${M.filter(joue).map(ligne).join('') || vide('Aucun match joué', 'Le bilan se remplit avec les scores des matchs.')}<div class="oi-g">Chemin selon le classement</div>${chemins}<div class="oi-g">Poules garçons</div>${poules}<div class="oi-g">Statistiques</div>${statsPlusTard()}`;
 }
 function fenetre(titre, champs, coll, x) {
   const dlg = document.getElementById('dlg');
@@ -75,6 +110,9 @@ function fenetre(titre, champs, coll, x) {
   const s = dlg.querySelector('[data-s]'); if (s) s.onclick = () => { if (!confirm('Supprimer ce joueur ?')) return; H.effacer('o13_joueurs/' + x.id); D().joueurs = D().joueurs.filter(j => j.id !== x.id); dlg.close(); H.render(); };
   dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), y = { ...x, id: x.id || (coll === 'joueurs' ? 'oj-' : 'om-') + Date.now().toString(36), saison: x.saison || SAISON };
     for (const [k, , t] of champs) y[k] = t === 'number' ? n(f.get(k)) : String(f.get(k) || '').trim();
+    // un score ou un adversaire officiel laissé tel quel n'est pas recopié : il suivra une correction de l'organisateur
+    if (x.p?.off && y.nous === x.nous && y.eux === x.eux) y.nous = y.eux = null;
+    if (x.p?.auto && y.adversaire === x.adversaire) y.adversaire = '';
     delete y.p;
     D()[coll] = [...D()[coll].filter(z => z.id !== y.id), y]; H.ecrire(`o13_${coll}/${y.id}`, y); dlg.close(); H.render(); };
   dlg.showModal();
@@ -83,7 +121,7 @@ export function clic(d) {
   if (!H.canEdit()) return true;
   if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
-  else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
+  else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
   else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
   return true;
 }

@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.4.15 | 23/12/2026 | U13M Espoir : taille affichée sous le club de chaque joueur, et case « Taille » dans la fiche | voir commit |
+| v1.4.16 | 23/12/2026 | U13M Espoir : scores officiels du TIC lus dans tic.json (scores et départements seulement) ; rang de poule et adversaires suivants trouvés seuls ; victoires et défaites dans les poules ; la saisie à la main reste prioritaire | voir commit |
+| v1.4.15 | 23/12/2026 | U13M Espoir : taille affichée sous le club de chaque joueur, et case « Taille » dans la fiche | `a883592` |
 | v1.4.14 | 22/12/2026 | U13M Espoir : programme du TIC zone Nord (28 au 30 décembre) ; matchs du lundi déjà en place, matchs suivants affichés selon le rang de poule et les scores ; page TIC avec les chemins possibles et les poules | `c849a01` |
 | v1.4.13 | 22/12/2026 | nouvelle équipe U13M Espoir à la charte Oise Basketball (Matchs, Joueurs, TIC ; stats à venir ; police libre Barlow) ; tâche « Pertes avec plusieurs types » dans À traiter ; moyennes d'un joueur centrées ; page À traiter mieux rangée au téléphone | `37cbab9` |
 | v1.4.12 | 22/12/2026 | téléphone : grands tableaux (cinq, plays, joueurs NM3, formes de jeu) en 3 vues sans glisser ; Importer, abréviations, événements et effectif NM3, phases, motifs, tags, logos, accès, pertes, comparer et moyennes remis en page ; cœur de perf en double retiré ; progression de la phase 1 vs la saison précédente ; explications dans un « ? » | `2bf678a` |
