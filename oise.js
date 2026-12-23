@@ -59,7 +59,7 @@ export function vMatch(id) {
 }
 export function vJoueurs() {
   const J = [...D().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
-  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length} joueur${J.length > 1 ? 's' : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.club || '')}</small></${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
+  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length} joueur${J.length > 1 ? 's' : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
 }
 export function vTIC() {
   const M = tous(), bout = (k, l, c = '') => `<div class="${c}"><b>${l}</b><small>${court(k)}</small></div>`;
@@ -81,7 +81,7 @@ function fenetre(titre, champs, coll, x) {
 }
 export function clic(d) {
   if (!H.canEdit()) return true;
-  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['club', 'Club']], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
+  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
   else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
