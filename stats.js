@@ -104,7 +104,7 @@ function addShot(o, rr) {
 export const TIRS = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa'];
 export function statsMatch(m) {
   const roles = rolesSurs(m.roles), D = () => Object.create(null); // objets rangés par nom de tag ou de joueur : sans prototype (un tag « constructor » ne casse rien)
-  const J = D(), eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0;
+  const J = D(), eq = Z(), adv = Z(); let poss = 0, possDef = 0, roAdv = 0, pts2c = 0, ptsJR = 0, lfReb = 0;
   const att = D(), def = D(), attSys = D(), defSys = D(), toPB = D(), toBG = D(), toJ = D(), jpSans = forme(), play = forme(), defInd = D(), defZone = D();
   const ajoute = (g, rr, foul) => { addShot(g, rr); g.poss++; if (rr.perte) g.to++; g.fautes += foul; };
   const jl = id => (J[id] = J[id] || Z());
@@ -115,7 +115,7 @@ export function statsMatch(m) {
     const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
     if (e.c === 'Attaque') {
       poss++;
-      addShot(eq, rr); if (rr.perte) eq.pb++; eq.fp += foul;
+      addShot(eq, rr); if (rr.perte) eq.pb++; eq.fp += foul; if (lfRebondable(rr)) lfReb++;
       for (const id of pl) { const s = jl(id); addShot(s, rr); if (rr.perte) s.pb++; s.fp += foul; }
       const f = att[e.b] = att[e.b] || forme(); addShot(f, rr); f.poss++; if (rr.perte) f.to++; f.fautes += foul;
       // systèmes d'attaque (plays) : seulement les tags de rôle « système d'attaque »
@@ -160,18 +160,41 @@ export function statsMatch(m) {
   const fpTags = eq.fp;
   if (off.fautesAdv != null) eq.fp = off.fautesAdv; // la feuille fait foi sur le total
   const ptsTags = ptsOf(eq), ptsAdvTags = ptsOf(adv);
-  const ratesNous = eq.a2 + eq.a3 - eq.m2 - eq.m3;
+  // rebonds offensifs possibles : nos tirs ratés (2 et 3 pts) + nos derniers lancers francs ratés (un rebond pris après un LF raté compte)
+  const roDen = eq.a2 + eq.a3 - eq.m2 - eq.m3 + lfReb;
+  // vidéo partielle (m.partiel : quart-temps filmés) : les possessions ne couvrent que la partie filmée. Les calculs par possession
+  // (rendements, pour 100 possessions, fautes par possession…) prennent donc les points et les fautes notés dans les tags (ptsR, ptsAdvR, fpR) ;
+  // le score affiché reste le score officiel (pts, ptsAdv).
+  const partiel = !!m.partiel;
   const equipe = {
     ...eq, ptsTags, ptsAdvTags,
     pts: off.ptsNous ?? ptsTags, ptsAdv: off.ptsEux ?? ptsAdvTags,
-    poss, possDef, roAdv, pts2c, ptsJR, fpTags,
+    poss, possDef, roAdv, pts2c, ptsJR, fpTags, lfReb, roDen,
     rdPct: eq.rd + roAdv ? eq.rd / (eq.rd + roAdv) : null,
-    roPct: ratesNous ? eq.ro / ratesNous : null
+    roPct: roDen ? eq.ro / roDen : null
   };
+  equipe.ptsR = partiel ? ptsTags : equipe.pts; equipe.ptsAdvR = partiel ? ptsAdvTags : equipe.ptsAdv; equipe.fpR = partiel ? fpTags : eq.fp;
   equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
   return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG, j: toJ } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
+// Lancer franc « rebondable » : le dernier lancer de la série, quand il est raté (un rebond offensif peut suivre).
+// Les tags LF1, LF2, LF3 numérotent les lancers d'une série (LF1 = 1er lancer : il y en a un par faute, comme dans l'Excel
+// « fautes provoquées = Faute + LF1M + LF1R ») : le dernier lancer est celui au plus grand numéro présent sur l'action.
+// Hypothèses : une action ne porte qu'une série de lancers ; une série dont le dernier lancer est tagué à la fois marqué et raté
+// compte pour un lancer raté ; une faute technique (lancer sans rebond) n'est pas reconnaissable et compte comme les autres.
+export function lfRebondable(rr) {
+  const n = rr.lf3m || rr.lf3r ? 3 : rr.lf2m || rr.lf2r ? 2 : rr.lf1m || rr.lf1r ? 1 : 0;
+  return n ? !!rr['lf' + n + 'r'] : false;
+}
+
+// points pour les calculs par possession : ceux de la partie filmée en vidéo partielle (ptsR), sinon le score officiel
+export const ptsRend = e => e.ptsR ?? e.pts, ptsAdvRend = e => e.ptsAdvR ?? e.ptsAdv, fpRend = e => e.fpR ?? e.fp;
+export const rendOffM = e => e && e.poss ? ptsRend(e) / e.poss : null;
+export const rendDefM = e => { const p = e && (e.possDef || e.poss); return p ? ptsAdvRend(e) / p : null; };
+// dénominateurs des % de rebonds d'un match : comptés (statsMatch), sinon retrouvés à partir du % (matchs repris de l'Excel)
+const denRD = e => e.roAdv != null && e.rd != null ? e.rd + e.roAdv : e.rdPct > 0 && e.rd != null ? e.rd / e.rdPct : null;
+const denRO = e => e.roDen != null ? e.roDen : e.roPct > 0 && e.ro != null ? e.ro / e.roPct : null;
 
 // ---------- saison ----------
 export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro', 'fp'];
@@ -180,12 +203,14 @@ export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro
 const PAIRE = { m2: 'a2', m3: 'a3', lfm: 'lfa' };
 const connu = (s, k) => s[PAIRE[k] || k] != null && s[k] != null;
 const complet = s => s.a2 != null && s.rd != null && s.pb != null;
+// a joué : présent au match, sauf si ses minutes sont connues et valent 0 sans aucune action notée (resté sur le banc)
+export const aJoue = s => !!s && (s.sec !== 0 || (s.pts || 0) > 0 || SUMK.some(k => (s[k] || 0) > 0));
 export function aggJoueur(matchs, id) {
   const tot = Z(), nk = Z(), evT = Z(); let n = 0, nMin = 0, sec = 0, pts = 0, nEv = 0; const lignes = [];
   const effN = {}, effD = {}; const addE = (k, v, t) => { effN[k] = (effN[k] || 0) + v; effD[k] = (effD[k] || 0) + t; }; // efficacité : stat ÷ minutes des matchs où les deux sont connues
   for (const m of matchs) {
     const s = m.stats && m.stats.joueurs && m.stats.joueurs[id];
-    if (!s) continue;
+    if (!aJoue(s)) continue;
     n++; SUMK.forEach(k => { if (connu(s, k)) { tot[k] += s[k] || 0; nk[k]++; } });
     pts += s.pts ?? ptsOf(s);
     if (complet(s)) { nEv++; SUMK.forEach(k => evT[k] += s[k] || 0); }
@@ -198,33 +223,43 @@ export function aggJoueur(matchs, id) {
 }
 export function aggEquipe(matchs) {
   const n = matchs.length; const tot = Z(), nk = Z(); let pts = 0, ptsAdv = 0, ptsP = 0, ptsAdvP = 0, poss = 0, possDef = 0, nPoss = 0, v = 0, d = 0, ev = 0, nEv = 0;
-  const rd = [], ro = [], jr = [], c2 = [];
+  const jr = [], c2 = [], advJR = [], adv2c = [];
+  // % de rebonds : totaux de la période (RD ÷ (RD + RO adverses), RO ÷ rebonds offensifs possibles), pas une moyenne des % de chaque match
+  let rdN = 0, rdD = 0, roN = 0, roD = 0, bgS = 0, pbS = 0;
   for (const m of matchs) {
     const e = m.stats.equipe; SUMK.forEach(k => { if (connu(e, k)) { tot[k] += e[k] || 0; nk[k]++; } });
     pts += e.pts; ptsAdv += e.ptsAdv;
-    if (e.poss != null) { nPoss++; ptsP += e.pts; ptsAdvP += e.ptsAdv; poss += e.poss || 0; possDef += e.possDef || e.poss || 0; }
+    // rendements : seulement les matchs dont les possessions sont connues et non nulles (un match à 0 possession ne gonfle pas le rendement)
+    if (e.poss) { nPoss++; ptsP += ptsRend(e); ptsAdvP += ptsAdvRend(e); poss += e.poss; possDef += e.possDef || e.poss; }
     if (e.ev != null) { nEv++; ev += e.ev; }
-    if (e.rdPct != null) rd.push(e.rdPct); if (e.roPct != null) ro.push(e.roPct); if (e.ptsJR != null) jr.push(e.ptsJR); if (e.pts2c != null) c2.push(e.pts2c);
+    if (e.rdPct != null) { const dn = denRD(e); if (dn) { rdN += e.rd; rdD += dn; } }
+    if (e.roPct != null) { const dn = denRO(e); if (dn) { roN += e.ro; roD += dn; } }
+    // part des encaissés sur jeu rapide / en 2e chance : mêmes matchs en haut et en bas de la division
+    if (e.ptsJR != null) { jr.push(e.ptsJR); advJR.push(ptsAdvRend(e)); } if (e.pts2c != null) { c2.push(e.pts2c); adv2c.push(ptsAdvRend(e)); }
+    // BG / PB : seulement les matchs où les deux sont connus
+    if (e.bg != null && e.pb != null) { bgS += e.bg; pbS += e.pb; }
     if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
   }
   const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
   // pour 100 possessions : seulement les matchs dont les possessions sont connues (marqués et stats offensives / possessions ;
-  // encaissés / possessions adverses)
-  const p100 = {}; { const sP = Z(), nP = Z(); let pO = 0, pD = 0, pM = 0, pA = 0, jrA = 0, c2A = 0, pDjr = 0, pDc2 = 0, evS = 0, pEv = 0;
+  // encaissés / possessions adverses) ; vidéo partielle : points et fautes de la partie filmée
+  const p100 = {}; { const sP = Z(), nP = Z(); let pO = 0, pD = 0, pM = 0, pA = 0, jrA = 0, c2A = 0, pDjr = 0, pDc2 = 0, evS = 0, pEv = 0, aJR = 0, a2c = 0;
     for (const m of matchs) { const e = m.stats.equipe; if (!e.poss) continue; const pd = e.possDef || e.poss;
-      SUMK.forEach(k => { if (connu(e, k)) { sP[k] += e[k] || 0; nP[k] += e.poss; } });
-      pO += e.poss; pD += pd; pM += e.pts; pA += e.ptsAdv;
-      if (e.ptsJR != null) { jrA += e.ptsJR; pDjr += pd; } if (e.pts2c != null) { c2A += e.pts2c; pDc2 += pd; } if (e.ev != null) { evS += e.ev; pEv += e.poss; } }
+      SUMK.forEach(k => { if (connu(e, k)) { sP[k] += (k === 'fp' ? fpRend(e) : e[k]) || 0; nP[k] += e.poss; } });
+      pO += e.poss; pD += pd; pM += ptsRend(e); pA += ptsAdvRend(e);
+      if (e.ptsJR != null) { jrA += e.ptsJR; aJR += ptsAdvRend(e); pDjr += pd; } if (e.pts2c != null) { c2A += e.pts2c; a2c += ptsAdvRend(e); pDc2 += pd; } if (e.ev != null) { evS += e.ev; pEv += e.poss; } }
     SUMK.forEach(k => p100[k] = nP[k] ? 100 * sP[k] / nP[k] : null);
-    p100.pts = pO ? 100 * pM / pO : null; p100.ptsAdv = pD ? 100 * pA / pD : null; p100.ptsJR = pDjr ? 100 * jrA / pDjr : null; p100.pts2c = pDc2 ? 100 * c2A / pDc2 : null; p100.ev = pEv ? 100 * evS / pEv : null; }
+    p100.pts = pO ? 100 * pM / pO : null; p100.ptsAdv = pD ? 100 * pA / pD : null; p100.ptsJR = pDjr ? 100 * jrA / pDjr : null; p100.pts2c = pDc2 ? 100 * c2A / pDc2 : null; p100.ev = pEv ? 100 * evS / pEv : null;
+    p100.ptsAdvJR = pDjr ? 100 * aJR / pDjr : null; p100.ptsAdv2c = pDc2 ? 100 * a2c / pDc2 : null; }
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   // pertes par possession : seulement sur les matchs où les deux sont connus
-  let pbP = 0; for (const m of matchs) { const e = m.stats.equipe; if (e.poss != null && e.pb != null) pbP += e.pb; }
+  let pbP = 0, pbD = 0; for (const m of matchs) { const e = m.stats.equipe; if (e.poss && e.pb != null) { pbP += e.pb; pbD += e.poss; } }
   return {
     n, nk, v, d, tot, avg, pts: n ? pts / n : 0, ptsAdv: n ? ptsAdv / n : 0, poss: nPoss ? poss / nPoss : (n ? null : 0),
     rendOff: poss ? ptsP / poss : null, rendDef: possDef ? ptsAdvP / possDef : null,
-    pbPoss: poss ? pbP / poss : null, bgPb: tot.pb ? tot.bg / tot.pb : null,
-    rdPct: mean(rd), roPct: mean(ro), ptsJR: mean(jr), pts2c: mean(c2), ev: nEv ? ev / nEv : (n ? null : 0), nEv, nPoss, nJR: jr.length, n2c: c2.length, p100
+    pbPoss: pbD ? pbP / pbD : null, bgPb: pbS ? bgS / pbS : null,
+    rdPct: rdD ? rdN / rdD : null, roPct: roD ? roN / roD : null, ptsJR: mean(jr), pts2c: mean(c2), ptsAdvJR: mean(advJR), ptsAdv2c: mean(adv2c),
+    ev: nEv ? ev / nEv : (n ? null : 0), nEv, nPoss, nJR: jr.length, n2c: c2.length, p100
   };
 }
 // cumul des formes de jeu / systèmes sur plusieurs matchs (ceux qui ont le détail des événements)
