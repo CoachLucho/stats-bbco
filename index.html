@@ -1118,6 +1118,7 @@ html.sombre .av-v{color:#b9a9a9}
 /* liste des événements : bande de catégorie lisible sur fond sombre */
 html.sombre .ev tr.r-att{background:linear-gradient(90deg,#5c5c5e 0,#5c5c5e 13%,#1d1d1f 31%)}html.sombre .ev tr.r-def{background:linear-gradient(90deg,#b8141b 0,#b8141b 13%,#1d1d1f 31%)}html.sombre .ev tr.r-reb{background:linear-gradient(90deg,#000 0,#000 13%,#1d1d1f 31%)}
 html.sombre .ev tr.r-att td:nth-child(-n+2){color:#fff}html.sombre .ev .cat.c-att::before{background:#d9d9d9;border-color:#d9d9d9}html.sombre #app .ev tr.r-att td.stk{background:#5c5c5e!important}html.sombre #app .ev tr.r-reb td.stk{background:#000!important}
+#app .n3-vf{display:inline-flex!important;width:auto;margin:0 0 0 5px!important;vertical-align:middle}#app .n3-vf .leg-b{width:20px!important;height:20px!important;min-width:20px;min-height:0;padding:0!important;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 13px/1 'Sans';letter-spacing:0;background:#b45309;border-color:#b45309;color:#fff}
 </style>
 <div id="splash"><img src="img/bbco.png" alt=""><div class="sp-t">Stats BBCO</div><div class="sp-c">Chargement…</div></div>
 <header><div class="btns-h"><button type="button" class="btn-vue" id="b-theme" title="Passer en mode sombre (choix gardé sur cet appareil)">Mode sombre</button><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button></div><div class="in">
@@ -1127,7 +1128,7 @@ html.sombre .ev tr.r-att td:nth-child(-n+2){color:#fff}html.sombre .ev .cat.c-at
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer" data-pas13>Comparer</a><a href="#vfc" data-vfc hidden>VFC</a><a href="#joueurs" data-u18 data-u13>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit data-pas13>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.5.4</span></footer>
+<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.5.5</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 (function () {

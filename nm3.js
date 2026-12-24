@@ -307,7 +307,7 @@ export function vMatchs() {
       const cv = couverture(m), t = m?.stats?.tot, go = m ? ` style="cursor:pointer" data-go="n-${esc(m.id)}"` : '';
       const det = [t && t.poss ? `${t.poss} poss. · ${f2(ratio(t.pts, t.poss))} pt / poss.` : '', m && aIndiv(m) && cv.k !== 'j' ? '+ stats joueurs' : ''].filter(Boolean).join(' · ');
       const act = !m || !aPoss(m) && !m.parPlay ? (ed ? `<button class="mini" data-act="n3imp" data-id="${esc(c.id)}">Importer</button>${m ? '' : ` <button class="mini ghost" data-go="n-${esc(c.id)}">Stats joueurs</button>`}${c.date === a ? ` <button class="mini" data-go="n-${esc(c.id)}">Direct</button>` : ''}` : '') : m.stats.sans.length ? `<span class="pill">${m.stats.sans.length} sans cinq</span>` : '';
-      const aT = m && peutDecider() && aTraiterN3(m).length ? ` <span class="pill or" title="Temps de jeu de la feuille hors bornes : à décider">À traiter</span>` : '';
+      const aT = m && peutDecider() && aTraiterN3(m).length ? ` <span class="pill or" title="Temps de jeu ou joueur à vérifier">À traiter</span>` : '';
       return `<tr class="cv-${cv.k}${cv.k === 'r' ? ' manque' : ''}"${go}>${titre}<td class="cov-c">${pillCouv(cv, false)}<div class="mut cov-d">${esc(cv.det)}${det ? ' · ' + det : ''}</div></td><td class="cov-a">${act}${aT}</td></tr>`;
     }
     return `<tr class="avenir">${titre}<td>${c === prochain ? '<span class="pill">Prochain match</span>' : '<span class="mut">À venir</span>'}</td><td></td></tr>`;
@@ -472,10 +472,11 @@ function joueursHtml(m) {
       return `<tr><td class="g">${nomJ(j)}</td>${IND.map(([k]) => `<td><input inputmode="numeric" data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${k === 'sec' ? mmss(x.sec) : x[k] ?? ''}"${k === 'sec' ? ' placeholder="mm:ss"' : ''}></td>`).join('')}${INDR.map(([k]) => `<td><input data-n3ind="${k}" data-id="${esc(m.id)}" data-j="${esc(j.id)}" value="${fr(x, k)}" placeholder="–"></td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
     <p class="mut" style="margin-bottom:0">Source : <input data-n3ind="src" data-id="${esc(m.id)}" value="${esc(m.indivSrc || '')}" placeholder="ex. Instagram du club" style="width:280px"></p></div>`;
   const L = J.filter(j => I[j.id]).map(j => ({ j, x: I[j.id] })).sort((a, b) => (b.x.pts ?? -1) - (a.x.pts ?? -1) || (statInd(b.x, 'ev') ?? -1) - (statInd(a.x, 'ev') ?? -1));
+  const Vf = peutDecider() ? verifsN3(m) : {};
   const cols = [...IND, ...INDR].filter(([k]) => L.some(({ x }) => x[k] != null || x[k + 'a'] != null || x[k + 'm'] != null));
   const best = Object.fromEntries(IND.filter(([k]) => !SANS_COULEUR.includes(k)).map(([k]) => [k, Math.max(...L.map(({ x }) => statInd(x, k) ?? -1))]));
   return `${ed ? btnFeuille(m) : ''}<div class="row" style="margin-bottom:8px"><p class="mut grow" style="margin:0">${TELN() ? `${L.length} joueurs${m.indivSrc ? ' · ' + esc(m.indivSrc) : ''}` : `${L.length} joueur(s)${m.indivSrc ? ' · source : ' + esc(m.indivSrc) : ''} · une case vide = stat non communiquée.`}</p>${ed ? `<button class="mini ghost" data-act="n3indEd" data-id="${esc(m.id)}">Modifier</button>` : ''}</div>
-  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(({ j, x }) => `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}</td>${cols.map(([k]) => { const r = INDR.some(y => y[0] === k); const v = r ? fr(x, k) : valInd(k, statInd(x, k)); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null || v === '' ? '<span class="mut">–</span>' : !r && L.length > 1 && v === best[k] && v > 0 ? `<span class="xb best">${v}</span>` : v}${r && x[k + 'a'] ? ` <small class="mut">${pcT(x[k + 'm'] || 0, x[k + 'a'])}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${cols.some(([k]) => k === 'ev') ? `<p class="mut leg-ext">${LEG_ER}</p>` : ''}`;
+  <div class="deco scroll serre n3-t"><table><thead><tr><th class="g">Joueur</th>${cols.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(({ j, x }) => `<tr><td class="nom">${esc(j.prenom)} ${esc(j.nom || '')}${Vf[j.id] ? ` <span class="leg-w n3-vf"><button class="leg-b" type="button" aria-label="À vérifier">!</button><span hidden><b>À vérifier</b><br>${esc(Vf[j.id])}</span></span>` : ''}</td>${cols.map(([k]) => { const r = INDR.some(y => y[0] === k); const v = r ? fr(x, k) : valInd(k, statInd(x, k)); return `<td class="${k === 'pts' || k === 'ev' ? 'big' : ''}">${v == null || v === '' ? '<span class="mut">–</span>' : !r && L.length > 1 && v === best[k] && v > 0 ? `<span class="xb best">${v}</span>` : v}${r && x[k + 'a'] ? ` <small class="mut">${pcT(x[k + 'm'] || 0, x[k + 'a'])}</small>` : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>${cols.some(([k]) => k === 'ev') ? `<p class="mut leg-ext">${LEG_ER}</p>` : ''}`;
 }
 // ---------- feuille de match et résumé e-Marque (même lecture que les U18) ----------
 export async function importerFeuille(id, files, lu = null) {
@@ -547,13 +548,17 @@ function appliquerMinutes(m, avant) {
 export function aTraiterN3(m) {
   const f = m && m.minutesFeuille, out = [];
   if (f && f.total && !f.ok && !m.minutesChoix) { const [a, b] = bornesN3(f); out.push({ k: 'minutes', msg: `Temps de jeu hors bornes${m.feuille ? ' sur la feuille de match' : ''} : total ${mmss(f.total)} (attendu entre ${mmss(a)} et ${mmss(b)})` }); }
+  // ligne d'un joueur à vérifier : signalée par le fichier de stats (note), jusqu'à « C'est bon » ; une note différente rouvre la tâche
+  for (const [j, msg] of Object.entries(verifsN3(m))) out.push({ k: 'verif', j, msg });
   return out;
 }
+const verifsN3 = m => Object.fromEntries(Object.entries(m?.verifs || {}).filter(([j, t]) => t && jN(j) && m.verifsOK?.[j] !== t));
 export const nbATraiter = () => MS().filter(m => aTraiterN3(m).length).length;
 const peutDecider = () => H.canEdit() || H.peut('csvNM3');
 function traiterHtml(m) {
-  const f = m.minutesFeuille, L = aTraiterN3(m), I = m.indiv || {}, sec = secMin(m), ps = propStats(m), prisS = m.minutesChoix === 'stats' && m.minutesStats, mn = id => sec[id] ?? (prisS ? null : I[id]?.sec), att = f?.attendu ?? 12000, [a, b] = bornesN3({ attendu: att, tol: f?.tol });
-  let h = L.length ? '' : '<div class="issue ok">Rien à traiter sur ce match.</div>';
+  const f = m.minutesFeuille, T = aTraiterN3(m), L = T.filter(x => x.k === 'minutes'), Vf = T.filter(x => x.k === 'verif'), I = m.indiv || {}, sec = secMin(m), ps = propStats(m), prisS = m.minutesChoix === 'stats' && m.minutesStats, mn = id => sec[id] ?? (prisS ? null : I[id]?.sec), att = f?.attendu ?? 12000, [a, b] = bornesN3({ attendu: att, tol: f?.tol });
+  let h = T.length ? '' : '<div class="issue ok">Rien à traiter sur ce match.</div>';
+  if (Vf.length) h += `<div class="card"><h3>Joueur${Vf.length > 1 ? 's' : ''} à vérifier <span class="pill">${Vf.length}</span></h3>${Vf.map(x => `<div class="issue bad" style="margin:10px 0 0"><b>${esc(jN(x.j).prenom)} ${esc(jN(x.j).nom || '')}</b><br>${esc(x.msg)}${peutDecider() ? `<div class="row" style="margin-top:8px"><button class="mini" data-act="n3verifOK" data-id="${esc(m.id)}" data-j="${esc(x.j)}">C’est bon</button></div>` : ''}</div>`).join('')}</div>`;
   const J = N().joueurs.filter(j => I[j.id] || sec[j.id] != null).sort((x, y) => (x.num ?? 999) - (y.num ?? 999)), tot = J.reduce((s, j) => s + (mn(j.id) || 0), 0), hors = f?.total && !f.ok, ok = minutesOKN3(m);
   h += `<div class="card"><h3>Temps de jeu${L.length ? ' <span class="pill">1</span>' : ''}</h3>${L.length ? `<div class="issue bad" style="margin:10px 0">${L.map(x => esc(x.msg)).join('<br>')}</div>` : ''}
     <p class="mut">${!f?.total && !tot ? 'Aucune minute connue pour ce match.' : prisS ? `Minutes des stats retenues dans le suivi (feuille de match : ${mmss(f?.total)}, hors bornes).` : ok || (!f && tot) ? 'Minutes retenues dans le suivi.' : 'Minutes non retenues pour l’instant.'} Bornes acceptées : ${mmss(a)} à ${mmss(b)}${att > 12000 ? ' (prolongation comprise)' : ''}.</p>
@@ -715,7 +720,7 @@ function enregistrer(d, seul = true) {
   const hist = [...(F ? av.imports || [] : []), { fichier: d.fichier, jour: auj(), heure, actions: events.length, nouveaux: F ? F.nouveaux : events.length, corriges: F ? F.corriges : 0, mode: F ? F.mode : 'nouveau' }].slice(-30);
   const m = { id: c.id, saison: av.saison || saison(), journee: c.journee, date: c.date, adversaire: c.adversaire, domicile: c.domicile, score: av.score || c.score || null, fichier: d.fichier, importe: auj(), cols, events, acr, cinqs: cinqsDepuis(tagsCinq, acr), imports: hist, ...(d.direct || av.enCours && F ? { enCours: true, maj: heure } : {}), ...(av.indiv ? { indiv: av.indiv, indivSrc: av.indivSrc || '' } : {}), ...(av.partiel ? { partiel: av.partiel } : {}),
     // feuille de match et décisions déjà prises (temps de jeu) : gardées quand le CSV est réimporté
-    ...Object.fromEntries(['feuille', 'qt', 'fautesAdv', 'fautesNous', 'minutesFeuille', 'minutesStats', 'minutesChoix'].filter(k => av[k] != null).map(k => [k, av[k]])) };
+    ...Object.fromEntries(['feuille', 'qt', 'fautesAdv', 'fautesNous', 'minutesFeuille', 'minutesStats', 'minutesChoix', 'verifs', 'verifsOK'].filter(k => av[k] != null).map(k => [k, av[k]])) };
   H.ecrire('nm3_matchs/' + m.id, m); m.stats = statsMatch(m); n.fusion = null;
   const i = n.matchs.findIndex(x => x.id === m.id); if (i >= 0) n.matchs[i] = m; else n.matchs.push(m);
   n.lot = (n.lot || []).filter(x => x.uid !== d.uid); n.cur = null;
@@ -886,7 +891,10 @@ export function completerJoueurs(d) {
     let m = n.matchs.find(x => x.id === q.id); if (!m) { const c = n.cal.find(x => x.id === q.id); if (c) { m = nouveauMatch(c); n.matchs.push(m); } }
     if (!m || (q.date && m.date && q.date !== m.date)) { rate.push(q.id); continue; }
     const I = m.indiv = { ...(m.indiv || {}) };
-    for (const [id, y] of Object.entries(q.joueurs || {})) { if (!jN(id)) { rate.push(`${q.id} ${id}`); continue; } const x = { ...(I[id] || {}) }; for (const [k, v] of Object.entries(y)) if (CL.has(k) && Number.isFinite(v) && k !== 'sec' && !(m.feuille && ['pts', 'fte'].includes(k) && x[k] != null)) x[k] = v; I[id] = x; }
+    for (const [id, y] of Object.entries(q.joueurs || {})) { if (!jN(id)) { rate.push(`${q.id} ${id}`); continue; } const x = { ...(I[id] || {}) }; for (const [k, v] of Object.entries(y)) if (CL.has(k) && Number.isFinite(v) && k !== 'sec' && !(m.feuille && ['pts', 'fte'].includes(k) && x[k] != null)) x[k] = v; I[id] = x;
+      // note du fichier sur ce joueur (ligne déduite, stats manquantes…) : tâche dans « À traiter »
+      const nt = typeof y.note === 'string' ? y.note.trim().slice(0, 400) : '', V = { ...(m.verifs || {}) }; if (nt) V[id] = nt; else delete V[id];
+      if (Object.keys(V).length) m.verifs = V; else delete m.verifs; }
     // minutes : gardées à part et contrôlées comme celles d'une feuille e-Marque (bornes, décision dans « À traiter ») ; la feuille e-Marque et les minutes saisies à la main passent avant
     const sec = Object.fromEntries(Object.entries(q.joueurs || {}).filter(([id, y]) => jN(id) && y.sec != null).map(([id, y]) => [id, y.sec])), total = Object.values(sec).reduce((a, b) => a + b, 0);
     if (total) { const avant = m.minutesFeuille, attendu = 12000 + 1500 * (q.prol || 0), tol = (H.st.cfg?.tolMin ?? 10) * 60, T = { total, attendu, tol, ok: Math.abs(total - attendu) <= tol, sec }; m.minutesStats = { ...T };
@@ -920,6 +928,7 @@ export function clic(d) {
     case 'n3minSauve': { const m = n.matchs.find(x => x.id === d.id); if (m && peutDecider()) minutesManuelles(m); return true; }
     case 'n3minChoix': { const m = n.matchs.find(x => x.id === d.id); if (!m || !peutDecider()) return true; const avant = m.minutesFeuille && { ...m.minutesFeuille };
       m.minutesChoix = d.k; appliquerMinutes(m, avant); m.stats = statsMatch(m); sauveMatch(m); H.toast(d.k === 'stats' ? 'Temps de jeu des stats retenus' : d.k === 'compter' ? 'Minutes comptées' : 'Minutes non comptées'); H.render(); return true; }
+    case 'n3verifOK': { const m = n.matchs.find(x => x.id === d.id); if (!m || !peutDecider() || !m.verifs?.[d.j]) return true; m.verifsOK = { ...(m.verifsOK || {}), [d.j]: m.verifs[d.j] }; m.stats = statsMatch(m); sauveMatch(m); H.toast('Joueur vérifié'); H.render(); return true; }
     case 'n3cv': n.tab.cV = d.k; H.render(); return true;
     case 'n3sp': n.tab.sP = d.k; H.render(); return true;
     case 'n3pre': n[d.s ? 'cmp' + d.s : 'sel'] = preset(d.k); H.render(); return true;
