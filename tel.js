@@ -10,7 +10,7 @@ function lienNav(k) { return document.querySelector(`#nav a[href="#${k}"]`); }
 function badge(a) { const b = a?.querySelector('.badge'); return b ? `<span class="tb-badge">${b.textContent}</span>` : ''; }
 export function majTel() {
   document.documentElement.classList.toggle('tel', TEL());
-  document.documentElement.classList.toggle('tel-m', TEL() && /^#[mn]-/.test(location.hash));
+  document.documentElement.classList.toggle('tel-m', TEL() && /^#[mno]-/.test(location.hash));
   // bouton rond « + » dans l'en-tête : importer un match (si la personne en a le droit)
   const imp = lienNav('import'), hin = document.querySelector('header .in');
   let pl = document.getElementById('t-imp');

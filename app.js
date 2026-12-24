@@ -491,7 +491,7 @@ const chargerEmarque = async () => E || (E = await import('./emarque.js'));
 const chargerCal = async () => CAL || (CAL = await import('./calffbb.js'));
 (f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500))(() => { chargerEnt().catch(e => console.warn('entrainement.js', e)); chargerEmarque().catch(() => { }); chargerCal().catch(() => { }); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estU13()) O13.lireScores(); });
-O13.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate });
+O13.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate, partagerImages: L => imagesSansZip(L, 'U13M Espoir') }, { toast });
 N3.init({ st, saison: () => saisonActive(), lirePdfs: f => lirePdfs(f), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
@@ -551,7 +551,7 @@ function renderInner() {
   // on attend les données principales pour dessiner la page une seule fois (sinon elle « saute » à chaque paquet reçu)
   if (!st.attenteMax) st.attenteMax = Date.now() + 5000;
   if (!st.loaded.m || (!(st.loaded.j && st.loaded.cfg && st.loaded.c) && Date.now() < st.attenteMax)) { setTimeout(sched, 600); app.innerHTML = '<p class="mut">Chargement des données…</p>'; return; }
-  if (estU13()) { const V = { matchs: O13.vMatchs, joueurs: O13.vJoueurs, saison: O13.vTIC, o: O13.vMatch, compte: vCompte }; app.innerHTML = (V[v] || O13.vMatchs)(id); return; }
+  if (estU13()) { const V = { matchs: O13.vMatchs, joueurs: O13.vJoueurs, saison: O13.vTIC, o: O13.vMatch, compte: vCompte }; app.innerHTML = (V[v] || O13.vMatchs)(id); O13.apres(v, id); return; }
   if (estNM3()) { const V = { matchs: N3.vMatchs, import: N3.vImport, saison: N3.vSaison, comparer: N3.vComparer, reglages: vReglages, compte: vCompte, n: N3.vMatch, ...(voitVfc() ? { vfc: () => VFC ? VFC.vVfc() : (chargerVfc().then(() => render(), e => { console.warn(e); toast('Onglet VFC indisponible : rechargez la page'); }), '<p class="mut">Chargement…</p>') } : {}) };
     const v3 = (v === 'reglages' && !canEdit()) || (v === 'import' && !peut('csvNM3')) || ongletCache(v) ? premierOnglet() : v;
     app.innerHTML = (V[v3] || V[premierOnglet()] || N3.vMatchs)(id); return; }
@@ -3493,7 +3493,7 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const d = b.dataset;
   if (d.act.startsWith('n3') && N3.clic(d)) return;
   if (VFC && d.act.startsWith('vfc') && VFC.clic(d)) return;
-  if (d.act.startsWith('o13') && O13.clic(d)) return;
+  if (d.act.startsWith('o13') && O13.clic(d, b, ev)) return;
   if (ENT && d.act.startsWith('ent') && ENT.clic(d)) return;
   if (d.act.startsWith('acc') && ACC.clic(d)) return;
   switch (d.act) {

@@ -204,6 +204,7 @@ export function apresRendu(app) {
   plier(app); tableauxTel(app); clavier(app);
   let n = 0;
   for (const t of app.querySelectorAll('table')) {
+    if (t.matches('.os-j')) continue; // tableaux U13M : leur propre tri
     if (triable(t)) {
       const sig = [...t.tHead.rows[0].cells].map(c => c.textContent.trim()).join('|');
       t.dataset.trik = (n++) + '|' + sig; t.classList.add('tri-ok'); appliquer(t);

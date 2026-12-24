@@ -1,8 +1,10 @@
 // ===== U13M Espoir (sélection de l'Oise) : troisième équipe, à la charte Oise Basketball =====
 // Trois pages : Matchs, Joueurs, TIC (la saison). Données à part : o13_matchs et o13_joueurs.
-// Les statistiques seront ajoutées plus tard (différentes des deux autres équipes).
+// Statistiques : dnk.js (lecture du fichier Donkidunk), oicalc.js (calculs), oivues.js (écrans et images).
+import * as V from './oivues.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
-export function init(h) { H = h; }
+export function init(h, outils) { H = h; V.init(h, outils);
+  document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
 
 const n = v => { const x = parseInt(v, 10); return isNaN(x) ? null : x; };
 // ----- programme du TIC U13 zone Nord (garçons, Oise = poule B), d'après le planning officiel -----
@@ -52,6 +54,10 @@ const prevu = (k, avant) => { const [j, heure, g, etape, adv, det] = PROG[k], au
   const mien = d?.adversaire && d.adversaire !== gen ? d.adversaire : '', sais = d?.nous != null && d?.eux != null;
   return { id: idT(k), date: `2026-12-${j}`, heure, lieu: `Gymnase ${g}, ${G[g]}`, tournoi: TOURNOI, ...(d || {}), adversaire: mien || nom || gen,
     nous: sais ? d.nous : off ? off[cote] : null, eux: sais ? d.eux : off ? off[1 - cote] : null, p: { k, etape, det: mien || nom ? '' : det || '', off: !sais && !!off, auto: !mien } }; };
+// match à enregistrer : un score ou un adversaire officiel n'est pas recopié, il suivra une correction de l'organisateur
+function garder(m) { const { p, ...y } = m; if (p?.off) y.nous = y.eux = null; if (p?.auto) y.adversaire = ''; y.saison = y.saison || SAISON; D().matchs = [...D().matchs.filter(z => z.id !== y.id), y]; H.ecrire('o13_matchs/' + y.id, y); }
+// après l'affichage d'une page : images à dessiner
+export function apres(v, id) { const m = v === 'o' ? tous().find(x => x.id === id) : null; if (m ? V.aStats(m) : v === 'saison') V.dessiner(m, tous()); }
 const joue = m => m.nous != null && m.eux != null;
 const issue = m => !joue(m) ? '' : m.nous > m.eux ? 'v' : m.nous < m.eux ? 'd' : 'n';
 const parDate = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.heure || '').localeCompare(b.heure || '');
@@ -91,9 +97,8 @@ function bandeau(M) {
   const J = M.filter(joue), v = J.filter(m => issue(m) === 'v').length, d = J.filter(m => issue(m) === 'd').length;
   return `<div class="oi-r"><div><p>Bilan</p><b><i>${v}V</i> ${d}D</b></div><div><p>Pts marqués</p><b>${moy(J, m => m.nous)}</b></div><div><p>Pts encaissés</p><b>${moy(J, m => m.eux)}</b></div></div>`;
 }
-const ligne = m => `<a class="oi-m ${issue(m)}" href="#o-${H.esc(m.id)}"><span class="dt">${H.esc(m.date ? jour(m.date) : '–')}<small>${H.esc(sem(m.date))}</small></span><span class="ad"><b>${H.esc(m.adversaire || 'Adversaire ?')}</b><small>${H.esc([h_(m.heure), m.lieu].filter(Boolean).join(' · '))}${m.p ? `<br>${H.esc([m.p.etape, m.p.det].filter(Boolean).join(' · '))}` : ''}</small></span><span class="sc">${joue(m) ? `<i>${+m.nous}</i> - ${+m.eux}<small>${{ v: 'Victoire', d: 'Défaite', n: 'Égalité' }[issue(m)]}</small>` : '<small>à venir</small>'}</span></a>`;
+const ligne = m => `<a class="oi-m ${issue(m)}" href="#o-${H.esc(m.id)}"><span class="dt">${H.esc(m.date ? jour(m.date) : '–')}<small>${H.esc(sem(m.date))}</small></span><span class="ad"><b>${H.esc(m.adversaire || 'Adversaire ?')}</b><small>${H.esc([h_(m.heure), m.lieu].filter(Boolean).join(' · '))}${m.p ? `<br>${H.esc([m.p.etape, m.p.det].filter(Boolean).join(' · '))}` : ''}</small></span><span class="sc">${joue(m) ? `<i>${+m.nous}</i> - ${+m.eux}<small>${{ v: 'Victoire', d: 'Défaite', n: 'Égalité' }[issue(m)]}</small>` : V.aStats(m) ? (([a, b]) => `<i>${a}</i> - ${b}<small>points notés</small>`)(V.ptsNotes(m)) : '<small>à venir</small>'}</span></a>`;
 const vide = (t, p) => `<div class="oi-v"><b>${t}</b><p>${p}</p></div>`;
-const statsPlusTard = () => vide('Statistiques', 'Elles s’afficheront ici une fois leur liste définie.');
 export function vMatchs() {
   const T = parcours(), vus = new Set(T.map(m => m.id)), M = D().matchs.filter(m => !vus.has(m.id)).sort(parDate), g = [...new Set(M.map(m => m.tournoi || ''))];
   const lundi = T.slice(0, 2), suite = T.slice(2), tic = `<div class="oi-g">${TOURNOI} · poule B</div>${lundi.map(ligne).join('')}${rang().r ? '' : aVoir()}${carteRang()}${suite.length ? `<div class="oi-g">${rang().r === 3 ? 'Places 9 à 12' : 'Phase finale'}</div>${suite.map(ligne).join('')}${aVoir()}` : ''}`;
@@ -101,8 +106,9 @@ export function vMatchs() {
 }
 export function vMatch(id) {
   const m = tous().find(x => x.id === id); if (!m) return vMatchs();
-  return `<div class="oi-t"><a href="#matchs">‹ Matchs</a><div class="l"><b>U13M Espoir</b><span>${joue(m) ? `<i>${+m.nous}</i> - ${+m.eux}` : 'à venir'}</span><b>${H.esc(m.adversaire || 'Adversaire ?')}</b></div><p>${H.esc([m.p ? m.p.etape : m.tournoi, m.date ? H.frDate(m.date) : '', h_(m.heure), m.lieu].filter(Boolean).join(' · '))}</p></div>` + statsPlusTard()
-    + (H.canEdit() ? `<div class="row" style="gap:8px;margin-top:14px"><button class="oi-b mini" data-act="o13m" data-id="${H.esc(m.id)}">Modifier</button>${m.p && !doc(m.p.k) ? '' : `<button class="oi-b ghost mini" data-act="o13mx" data-id="${H.esc(m.id)}">${m.p ? 'Effacer la saisie' : 'Supprimer'}</button>`}</div>` : '');
+  const st = V.aStats(m), sc = joue(m) ? [+m.nous, +m.eux] : st ? V.ptsNotes(m) : null, e = joue(m) && sc[0] - sc[1], fin = !sc ? '' : !joue(m) ? 'points notés' : e ? `${e > 0 ? 'Victoire +' : 'Défaite −'}${Math.abs(e)}` : 'Égalité';
+  const infos = H.canEdit() ? `<div class="row" style="gap:8px;margin-top:14px"><button class="oi-b mini" data-act="o13m" data-id="${H.esc(m.id)}">Modifier le match</button>${m.p && !doc(m.p.k) ? '' : `<button class="oi-b ghost mini" data-act="o13mx" data-id="${H.esc(m.id)}">${m.p ? 'Effacer la saisie' : 'Supprimer'}</button>`}</div>` : '';
+  return `<div class="oi-t"><a href="#matchs" aria-label="Retour aux matchs"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>${H.esc([m.p ? m.p.etape : m.tournoi, m.date ? `${sem(m.date).slice(0, 3)}. ${jour(m.date)}` : '', h_(m.heure), m.lieu].filter(Boolean).join(' · '))}</span></a><div class="l"><b>Oise</b><span>${sc ? `<i>${sc[0]}</i> - ${sc[1]}<small>${fin}</small>` : 'à venir'}</span><b>${H.esc(m.adversaire || 'Adversaire ?')}</b></div>${st ? V.mitemps(m) : ''}</div>` + V.vStats(m, infos);
 }
 export function vJoueurs() {
   const J = [...D().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
@@ -115,7 +121,8 @@ export function vTIC() {
   const quart = (r, k, [d, c]) => `<div class="oi-a"><h4>${r} de poule</h4>${bout(k, 'Quart de finale')}<div class="f"><i>Si victoire</i>${bout(d, 'Demi-finale')}<div class="g">${bout(60, 'Finale', 'or')}${bout(58, '3e place')}</div></div><div class="f"><i>Si défaite</i>${bout(c, 'Places 5 à 8')}<div class="g">${bout(54, '5e place')}${bout(56, '7e place')}</div></div></div>`;
   const chemins = `<div class="oi-as">${quart('1er', 26, [44, 38])}${quart('2e', 25, [43, 37])}<div class="oi-a"><h4>3e de poule</h4>${[[29, 'Contre le 3e A'], [47, 'Contre le 3e D'], [52, 'Contre le 3e C']].map(([k, l]) => bout(k, l)).join('')}<p>Places 9 à 12, selon le classement de ces 3 matchs.</p></div></div>`;
   const poules = `<div class="oi-ps">${Object.entries(POULES).map(([k, L]) => `<div class="${k === 'B' ? 'on' : ''}"><b>Poule ${k}</b>${ordre(k, L).map(x => `<span${x === 'Oise' ? ' class="o"' : ''}>${x}${joues(k) ? `<em>${bilanPoule(k)[x].v}V ${bilanPoule(k)[x].d}D</em>` : ''}</span>`).join('')}</div>`).join('')}</div>`;
-  return `<div class="oi-h"><h2>TIC<small>Zone Nord · 28 au 30 décembre 2026</small></h2></div>${majTxt()}${bandeau(M)}<div class="oi-g">Résultats</div>${M.filter(joue).map(ligne).join('') || vide('Aucun match joué', 'Le bilan se remplit avec les scores des matchs.')}<div class="oi-g">Chemin selon le classement</div>${chemins}<div class="oi-g">Poules garçons</div>${poules}<div class="oi-g">Statistiques</div>${statsPlusTard()}`;
+  const tournoi = `<div class="oi-g">Résultats</div>${M.filter(joue).map(ligne).join('') || vide('Aucun match joué', 'Le bilan se remplit avec les scores des matchs.')}<div class="oi-g">Chemin selon le classement</div>${chemins}<div class="oi-g">Poules garçons</div>${poules}`;
+  return `<div class="oi-h"><h2>TIC<small>Zone Nord · 28 au 30 décembre 2026</small></h2></div>${majTxt()}${bandeau(M)}${V.vCumul(M, tournoi)}`;
 }
 function fenetre(titre, champs, coll, x) {
   const dlg = document.getElementById('dlg');
@@ -131,12 +138,17 @@ function fenetre(titre, champs, coll, x) {
     D()[coll] = [...D()[coll].filter(z => z.id !== y.id), y]; H.ecrire(`o13_${coll}/${y.id}`, y); dlg.close(); H.render(); };
   dlg.showModal();
 }
-export function clic(d) {
+export function clic(d, el, ev) {
+  if (el?.classList.contains('t-voile') && ev.target.closest('.t-volet')) return true; // toucher le fond du volet ne le ferme pas
+  // réglages d'affichage des statistiques : pour tous ceux qui voient l'équipe
+  if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; t[d.k] = d.v; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
+  if (d.act === 'o13im') { H.partagerImages([...document.querySelectorAll('canvas[data-o13]')]); return true; }
   if (!H.canEdit()) return true;
-  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
+  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
+  else if (d.act === 'o13ok') { const m = tous().find(x => x.id === d.id); if (m) { garder({ ...m, normal: d.c ? { ...m.normal, [d.c]: 1 } : {} }); H.render(); } }
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
-  else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
+  else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match (score et statistiques) ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
   return true;
 }
 // habillage : logo, titres, couleur de la barre du téléphone et polices Barlow (libres, proches de la DIN 1451 du comité)
