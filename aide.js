@@ -6,13 +6,14 @@ import { esc } from './outils.js';
 
 // ---------- explications des calculs : [titre, calcul, ce que ça montre] ----------
 const D = {
-  eval: ['Éval (évaluation)', 'Points + fautes provoquées + rebonds offensifs + rebonds défensifs + ballons gagnés − balles perdues − tirs ratés (2 et 3 pts) − lancers francs ratés.', 'La contribution globale en un seul chiffre : ce qui aide l’équipe compte en plus, ce qui la pénalise compte en moins. Plus c’est haut, mieux c’est.'],
+  eval: ['Éval (évaluation)', 'Points + rebonds offensifs + rebonds défensifs + ballons gagnés − balles perdues − tirs ratés (2 et 3 pts) − lancers francs ratés. Les fautes, commises ou provoquées, ne comptent pas.', 'La contribution globale en un seul chiffre : ce qui aide l’équipe compte en plus, ce qui la pénalise compte en moins. Plus c’est haut, mieux c’est.'],
+  er: ['ER · Efficiency Rating', 'L’éval + passes décisives + contres. Remplace « Éval » dès que les passes et les contres sont tagués.', 'La contribution globale en un seul chiffre, passes et contres compris.'],
   poss: ['Possessions', 'Nombre d’attaques notées dans Donkidunk (une action « Attaque » = une possession).', 'Le nombre de fois où l’équipe a eu le ballon. Sert de base aux calculs « par possession ».'],
   rendOff: ['Rendement offensif', 'Points marqués ÷ possessions. Vidéo partielle : seulement les points notés sur les quart-temps filmés, comme les possessions (le score affiché reste le score officiel). Saison : total des points ÷ total des possessions, sur les matchs dont les possessions sont connues.', 'Combien l’équipe marque en moyenne à chaque attaque. 1,00 = 100 points pour 100 attaques.'],
   rendDef: ['Rendement défensif', 'Points encaissés ÷ possessions de l’adversaire. Vidéo partielle : seulement les points encaissés notés sur les quart-temps filmés. Saison : totaux, comme le rendement offensif.', 'Combien l’adversaire marque à chaque attaque. Plus c’est bas, meilleure est la défense.'],
   rd: ['Rebonds défensifs (%)', 'Nos rebonds défensifs ÷ (nos rebonds défensifs + rebonds offensifs de l’adversaire). Saison : totaux de la période (pas la moyenne des % de chaque match).', 'La part des tirs ratés par l’adversaire que l’équipe récupère.'],
   ro: ['Rebonds offensifs (%)', 'Nos rebonds offensifs ÷ nos rebonds possibles : tirs ratés (2 et 3 pts) + derniers lancers francs ratés d’une série (un rebond pris après un lancer franc raté compte). Saison : totaux de la période.', 'La part de nos tirs ratés que l’équipe reprend.'],
-  bgpb: ['Rendement BG / PB', 'Ballons gagnés ÷ balles perdues. Saison : totaux des matchs où les deux sont connus.', '1,00 = autant de ballons gagnés que perdus. Au-dessus de 1, l’équipe gagne plus de ballons qu’elle n’en perd.'],
+  bgpb: ['Rendement BG / TO', 'Ballons gagnés ÷ balles perdues. Saison : totaux des matchs où les deux sont connus.', '1,00 = autant de ballons gagnés que perdus. Au-dessus de 1, l’équipe gagne plus de ballons qu’elle n’en perd.'],
   pbPoss: ['Balles perdues par possession', 'Balles perdues ÷ possessions (saison : matchs où les deux sont connus).', 'La part des attaques qui se terminent par une perte de balle (0,20 = une attaque sur cinq).'],
   fp: ['Fautes provoquées', 'Équipe : fautes de l’adversaire sur la feuille de match. Joueur : tag « Faute » ou lancers francs obtenus sur nos attaques (une par action), plus les ballons gagnés de type « Faute offensive ».', 'L’agressivité vers le panier : chaque faute provoquée rapproche l’adversaire des pénalités.'],
   jro: ['Marqués en jeu rapide', 'Points marqués sur les attaques « Transition » et « Surnombre ». Sa part : par rapport aux points marqués des mêmes matchs (vidéo partielle : de la partie filmée).', 'Ce que rapporte le jeu rapide, et sa part dans les points marqués.'],
@@ -21,26 +22,27 @@ const D = {
   pct: ['Pourcentage aux tirs', 'Tirs réussis ÷ tirs tentés.', 'L’adresse. Calculé seulement si les tentatives sont connues.'],
   min: ['Minutes', 'Temps de jeu tiré de la feuille de match e-Marque.', 'Le temps passé sur le terrain.'],
   ppp: ['Points par possession', 'Points marqués ÷ possessions notées.', 'L’efficacité de l’attaque : 1,00 = 1 point par attaque en moyenne.'],
-  topp: ['PB / poss. · balles perdues par possession', 'Balles perdues ÷ possessions notées. NM3 : seulement les possessions des matchs où le détail est noté (les matchs « plays seulement » ne comptent pas).', 'La part des attaques perdues : plus c’est bas, mieux c’est.'],
+  topp: ['TO / poss. · balles perdues par possession', 'Balles perdues ÷ possessions notées. NM3 : seulement les possessions des matchs où le détail est noté (les matchs « plays seulement » ne comptent pas).', 'La part des attaques perdues : plus c’est bas, mieux c’est.'],
   fpp: ['Fautes provoquées par possession', 'Fautes provoquées ÷ possessions des matchs où le détail des possessions est noté (les matchs « plays seulement » ne comptent pas, ni dans les fautes ni dans les possessions).', 'Avec quelle fréquence l’attaque provoque une faute.'],
   avec: ['Avec / sans chaque joueur', 'Points par possession quand le joueur est sur le terrain, moins points par possession quand il n’y est pas (seulement les possessions où le cinq est noté). Couleur seulement si les deux côtés ont au moins N possessions.', 'L’effet du joueur sur l’efficacité de l’attaque. Ce n’est que l’attaque (la défense n’est pas notée) et seulement les possessions notées : à lire sur plusieurs matchs, pas sur un seul.'],
   poss3: ['% poss.', 'Part des possessions du tableau (ligne principale), ou de sa ligne principale (sous-ligne).', 'Ce qui a été le plus joué.'],
   ro1: ['RO · rebonds offensifs', 'Rebonds pris sur nos tirs ratés.', ''], rd1: ['RD · rebonds défensifs', 'Rebonds pris sur les tirs ratés de l’adversaire.', ''],
-  bg1: ['BG · ballons gagnés', 'Interceptions et pertes de balle provoquées chez l’adversaire.', ''], pb1: ['PB · balles perdues', 'Ballons perdus en attaque (sur les possessions notées).', ''],
+  bg1: ['BG · ballons gagnés', 'Interceptions et pertes de balle provoquées chez l’adversaire.', ''], pb1: ['TO · balles perdues', 'Ballons perdus en attaque (sur les possessions notées).', ''],
+  pd1: ['PD · passes décisives', 'Passes qui amènent un panier marqué. Le passeur est tagué par son numéro de maillot. « – » : match sans ce tag. Comptées dans l’ER, pas dans l’éval.', ''], ct1: ['CT · contres', 'Tirs adverses contrés. Le contreur est tagué par son numéro de maillot. « – » : match sans ce tag. Comptés dans l’ER, pas dans l’éval.', ''],
   // tableaux « Défense » : les mêmes colonnes parlent de l'adversaire
   pppD: ['Pts / poss. · en défense', 'Points encaissés ÷ possessions de l’adversaire.', 'Combien l’adversaire marque à chaque attaque : plus c’est bas, meilleure est la défense.'],
-  pbD: ['PB · balles perdues par l’adversaire', 'Ballons perdus par l’adversaire sur ses attaques face à cette défense.', 'Plus c’est haut, plus la défense provoque de pertes.'],
-  pbpD: ['PB / poss. · en défense', 'Balles perdues par l’adversaire ÷ ses possessions.', 'Plus c’est haut, plus la défense provoque de pertes.'],
+  pbD: ['TO · balles perdues par l’adversaire', 'Ballons perdus par l’adversaire sur ses attaques face à cette défense.', 'Plus c’est haut, plus la défense provoque de pertes.'],
+  pbpD: ['TO / poss. · en défense', 'Balles perdues par l’adversaire ÷ ses possessions.', 'Plus c’est haut, plus la défense provoque de pertes.'],
   ptsD: ['Pts · en défense', 'Points encaissés.', ''], faD: ['Fautes · en défense', 'Fautes provoquées par l’adversaire sur ses attaques (tag « Faute » ou lancers francs obtenus).', '']
 };
 // textes de la page qui reçoivent un « ? » (texte exact d'un élément sans enfant)
-const LIBELLES = { 'Éval': 'eval', 'Possessions': 'poss', 'Rendement offensif': 'rendOff', 'Rendement défensif': 'rendDef', 'Rebonds défensifs': 'rd', 'Rebonds offensifs': 'ro',
-  'Rendement BG / PB': 'bgpb', 'Balles perdues par possession': 'pbPoss', 'Fautes provoquées': 'fp', 'marqués en jeu rapide': 'jro', 'dont encaissés sur jeu rapide': 'jrd', 'dont encaissés en 2e chance': 'c2',
+const LIBELLES = { 'Éval': 'eval', 'ER': 'er', 'Efficiency Rating': 'er', 'Possessions': 'poss', 'Rendement offensif': 'rendOff', 'Rendement défensif': 'rendDef', 'Rebonds défensifs': 'rd', 'Rebonds offensifs': 'ro',
+  'Rendement BG / TO': 'bgpb', 'Balles perdues par possession': 'pbPoss', 'Fautes provoquées': 'fp', 'marqués en jeu rapide': 'jro', 'dont encaissés sur jeu rapide': 'jrd', 'dont encaissés en 2e chance': 'c2',
   'Avec / sans chaque joueur': 'avec' };
 // en-têtes de tableau → explication ajoutée à la légende du tableau
-const ENTETES = { 'ÉVAL': 'eval', 'EVAL': 'eval', 'MIN': 'min', 'FP': 'fp', 'RO': 'ro1', 'RD': 'rd1', 'BG': 'bg1', 'PB': 'pb1', 'PTS / POSS.': 'ppp', 'PB / POSS.': 'topp', 'FAUTES / POSS.': 'fpp',
-  '% 2 PTS': 'pct', '% 3 PTS': 'pct', '% LF': 'pct', '%': 'pct', '% POSS.': 'poss3', 'PTS/POSS AVEC': 'ppp', 'PB/POSS AVEC': 'topp' };
-const ENTETES_DEF = { 'PTS / POSS.': 'pppD', 'PB': 'pbD', 'PB / POSS.': 'pbpD', 'PTS': 'ptsD', 'FAUTES': 'faD' };
+const ENTETES = { 'ÉVAL': 'eval', 'EVAL': 'eval', 'ER': 'er', 'MIN': 'min', 'FP': 'fp', 'RO': 'ro1', 'RD': 'rd1', 'BG': 'bg1', 'TO': 'pb1', 'PD': 'pd1', 'CT': 'ct1', 'PTS / POSS.': 'ppp', 'TO / POSS.': 'topp', 'FAUTES / POSS.': 'fpp',
+  '% 2 PTS': 'pct', '% 3 PTS': 'pct', '% LF': 'pct', '%': 'pct', '% POSS.': 'poss3', 'PTS/POSS AVEC': 'ppp', 'TO/POSS AVEC': 'topp' };
+const ENTETES_DEF = { 'PTS / POSS.': 'pppD', 'TO': 'pbD', 'TO / POSS.': 'pbpD', 'PTS': 'ptsD', 'FAUTES': 'faD' };
 const ligneDef = k => { const [t, c, s] = D[k]; return `<li><b>${esc(t)}</b> : ${esc(c)}${s ? ` <span class="mut">${esc(s)}</span>` : ''}</li>`; };
 
 // ---------- bulle (légende ou explication) ----------

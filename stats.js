@@ -3,7 +3,8 @@ export const ROLES = {
   r2m: '2 pts marqué', r2r: '2 pts raté', r3m: '3 pts marqué', r3r: '3 pts raté', perte: 'Perte de balle',
   faute: 'Faute', lf1m: 'LF1 marqué', lf1r: 'LF1 raté', lf2m: 'LF2 marqué', lf2r: 'LF2 raté', lf3m: 'LF3 marqué', lf3r: 'LF3 raté',
   adv0: '0 pt (vide / 2e chance)', adv1: '1 pt 2e chance', adv2: '2 pts 2e chance', adv3: '3 pts 2e chance',
-  to: 'Type de perte', sysA: "Système d'attaque", sysD: 'Système de défense', ign: 'Ignorer'
+  to: 'Type de perte', sysA: "Système d'attaque", sysD: 'Système de défense',
+  pd: 'Passe décisive', ct: 'Contre', num: 'Numéro de maillot (passeur ou contreur)', ign: 'Ignorer'
 };
 export const DEFAULT_ROLES = {
   '2pts Marqué': 'r2m', '2pts Raté': 'r2r', '3pts Marqué': 'r3m', '3pts Raté': 'r3r', 'Perte de balle': 'perte',
@@ -11,7 +12,7 @@ export const DEFAULT_ROLES = {
   '0pts': 'adv0', '1pts': 'adv1', '2pts': 'adv2', '3pts': 'adv3',
   'Arrêt / Départ': 'to', 'Autre': 'to', 'Faute offensive': 'to', 'Dribble': 'to', 'Transmition': 'to',
   'Over': 'sysA', 'Away': 'sysA', 'Opposite': 'sysA', 'Chin': 'sysA', 'Early': 'sysA', '4': 'sysA', 'Côté': 'sysA', 'Fond': 'sysA',
-  '1-3-1': 'sysD', 'à montrer': 'ign'
+  '1-3-1': 'sysD', 'passe décisive': 'pd', 'contre': 'ct', 'à montrer': 'ign'
 };
 export const BOUTONS_JEU = ['Jeu placé', 'Transition', 'Surnombre'];
 export const PHASES = ['P1', 'P2', 'P3', 'PF'];
@@ -53,7 +54,38 @@ export function roleOf(col, cfg, joueurs) {
   if (/fautes?\s*off/i.test(col)) return 'to'; // « Faute offensive » (et ses variantes d'écriture) : type de perte adverse
   const n = norm(col);
   const j = joueurs.find(j => (j.alias || []).some(a => norm(a) === n));
-  return j ? 'j:' + j.id : null;
+  if (j) return 'j:' + j.id;
+  // passe décisive, contre, et numéro de maillot du passeur ou du contreur (« 7 », « n°7 », « #7 »)
+  if (/^(PASSES?DECISIVES?|ASSISTS?|PD)$/.test(n)) return 'pd'; if (/^(CONTRES?|BLOCKS?|CT)$/.test(n)) return 'ct';
+  return /^(n\s*°?|#)?\s*\d{1,2}$/i.test(col.trim()) ? 'num' : null;
+}
+
+// ---------- passes décisives et contres (v1.5.4) ----------
+// Une action peut porter deux joueurs : le marqueur est tagué par son nom, le passeur (ou le contreur) par son NUMÉRO DE MAILLOT.
+// numéro → joueur : d'abord la feuille de match (numéros de ce match), sinon les numéros de l'effectif gardés à l'import (m.nums)
+export const joueurNum = (m, n) => (Array.isArray(m.officiel?.joueurs) ? m.officiel.joueurs : []).find(p => p && p.id && p.num != null && +p.num === n)?.id || propre(m.nums, String(n)) || null;
+// lecture d'une action : { quoi: 'pd' | 'ct' | '', nums, sys } ; une passe compte en attaque, un contre en défense.
+// Un système d'attaque peut s'appeler comme un numéro (« 4 ») : sur une passe ou un contre sans autre numéro, ce tag est le numéro du joueur.
+export function passeContre(e, roles) {
+  const T = Array.isArray(e?.t) ? e.t : [], a = r => T.some(t => propre(roles, t) === r), quoi = e?.c === 'Attaque' && a('pd') ? 'pd' : e?.c === 'Défense' && a('ct') ? 'ct' : '';
+  const n = t => +(/\d+/.exec(t) || [])[0]; let nums = [...new Set(T.filter(t => propre(roles, t) === 'num').map(n))], sys = T.filter(t => propre(roles, t) === 'sysA');
+  if (quoi && !nums.length) { const i = sys.findIndex(t => /^\d{1,2}$/.test(t)); if (i >= 0) { nums = [n(sys[i])]; sys = sys.filter((_, k) => k !== i); } }
+  return { quoi, nums, sys };
+}
+const nomsDe = (e, roles) => [...new Set(e.t.map(t => propre(roles, t)).filter(r => r?.startsWith('j:')).map(r => r.slice(2)))];
+// joueur du contre ou de la passe : son numéro ; pour un contre sans numéro ni perte, le seul joueur nommé sur l'action
+function auteurPC(m, e, roles, x) { if (x.nums.length) return joueurNum(m, x.nums[0]); const J = nomsDe(e, roles); return x.quoi === 'ct' && J.length === 1 && !e.t.some(t => ['perte', 'to'].includes(propre(roles, t))) ? J[0] : null; }
+// contrôles : { i, type: 'passe', msg } pour une action, { type: 'numero', n, nb, msg } pour un numéro inconnu
+export function controlesPC(m) {
+  const roles = rolesSurs(m.roles), out = [], inc = {}; if (!Array.isArray(m.events)) return out;
+  m.events.forEach((e, i) => { if (!e || !Array.isArray(e.t)) return; const x = passeContre(e, roles), p = msg => out.push({ i, type: 'passe', msg });
+    if (!x.quoi) { if (e.t.some(t => propre(roles, t) === 'num') && !e.t.some(t => ['pd', 'ct'].includes(propre(roles, t)))) p(`Numéro ${x.nums.join(', ')} sans passe décisive ni contre`); return; }
+    const q = x.quoi === 'pd' ? 'Passe décisive' : 'Contre', id = auteurPC(m, e, roles, x);
+    if (x.nums.length > 1) p(`${q} avec plusieurs numéros (${x.nums.join(', ')}) : seul le premier compte`);
+    else if (!x.nums.length && !id) p(`${q} sans numéro de maillot`); else if (!id) inc[x.nums[0]] = (inc[x.nums[0]] || 0) + 1;
+    if (x.quoi === 'pd') { if (!e.t.some(t => ['r2m', 'r3m'].includes(propre(roles, t)))) p('Passe décisive sans panier marqué'); const J = nomsDe(e, roles); if (id && J.length === 1 && J[0] === id) p('Le même joueur est marqueur et passeur'); } });
+  for (const [n, nb] of Object.entries(inc)) out.push({ type: 'numero', n: +n, nb, msg: `Le n° ${n} n’est donné à aucun joueur sur ce match (${nb} passe${nb > 1 ? 's' : ''} ou contre${nb > 1 ? 's' : ''})` });
+  return out;
 }
 
 // ---------- contrôles sur les événements ----------
@@ -92,9 +124,23 @@ export function autoCorrige(events, roles) {
 }
 
 // ---------- statistiques d'un match ----------
-const Z = () => ({ m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, bg: 0, pb: 0, rd: 0, ro: 0, fp: 0 });
+const Z = () => ({ m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, bg: 0, pb: 0, rd: 0, ro: 0, fp: 0, pd: 0, ct: 0 });
 export const ptsOf = s => 2 * s.m2 + 3 * s.m3 + s.lfm;
-export const evalOf = s => ptsOf(s) + s.fp + s.ro + s.rd - s.pb + s.bg + (s.lfm - s.lfa) + (s.m2 + s.m3 - s.a2 - s.a3);
+// Éval, comme dans la formule du cours : ni fautes commises, ni fautes provoquées (v1.5.4). Les passes décisives et les contres n'y entrent pas (matchs d'avant la v1.5.4 non tagués : ils ne seraient plus comparables)
+// matchs repris de l'Excel : leur note était enregistrée avec les fautes provoquées ; recalculée à la lecture, avec leurs points enregistrés
+export function sansFautes(m) {
+  const st = m?.stats, n = s => { if (s && s.ev != null && ['pts', 'ro', 'rd', 'pb', 'bg', 'lfm', 'lfa', 'm2', 'm3', 'a2', 'a3'].every(k => s[k] != null)) { s.ev = s.pts - ptsOf(s) + evalOf(s); delete s.evb; } };
+  if (st) { n(st.equipe); Object.values(st.joueurs || {}).forEach(n); } return m;
+}
+// Efficiency Rating (ER) : la même note avec les passes décisives et les contres ; null si le match n'a pas ces deux boutons
+export const erOf = s => s.pd == null || s.ct == null || s.ev == null ? null : s.ev + s.pd + s.ct;
+// Dans les vues de saison, une seule note pour tous les matchs : l'éval, sauf si TOUS les matchs analysés ont les passes et les contres (alors ER partout)
+export const MODE = { er: false };
+export function reglerER(ms) {
+  const L = ms.filter(m => m.stats?.equipe?.ev != null); MODE.er = L.length > 0 && L.every(m => m.stats.equipe.er != null);
+  for (const m of ms) for (const s of [m.stats?.equipe, ...Object.values(m.stats?.joueurs || {})]) { if (!s || (!MODE.er && s.evb === undefined)) continue; if (s.evb === undefined) s.evb = s.ev ?? null; s.ev = MODE.er ? s.er ?? null : s.evb; }
+}
+export const evalOf = s => ptsOf(s) + s.ro + s.rd - s.pb + s.bg + (s.lfm - s.lfa) + (s.m2 + s.m3 - s.a2 - s.a3);
 function forme() { return { m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, fautes: 0, poss: 0 }; }
 function addShot(o, rr) {
   if (rr.r2m) { o.m2++; o.a2++; } if (rr.r2r) o.a2++; if (rr.r3m) { o.m3++; o.a3++; } if (rr.r3r) o.a3++;
@@ -112,6 +158,7 @@ export function statsMatch(m) {
     // pl : joueurs de l'action, chacun une seule fois (un joueur tagué sous deux noms Donkidunk ne compte pas double)
     const rr = {}, pl = [], sysA = [], sysD = [], tos = [];
     for (const t of Array.isArray(e.t) ? e.t : []) { const r = propre(roles, t); if (!r) continue; if (r.startsWith('j:')) { if (!pl.includes(r.slice(2))) pl.push(r.slice(2)); } else if (r === 'sysA') sysA.push(t); else if (r === 'sysD') sysD.push(t); else if (r === 'to') tos.push(t); else rr[r] = 1; }
+    const pc = passeContre(e, roles); if (pc.quoi) { sysA.splice(0, sysA.length, ...pc.sys); eq[pc.quoi]++; const id = auteurPC(m, e, roles, pc); if (id) jl(id)[pc.quoi]++; }
     const foul = rr.faute || rr.lf1m || rr.lf1r || rr.lf2m || rr.lf2r || rr.lf3m || rr.lf3r ? 1 : 0;
     if (e.c === 'Attaque') {
       poss++;
@@ -149,13 +196,15 @@ export function statsMatch(m) {
     for (const [id, c] of Object.entries(m.corrTirs)) { const s = jl(id); for (const k of TIRS) if (c[k]) s[k] = Math.max(0, s[k] + c[k]); }
     for (const k of TIRS) eq[k] = Object.values(J).reduce((a, s) => a + (s[k] || 0), 0);
   }
+  // match sans bouton « passe décisive » (ou « contre ») dans Donkidunk : stat inconnue (–), pas zéro
+  const suivi = Object.values(roles); for (const k of ['pd', 'ct']) if (!suivi.includes(k)) { eq[k] = null; for (const s of Object.values(J)) s[k] = null; }
   const off = m.officiel || {};
   const joueurs = D();
   const ids = new Set([...Object.keys(J), ...(m.presents || [])]);
   for (const id of ids) {
-    const s = J[id] || Z();
+    const s = J[id] || { ...Z(), pd: eq.pd == null ? null : 0, ct: eq.ct == null ? null : 0 };
     const sec = m.minutesOK && m.minutes ? (m.minutes[id] ?? null) : null;
-    joueurs[id] = { ...s, pts: ptsOf(s), ev: evalOf(s), sec };
+    joueurs[id] = { ...s, pts: ptsOf(s), ev: evalOf(s), sec }; joueurs[id].er = erOf(joueurs[id]);
   }
   const fpTags = eq.fp;
   if (off.fautesAdv != null) eq.fp = off.fautesAdv; // la feuille fait foi sur le total
@@ -174,7 +223,8 @@ export function statsMatch(m) {
     roPct: roDen ? eq.ro / roDen : null
   };
   equipe.ptsR = partiel ? ptsTags : equipe.pts; equipe.ptsAdvR = partiel ? ptsAdvTags : equipe.ptsAdv; equipe.fpR = partiel ? fpTags : eq.fp;
-  equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
+  equipe.ev = ptsTags + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
+  equipe.er = erOf(equipe);
   return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG, j: toJ } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }
@@ -193,11 +243,11 @@ export const ptsRend = e => e.ptsR ?? e.pts, ptsAdvRend = e => e.ptsAdvR ?? e.pt
 export const rendOffM = e => e && e.poss ? ptsRend(e) / e.poss : null;
 export const rendDefM = e => { const p = e && (e.possDef || e.poss); return p ? ptsAdvRend(e) / p : null; };
 // dénominateurs des % de rebonds d'un match : comptés (statsMatch), sinon retrouvés à partir du % (matchs repris de l'Excel)
-const denRD = e => e.roAdv != null && e.rd != null ? e.rd + e.roAdv : e.rdPct > 0 && e.rd != null ? e.rd / e.rdPct : null;
-const denRO = e => e.roDen != null ? e.roDen : e.roPct > 0 && e.ro != null ? e.ro / e.roPct : null;
+export const denRD = e => e.roAdv != null && e.rd != null ? e.rd + e.roAdv : e.rdPct > 0 && e.rd != null ? e.rd / e.rdPct : null;
+export const denRO = e => e.roDen != null ? e.roDen : e.roPct > 0 && e.ro != null ? e.ro / e.roPct : null;
 
 // ---------- saison ----------
-export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro', 'fp'];
+export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro', 'fp', 'pd', 'ct'];
 // une valeur compte si elle est connue ; un tir réussi ne compte que si les tentatives sont connues (sinon les % seraient faussés).
 // Les matchs « feuille » (sans CSV) n'ont que les tirs réussis : leurs points comptent, pas leurs tirs.
 const PAIRE = { m2: 'a2', m3: 'a3', lfm: 'lfa' };
@@ -213,13 +263,13 @@ export function aggJoueur(matchs, id) {
     if (!aJoue(s)) continue;
     n++; SUMK.forEach(k => { if (connu(s, k)) { tot[k] += s[k] || 0; nk[k]++; } });
     pts += s.pts ?? ptsOf(s);
-    if (complet(s)) { nEv++; SUMK.forEach(k => evT[k] += s[k] || 0); }
+    if (complet(s) && (!MODE.er || s.er != null)) { nEv++; SUMK.forEach(k => evT[k] += s[k] || 0); }
     if (s.sec != null) { nMin++; sec += s.sec; }
     if (s.sec > 0) { SUMK.forEach(k => { if (connu(s, k)) addE(k, s[k] || 0, s.sec); }); addE('pts', s.pts ?? ptsOf(s), s.sec); if (s.ev != null) addE('ev', s.ev, s.sec); }
     lignes.push({ m, s });
   }
   const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
-  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? evalOf(evT) / nEv : (n ? null : 0), nEv, effN, effD, sec: nMin ? sec / nMin : null, nMin, lignes };
+  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? (evalOf(evT) + (MODE.er ? evT.pd + evT.ct : 0)) / nEv : (n ? null : 0), nEv, effN, effD, sec: nMin ? sec / nMin : null, nMin, lignes };
 }
 export function aggEquipe(matchs) {
   const n = matchs.length; const tot = Z(), nk = Z(); let pts = 0, ptsAdv = 0, ptsP = 0, ptsAdvP = 0, poss = 0, possDef = 0, nPoss = 0, v = 0, d = 0, ev = 0, nEv = 0;
@@ -236,7 +286,7 @@ export function aggEquipe(matchs) {
     if (e.roPct != null) { const dn = denRO(e); if (dn) { roN += e.ro; roD += dn; } }
     // part des encaissés sur jeu rapide / en 2e chance : mêmes matchs en haut et en bas de la division
     if (e.ptsJR != null) { jr.push(e.ptsJR); advJR.push(ptsAdvRend(e)); } if (e.pts2c != null) { c2.push(e.pts2c); adv2c.push(ptsAdvRend(e)); }
-    // BG / PB : seulement les matchs où les deux sont connus
+    // BG / TO : seulement les matchs où les deux sont connus
     if (e.bg != null && e.pb != null) { bgS += e.bg; pbS += e.pb; }
     if (e.pts > e.ptsAdv) v++; else if (e.pts < e.ptsAdv) d++;
   }

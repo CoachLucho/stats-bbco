@@ -6,9 +6,9 @@
 //    gardés d'une version à l'autre. Le lecteur PDF, le zip et l'alphabet des PDF e-Marque (glyphs.json) ne sont téléchargés
 //    qu'à leur première utilisation (ensuite gardés, hors ligne aussi).
 // La page d'accueil n'est téléchargée qu'une fois par version : la même copie sert pour « ./ » et « index.html ».
-const VERSION = 'stats-bbco-1.5.3';
+const VERSION = 'stats-bbco-1.5.4';
 const FIXES = 'stats-bbco-fixes';
-const CORE = ['index.html', 'app.js', 'outils.js', 'aide.js', 'tel.js', 'stats.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'vfc.js', 'accord.js', 'oise.js', 'oivues.js', 'oicalc.js', 'dnk.js', 'entrainement.js', 'acces.js', 'vecocr.js', 'manifest.webmanifest'];
+const CORE = ['index.html', 'app.js', 'outils.js', 'aide.js', 'tel.js', 'stats.js', 'analyse.js', 'cards.js', 'emarque.js', 'calffbb.js', 'nm3.js', 'vfc.js', 'accord.js', 'oise.js', 'oivues.js', 'oicalc.js', 'dnk.js', 'entrainement.js', 'acces.js', 'vecocr.js', 'manifest.webmanifest'];
 const STABLES = ['img/bbco.png', 'img/donkidunk.png', 'img/u18.png', 'img/u18-detoure.png', 'img/entete.svg', 'img/oise.png', 'img/entete-oise.svg', 'img/ballon-oise.svg', 'img/fond-carte.jpg', 'img/fond-match.jpg', 'img/icone-192.png', 'img/icone-512.png',
   'fonts/RobotoCondensed-ExtraBold.woff', 'fonts/LiberationSans-Regular.woff', 'fonts/LiberationSans-Bold.woff', 'fonts/LiberationSansNarrow-Regular.woff', 'fonts/LiberationSansNarrow-Bold.woff',
   'fonts/Barlow-Condensed-500.woff', 'fonts/Barlow-Condensed-600.woff', 'fonts/Barlow-Condensed-700.woff', 'fonts/Barlow-SemiCondensed-500.woff', 'fonts/Barlow-SemiCondensed-700.woff'];

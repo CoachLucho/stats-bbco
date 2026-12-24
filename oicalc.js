@@ -14,7 +14,7 @@ const Z = () => ({ n: 0, pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, pb:
 const ZJ = () => ({ pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, ro: 0, rd: 0, pd: 0, ct: 0, bg: 0, pb: 0, fp: 0 });
 const tirs = (o, e) => { o.pts += e.pts; o.m2 += e.m2; o.a2 += e.a2; o.m3 += e.m3; o.a3 += e.a3; o.lfm += e.lfm; o.lfa += e.lfa; };
 const poss = (o, e) => { o.n++; tirs(o, e); if (e.to) { o.pb++; o[e.to]++; } o.fp += e.fp; o[e.res]++; };
-export const evalJ = s => s.pts + s.ro + s.rd + s.pd + s.ct + s.bg + s.fp - s.pb - (s.a2 - s.m2) - (s.a3 - s.m3) - (s.lfa - s.lfm);
+export const evalJ = s => s.pts + s.ro + s.rd + s.pd + s.ct + s.bg - s.pb - (s.a2 - s.m2) - (s.a3 - s.m3) - (s.lfa - s.lfm);
 
 // lecture de chaque action, avec la mi-temps ; « période / new » en tout début de match ne compte pas comme un changement
 export function lire(events, J) {
