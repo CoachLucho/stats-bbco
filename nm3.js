@@ -147,11 +147,11 @@ const aPoss = m => !!(m.stats && m.stats.tot.poss);
 const aIndiv = m => !!(m.indiv && Object.keys(m.indiv).length);
 const matchsAnalyses = () => MS().filter(m => m.stats && (aPoss(m) || aIndiv(m))).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 // ---------- stats joueurs d'un match (posts du club, feuilles de stats…) : m.indiv = { idJoueur: { pts, reb, pd, int, ctr, ev, tm, ta, t3m, t3a, lfm, lfa, mvp } }
-const IND = [['pts', 'Pts'], ['reb', 'Reb'], ['ro', 'RO'], ['rd', 'RD'], ['pd', 'Passes'], ['int', 'Int.'], ['ctr', 'Contres'], ['to', 'TO'], ['fp', 'FP'], ['ev', 'ER'], ['sec', 'Min'], ['fte', 'Fautes']];
-// ER (Efficiency Rating) : même calcul que les U18 et les U13, dès que toutes les stats du joueur sont connues ; sinon la note publiée par le club (x.ev), qui suit la même formule
+const IND = [['pts', 'Pts'], ['reb', 'Reb'], ['ro', 'RO'], ['rd', 'RD'], ['pd', 'Passes'], ['int', 'Int.'], ['ctr', 'Contres'], ['to', 'TO'], ['fp', 'FP'], ['ev', 'Eff'], ['sec', 'Min'], ['fte', 'Fautes']];
+// Eff (Efficiency Rating) : même calcul que les U18 et les U13, dès que toutes les stats du joueur sont connues ; sinon la note publiée par le club (x.ev), qui suit la même formule
 const erN3 = x => [x.pts, x.reb, x.pd, x.int, x.ctr, x.to, x.tm, x.ta, x.lfm, x.lfa].some(v => v == null) ? null : x.pts + x.reb + x.pd + x.int + x.ctr - x.to - (x.ta - x.tm) - (x.lfa - x.lfm);
 const statInd = (x, k) => k === 'ev' ? erN3(x) ?? x.ev : x[k];
-const LEG_ER = '<b>ER</b> (Efficiency Rating) = points + rebonds + passes + interceptions + contres − tirs ratés − lancers francs ratés − TO. Les fautes ne comptent pas. <b>TO</b> : balles perdues. <b>FP</b> : fautes provoquées.';
+const LEG_ER = '<b>Eff</b> (Efficiency Rating) = points + rebonds + passes + interceptions + contres − tirs ratés − lancers francs ratés − TO. Les fautes ne comptent pas. <b>TO</b> : balles perdues. <b>FP</b> : fautes provoquées.';
 const SANS_COULEUR = ['sec', 'fte', 'to', 'ro', 'rd']; // minutes et fautes commises : pas de « meilleur »
 // arrondi à la seconde avant de séparer minutes et secondes (119,6 s = 2:00, pas 1:60)
 export const mmss = v => { if (v == null) return ''; const t = Math.round(v); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };

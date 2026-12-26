@@ -129,8 +129,8 @@ function cadre(c, d, titre) {
   txt(c, (d.cfg.equipe || '').toUpperCase(), 1555, 1980, `bold 34px ${SA}`, '#e9bd6c', 'right', 640, 4);
 }
 function badge(c, s, x, y) { c.font = `bold 34px ${SA}`; c.letterSpacing = '3px'; const w = c.measureText(s).width + 40; c.fillStyle = RED; rr(c, x - w, y - 44, w, 58, 10); c.fill(); txt(c, s, x - 20, y, `bold 34px ${SA}`, '#fff', 'right', 0, 3); return w; }
-// « ER » (Efficiency Rating) quand tous les matchs de la saison ont les passes et les contres, sinon « Éval »
-const NOTE = () => MODE.er ? 'ER' : 'ÉVAL';
+// « Eff » (Efficiency Rating) quand tous les matchs de la saison ont les passes et les contres, sinon « Éval »
+const NOTE = () => MODE.er ? 'Eff' : 'ÉVAL';
 function teamCells(e, small) {
   return small ? [
     ['v', f1(e.pts), 'PTS', 'MARQUÉS'], ['v', f1(e.ptsAdv), 'PTS', 'ENCAISSÉS'], ['f', e.avg.lfm, e.avg.lfa, 'LF'],
@@ -307,7 +307,7 @@ export function drawMatch(c, d) {
   blocC(c, X2, y, GW, 'BALLONS GAGNÉS / PERDUS', [{ duo: [e.bg, e.pb], ob: [obP('bg', 'BG'), obP('pb', 'TO')] }, { lab: 'Rendement BG / TO', val: f2(e.pb && e.bg != null ? e.bg / e.pb : null) }]);
   // tableau joueurs
   const pc = e && (e.pd != null || e.ct != null); // passes décisives et contres : colonnes ajoutées seulement si le match les a
-  const cols = pc ? [['#', 46, 'num'], ['JOUEUR', 222, 'nom'], ['MIN', 76, 'min'], ['PTS', 62, 'pts'], ['2 PTS', 82, 'p2'], ['%', 62, 'q2'], ['3 PTS', 72, 'p3'], ['%', 62, 'q3'], ['LF', 74, 'lf'], ['%', 62, 'ql'], ['RO', 52, 'ro'], ['RD', 52, 'rd'], ['PD', 52, 'pd'], ['CT', 52, 'ct'], ['BG', 52, 'bg'], ['TO', 52, 'pb'], ['FP', 52, 'fp'], [e.er == null ? 'ÉVAL' : 'ER', 72, 'ev']] : [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 82, 'min'], ['PTS', 70, 'pts'], ['2 PTS', 88, 'p2'], ['%', 68, 'q2'], ['3 PTS', 78, 'p3'], ['%', 68, 'q3'], ['LF', 82, 'lf'], ['%', 68, 'ql'], ['RO', 56, 'ro'], ['RD', 56, 'rd'], ['BG', 56, 'bg'], ['TO', 56, 'pb'], ['FP', 56, 'fp'], ['ÉVAL', 74, 'ev']];
+  const cols = pc ? [['#', 46, 'num'], ['JOUEUR', 222, 'nom'], ['MIN', 76, 'min'], ['PTS', 62, 'pts'], ['2 PTS', 82, 'p2'], ['%', 62, 'q2'], ['3 PTS', 72, 'p3'], ['%', 62, 'q3'], ['LF', 74, 'lf'], ['%', 62, 'ql'], ['RO', 52, 'ro'], ['RD', 52, 'rd'], ['PD', 52, 'pd'], ['CT', 52, 'ct'], ['BG', 52, 'bg'], ['TO', 52, 'pb'], ['FP', 52, 'fp'], [e.er == null ? 'ÉVAL' : 'Eff', 72, 'ev']] : [['#', 50, 'num'], ['JOUEUR', 250, 'nom'], ['MIN', 82, 'min'], ['PTS', 70, 'pts'], ['2 PTS', 88, 'p2'], ['%', 68, 'q2'], ['3 PTS', 78, 'p3'], ['%', 68, 'q3'], ['LF', 82, 'lf'], ['%', 68, 'ql'], ['RO', 56, 'ro'], ['RD', 56, 'rd'], ['BG', 56, 'bg'], ['TO', 56, 'pb'], ['FP', 56, 'fp'], ['ÉVAL', 74, 'ev']];
   const X0 = 636, Y0 = 186, TW = 1268; let x = X0;
   const rows = joueurs.slice().sort((a, b) => (a.j?.num ?? 999) - (b.j?.num ?? 999));
   const rh = Math.min(68, Math.floor((MH - 46 - 44 - Y0 - 60) / Math.max(rows.length + 1, 1)));

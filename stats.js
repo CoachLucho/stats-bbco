@@ -132,9 +132,9 @@ export function sansFautes(m) {
   const st = m?.stats, n = s => { if (s && s.ev != null && ['pts', 'ro', 'rd', 'pb', 'bg', 'lfm', 'lfa', 'm2', 'm3', 'a2', 'a3'].every(k => s[k] != null)) { s.ev = s.pts - ptsOf(s) + evalOf(s); delete s.evb; } };
   if (st) { n(st.equipe); Object.values(st.joueurs || {}).forEach(n); } return m;
 }
-// Efficiency Rating (ER) : la même note avec les passes décisives et les contres ; null si le match n'a pas ces deux boutons
+// Efficiency Rating (Eff) : la même note avec les passes décisives et les contres ; null si le match n'a pas ces deux boutons
 export const erOf = s => s.pd == null || s.ct == null || s.ev == null ? null : s.ev + s.pd + s.ct;
-// Dans les vues de saison, une seule note pour tous les matchs : l'éval, sauf si TOUS les matchs analysés ont les passes et les contres (alors ER partout)
+// Dans les vues de saison, une seule note pour tous les matchs : l'éval, sauf si TOUS les matchs analysés ont les passes et les contres (alors Eff partout)
 export const MODE = { er: false };
 export function reglerER(ms) {
   const L = ms.filter(m => m.stats?.equipe?.ev != null); MODE.er = L.length > 0 && L.every(m => m.stats.equipe.er != null);

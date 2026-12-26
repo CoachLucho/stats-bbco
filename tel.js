@@ -110,7 +110,7 @@ function compacterFiltres() {
 const VUES_EFF = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'Matchs', 'Éval', 'Min']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['TO', 'TO / poss.', 'Fautes', 'Fautes / poss.']]];
 // NM3 : balles perdues par possession aussi dans « Efficacité » (comme avant)
 const VUES_N3 = [['e', 'Efficacité', ['Poss.', '% poss.', 'Pts', 'Pts / poss.', 'TO / poss.', 'Matchs', 'Éval', 'Min']], ['t', 'Tirs', ['Tirs', '2 pts', '3 pts', 'LF']], ['p', 'Pertes et fautes', ['TO', 'Fautes', 'Fautes / poss.']]];
-const VUES_J = [['e', 'Général', ['MJ', 'Pts', 'ER', 'Min', 'Fautes']], ['t', 'Tirs', ['Tirs', '3 pts', 'LF']], ['p', 'Autres stats', ['Reb', 'Passes', 'Int.', 'Contres', 'TO', 'FP']]];
+const VUES_J = [['e', 'Général', ['MJ', 'Pts', 'Eff', 'Min', 'Fautes']], ['t', 'Tirs', ['Tirs', '3 pts', 'LF']], ['p', 'Autres stats', ['Reb', 'Passes', 'Int.', 'Contres', 'TO', 'FP']]];
 let vueTab = 'e';
 function appliquerVue(app) {
   app.querySelectorAll('table.tv').forEach(t => { const V = t._vues.find(v => v[0] === vueTab) || t._vues[0]; let n = 0;

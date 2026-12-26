@@ -561,7 +561,7 @@ function renderInner() {
   const fn = bloque ? views[premierOnglet()] : views[v] || views[premierOnglet()];
   // note de la saison : la même pour tous les matchs montrés ; dans Comparer, toutes les saisons peuvent être choisies
   S.reglerER(v === 'comparer' ? st.all.m : st.matchs);
-  const page = fn(bloque ? null : id); app.innerHTML = S.MODE.er ? page.replace(/Éval(?![a-zà-ÿ])|(?<=<\/b> )éval(?=<)/g, 'ER') : page;
+  const page = fn(bloque ? null : id); app.innerHTML = S.MODE.er ? page.replace(/Éval(?![a-zà-ÿ])|(?<=<\/b> )éval(?=<)/g, 'Eff') : page;
   if (v === 'bilans') drawBilans();
   if (v === 'calendrier' && st.tab.calV === 'orga' && st.tab.orgaImg) dessinerOrga();
   if (v === 'm' && (st.tab[id] || 'synthese') === 'visuel') drawVisuelMatch(id);
@@ -591,8 +591,8 @@ const TACHE_TOUJOURS = ['perteSansType'];
 const TACHES_EV = ['tir', 'perteSansType', 'deuxTypes', 'sansJoueur', 'deuxJoueurs', 'passe']; // tâches liées à une action (ligne du CSV)
 // passes décisives et contres : colonnes affichées seulement si un match au moins les a (sinon, rien ne change à l'écran)
 const PDCT = ['pd', 'ct'], aPC = ms => (ms || []).some(m => PDCT.some(k => m.stats?.equipe?.[k] != null)), dispo = k => !PDCT.includes(k) || aPC(st.matchs);
-// note d'un joueur sur UN match : « Éval » sans les passes ni les contres, « ER » (Efficiency Rating) quand le match les a
-const noteM = m => m.stats?.equipe?.er != null ? ['er', 'ER'] : ['ev', 'Éval'];
+// note d'un joueur sur UN match : « Éval » sans les passes ni les contres, « Eff » (Efficiency Rating) quand le match les a
+const noteM = m => m.stats?.equipe?.er != null ? ['er', 'Eff'] : ['ev', 'Éval'];
 // numéros de maillot de l'effectif, gardés avec le match à l'import (un numéro porté par deux joueurs n'est pas gardé)
 const numsEffectif = () => { const o = {}, x = {}; for (const j of st.joueurs) if (j.num != null && j.num !== '') { const n = String(+j.num); x[n] = (x[n] || 0) + 1; o[n] = j.id; } return Object.fromEntries(Object.entries(o).filter(([n]) => x[n] === 1)); };
 const ignoree = (m, x) => !!((!TACHE_TOUJOURS.includes(x.k) && (st.cfg.ignTypes?.[x.k] || m.ignTypes?.[x.k])) || m.ignores?.[x.key]);
