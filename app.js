@@ -124,7 +124,7 @@ const optsPh = v => S.PHASES.map(x => `<option value="${x}" ${x === v ? 'selecte
 const libCode = m => compOf(m) === 'COUPE' ? `${phA('COUPE', saisonDe(m))} ${m.code}` : `${m.code} ${phA(m.phase, saisonDe(m))}`;
 const libMatch = m => `${libCode(m)}${m.adversaire ? ' · ' + m.adversaire : ''}`;
 const filtre = ms => st.comp === 'ALL' ? ms : ms.filter(m => compOf(m) === st.comp);
-function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2800); }
+function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), Math.min(9000, Math.max(2800, String(t).length * 55))); }
 
 // ---------------- Firebase ----------------
 let A = null, U = null, F = null, auth = null, db = null;
@@ -493,7 +493,7 @@ const chargerCal = async () => CAL || (CAL = await import('./calffbb.js'));
 (f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500))(() => { chargerEnt().catch(e => console.warn('entrainement.js', e)); chargerEmarque().catch(() => { }); chargerCal().catch(() => { }); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estU13()) O13.lireScores(); });
 O13.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate, partagerImages: L => imagesSansZip(L, 'U13M Espoir') }, { toast });
-N3.init({ st, saison: () => saisonActive(), lirePdfs: f => lirePdfs(f), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
+N3.init({ st, saison: () => saisonActive(), lirePdfs: f => lirePdfs(f), nbProl: (R, Fe) => E.nbProlongations(R, Fe), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
 
 // ---------------- rendu ----------------
 function sched() {
@@ -1123,7 +1123,10 @@ async function readPdf(file) {
   const pdfjs = await chargerPdf(); await chargerEmarque();
   if (!glyphLib) glyphLib = await (await fetch(new URL('./glyphs.json', import.meta.url))).json();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  return E.readPage(await (await doc.getPage(1)).getOperatorList(), pdfjs.OPS, glyphLib);
+  const rows = E.readPage(await (await doc.getPage(1)).getOperatorList(), pdfjs.OPS, glyphLib);
+  // résumé avec des points en prolongation : la courbe de la 2e page dit combien de prolongations ont été jouées
+  if (doc.numPages > 1 && rows.some(r => /^TotalProlong/.test(r.w[0].text.replace(/ /g, '')) && r.w.slice(1).some(w => /^[1-9]\d*$/.test(w.text)))) try { const ol = await (await doc.getPage(2)).getOperatorList(); rows.fin = E.finCourbe(ol, pdfjs.OPS, E.readPage(ol, pdfjs.OPS, glyphLib)); } catch (e) { console.warn('courbe du résumé illisible', e); }
+  return rows;
 }
 function matchNom(nom) {
   const [last, first] = nom.split(','); const L = S.norm(last), Fn = S.norm(first || '');
@@ -1240,8 +1243,7 @@ async function construireMatch(csvFile, R, Fe, def = {}) {
     m.adversaire = (side === 'A' ? R.equipeB : R.equipeA).replace(/\?/g, '').replace(/\s+/g, ' ').trim();
     m.date = isoDate(R.date); m.rencontre = R.rencontre; m.domicile = side === 'A';
     const js = nous.joueurs.map(p => ({ ...p, id: matchNom(p.nom) }));
-    const prol = Math.max(0, (nous.total?.sec || 12000) - 12000) > 0 || (nous.prol || 0) + (eux.prol || 0) > 0;
-    m.minutesAttendu = (prol ? 225 : 200) * 60;
+    m.minutesAttendu = 12000 + 1500 * E.nbProlongations(R, Fe);
     m.minutesTotal = js.reduce((s, p) => s + (p.sec || 0), 0);
     m.minutes = {}; js.forEach(p => { if (p.id) m.minutes[p.id] = p.sec; });
     m.officiel = { ptsNous: nous.total?.pts ?? null, ptsEux: eux.total?.pts ?? null, fautesAdv: eux.total?.fautes ?? null, joueurs: js.map(({ num, nom, id, pts, sec, fautes }) => ({ num, nom, id, pts, sec, fautes })) };
@@ -1300,8 +1302,7 @@ function construireFeuille(R, Fe, def = {}) {
   m.adversaire = (side === 'A' ? R.equipeB : R.equipeA).replace(/\?/g, '').replace(/\s+/g, ' ').trim();
   m.date = isoDate(R.date); m.rencontre = R.rencontre; m.domicile = side === 'A';
   const js = nous.joueurs.map(p => ({ ...p, id: matchNom(p.nom) }));
-  const prol = (nous.prol || 0) + (eux.prol || 0) > 0 || (Fe?.prol && (Fe.prol.a || Fe.prol.b));
-  m.minutesAttendu = (prol ? 225 : 200) * 60;
+  m.minutesAttendu = 12000 + 1500 * E.nbProlongations(R, Fe);
   m.minutes = {}; js.forEach(p => { if (p.id && p.sec != null) m.minutes[p.id] = p.sec; });
   m.minutesTotal = Object.values(m.minutes).reduce((a, b) => a + b, 0);
   const T = nous.total || {};

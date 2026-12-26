@@ -13,12 +13,33 @@ export function readPage(ol, OPS, lib){
   rows.forEach(r=>r.w.sort((a,b)=>a.bb[0]-b.bb[0]));
   return rows;
 }
+// 2e page du résumé, courbe « Progression du score » : minute du dernier panier (l'axe du temps s'arrête là).
+// La courbe est un tracé d'au moins 8 points ; les repères 0 et 20 (minutes) écrits sous l'axe donnent l'échelle.
+export function finCourbe(ol, OPS, rows){
+  const N={}; for(const k in OPS) N[OPS[k]]=k;
+  let T=[1,0,0,1,0,0], x1=null;
+  ol.fnArray.forEach((f,i)=>{const k=N[f], a=ol.argsArray[i];
+    if(k==='transform'){T=a;return;} if(k!=='constructPath') return;
+    const [op,[d]]=a; if(N[op]!=='stroke'||!d) return;
+    let n=0,mx=-1e9; for(let j=0;j<d.length;){const c=d[j]; if(c<=1){n++;mx=Math.max(mx,d[j+1]);j+=3;} else if(c===2)j+=7; else if(c===3)j+=5; else j++;}
+    if(n>=8&&T[0]>0&&!T[1]) x1=Math.max(x1??-1e9,mx*T[0]+T[4]);});
+  const cx=w=>(w.bb[0]+w.bb[2])/2, r=rows.filter(r=>r.w[0]?.text==='0'&&r.w[1]?.text==='20').pop();
+  if(x1==null||!r) return null;
+  const x0=cx(r.w[0]), min=20*(x1-x0)/(cx(r.w[1])-x0);
+  return min>0&&min<90?Math.round(min*10)/10:null;
+}
+// nombre de prolongations : 0 si aucun point en prolongation sur la feuille ou le résumé ; sinon d'après la minute du dernier panier
+// (45 min = 1, 50 min = 2…). Courbe absente ou illisible : 1, le cas de loin le plus courant.
+export function nbProlongations(R, Fe){
+  const pts=(Fe?.prol?.a||0)+(Fe?.prol?.b||0)+(R?.locaux?.prol||0)+(R?.visiteurs?.prol||0);
+  return pts?Math.min(6,Math.max(1,R?.fin?Math.ceil((R.fin-40)/5-0.04):1)):0;
+}
 const num=t=>/^\d+$/.test(t)?+t:null;
 const tme=t=>{const m=/^(\d{1,3}):(\d{2})$/.exec(t);return m?(+m[1])*60+(+m[2]):null;};
 export function parseResume(rows){
   const all=rows.flatMap(r=>r.w.map(w=>({...w,y:r.y})));
   const find=re=>all.find(w=>re.test(w.text.replace(/ /g,'')));
-  const out={equipeA:'',equipeB:'',date:'',rencontre:'',locaux:{joueurs:[]},visiteurs:{joueurs:[]}};
+  const out={fin:rows.fin??null,equipeA:'',equipeB:'',date:'',rencontre:'',locaux:{joueurs:[]},visiteurs:{joueurs:[]}};
   const eqA=find(/^ÉquipeA$/), eqB=find(/^ÉquipeB$/);
   const right=(w)=>all.filter(v=>Math.abs(v.y-w.y)<2.5&&v.bb[0]>w.bb[2]).sort((a,b)=>a.bb[0]-b.bb[0]).map(v=>v.text).join(' ');
   if(eqA) out.equipeA=right(eqA); if(eqB) out.equipeB=right(eqB);

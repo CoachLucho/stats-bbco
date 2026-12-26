@@ -353,6 +353,7 @@ html.tel .nomclub{font-size:11px;letter-spacing:.14em}
 html.tel header h1{font-size:26px;line-height:1;margin:1px 0 4px}
 html.tel #hp{display:flex;flex-wrap:wrap;gap:4px 5px;white-space:nowrap}html.tel #hp>*{flex:none}html.tel #hp .pill{font-size:11px;padding:2px 6px;letter-spacing:.02em}html.tel header .grow{min-width:0}
 html.tel body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+html.tel .toast{bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box}
 #tabbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:80;background:#fff;border-top:1px solid #e2d8d8;padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.06)}
 #tabbar[hidden]{display:none}
 #tabbar a{text-transform:none!important;letter-spacing:0!important;background:none!important;border-radius:0!important;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#5a5a5a;font:400 11px 'Sans';text-decoration:none;padding:4px 0;min-height:50px}
@@ -1128,7 +1129,7 @@ html.sombre .ev tr.r-att td:nth-child(-n+2){color:#fff}html.sombre .ev .cat.c-at
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer" data-pas13>Comparer</a><a href="#vfc" data-vfc hidden>VFC</a><a href="#joueurs" data-u18 data-u13>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit data-pas13>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.5.5</span></footer>
+<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.5.6</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 (function () {
