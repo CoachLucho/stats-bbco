@@ -3,6 +3,7 @@ import * as S from './stats.js';
 import { esc, pctMin, extremes, lev, chargerPdf } from './outils.js';
 import * as N3 from './nm3.js';
 import * as O13 from './oise.js';
+import * as TIR from './tirs.js';
 import * as ACC from './acces.js';
 import * as AIDE from './aide.js';
 import { drawTeam, drawPlayer, drawPlayerPertes, drawMatch, drawSystemes, drawOrga, orgaH, OW, mmss, W, H, MW, MH } from './cards.js';
@@ -223,7 +224,7 @@ function abonnerDonnees() {
     subsData.push(F.onSnapshot(F.doc(db, 'config', 'nm3'), suivi('config/nm3', s => { st.n3.cfg = s.exists() ? s.data() : {}; sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), suivi('nm3_joueurs', s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(j => voitJoueur(j.id, 'NM3')); sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_cal'), suivi('nm3_cal', s => { st.n3.cal = s.docs.map(d => assainirN3({ ...d.data(), id: d.id })); sched(); }), err));
-    subsData.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', (lireN => s => { st.n3.matchs = lireN(s); sched(); })(parDoc(d => { const m = assainirN3({ ...d.data(), id: d.id }); if (restreintJ() && m.indiv) m.indiv = Object.fromEntries(Object.entries(m.indiv).filter(([k]) => voitJoueur(k, 'NM3'))); try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }))), err));
+    subsData.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', (lireN => s => { st.n3.matchs = lireN(s); sched(); })(parDoc(d => { const m = assainirN3({ ...d.data(), id: d.id }); if (restreintJ()) { delete m.tirs; if (m.indiv) m.indiv = Object.fromEntries(Object.entries(m.indiv).filter(([k]) => voitJoueur(k, 'NM3'))); } try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }))), err));
   } else { st.n3.cfg = {}; st.n3.joueurs = []; st.n3.cal = []; st.n3.matchs = []; }
   abonnerVfc(P, err);
   if (voitEquipe('U13')) for (const c of ['joueurs', 'matchs']) subsData.push(F.onSnapshot(F.collection(db, 'o13_' + c), suivi('o13_' + c, s => { st.o13[c] = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), err));
@@ -1123,7 +1124,9 @@ async function readPdf(file) {
   const pdfjs = await chargerPdf(); await chargerEmarque();
   if (!glyphLib) glyphLib = await (await fetch(new URL('./glyphs.json', import.meta.url))).json();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const rows = E.readPage(await (await doc.getPage(1)).getOperatorList(), pdfjs.OPS, glyphLib);
+  const p1 = await doc.getPage(1), ol1 = await p1.getOperatorList(), rows = E.readPage(ol1, pdfjs.OPS, glyphLib);
+  // « Positions de tirs réussis » : un terrain par joueur, sur plusieurs pages
+  const tete = TIR.enTete(rows); if (tete.ok) { const B = TIR.lirePage(ol1, pdfjs.OPS, rows, p1.view[3]); for (let i = 2; i <= doc.numPages; i++) { const p = await doc.getPage(i), ol = await p.getOperatorList(); B.push(...TIR.lirePage(ol, pdfjs.OPS, E.readPage(ol, pdfjs.OPS, glyphLib), p.view[3])); } rows.tirs = { date: tete.date, blocs: B }; return rows; }
   // résumé avec des points en prolongation : la courbe de la 2e page dit combien de prolongations ont été jouées
   if (doc.numPages > 1 && rows.some(r => /^TotalProlong/.test(r.w[0].text.replace(/ /g, '')) && r.w.slice(1).some(w => /^[1-9]\d*$/.test(w.text)))) try { const ol = await (await doc.getPage(2)).getOperatorList(); rows.fin = E.finCourbe(ol, pdfjs.OPS, E.readPage(ol, pdfjs.OPS, glyphLib)); } catch (e) { console.warn('courbe du résumé illisible', e); }
   return rows;
@@ -1320,12 +1323,12 @@ function construireFeuille(R, Fe, def = {}) {
   return m;
 }
 async function lirePdfs(files) {
-  let R = null, Fe = null;
+  let R = null, Fe = null, Po = null;
   for (const p of files || []) {
-    const rows = await readPdf(p); const words = rows.flatMap(r => r.w.map(w => w.text.replace(/ /g, '')));
+    const rows = await readPdf(p); if (rows.tirs) { Po = rows.tirs; continue; } const words = rows.flatMap(r => r.w.map(w => w.text.replace(/ /g, '')));
     if (words.includes('LOCAUX')) R = E.parseResume(rows); else if (words.some(w => /^RÉSULTATS/.test(w))) Fe = E.parseFeuille(rows);
   }
-  return { R, Fe };
+  return { R, Fe, Po };
 }
 // ---------------- import groupé : plusieurs matchs d'un coup ----------------
 // chaque fichier est relié à un match du calendrier : CSV / Excel par son nom (« vs_Adversaire_jj.mm.aa »),

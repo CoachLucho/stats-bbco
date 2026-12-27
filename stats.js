@@ -253,8 +253,8 @@ export const SUMK = ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa', 'bg', 'pb', 'rd', 'ro
 const PAIRE = { m2: 'a2', m3: 'a3', lfm: 'lfa' };
 const connu = (s, k) => s[PAIRE[k] || k] != null && s[k] != null;
 const complet = s => s.a2 != null && s.rd != null && s.pb != null;
-// a joué : présent au match, sauf si ses minutes sont connues et valent 0 sans aucune action notée (resté sur le banc)
-export const aJoue = s => !!s && (s.sec !== 0 || (s.pts || 0) > 0 || SUMK.some(k => (s[k] || 0) > 0));
+// a joué : présent au match, sauf s'il n'a aucune action notée et que ses minutes valent 0 ou sont inconnues (pas entré en jeu : même règle qu'en NM3)
+export const aJoue = s => !!s && (s.sec > 0 || (s.pts || 0) > 0 || SUMK.some(k => (s[k] || 0) > 0));
 export function aggJoueur(matchs, id) {
   const tot = Z(), nk = Z(), evT = Z(); let n = 0, nMin = 0, sec = 0, pts = 0, nEv = 0; const lignes = [];
   const effN = {}, effD = {}; const addE = (k, v, t) => { effN[k] = (effN[k] || 0) + v; effD[k] = (effD[k] || 0) + t; }; // efficacité : stat ÷ minutes des matchs où les deux sont connues
