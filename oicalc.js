@@ -44,7 +44,7 @@ export function lire(events, J, liens) {
 const PROCHE = 2, rate = e => e.lfa ? !!e.lfr : !e.to && !e.m2 && !e.m3 && !!(e.R.r2r || e.R.r3r); // le dernier tir ou lancer est raté : un rebond est possible
 const CIBLE = { O: 'A', D: 'D', A: 'D' }, SUITE = { O: 'A', D: 'A', A: 'D' }; // rebond : camp du tir raté, camp de l'action qui suit
 function enchainer(L, liens) {
-  L.forEach((e, k) => { e.k = k; e.pre = e.reb = e.tir = e.av = e.ap = e.force = e.prop = null; });
+  L.forEach((e, k) => { e.k = k; e.pre = e.reb = e.tir = e.av = e.ap = e.force = e.prop = e.choix = null; });
   const P = L.filter(e => e.c !== 'R'), R = L.filter(e => e.c === 'R'), garde = e => e.res === 'vid' || (e.res === 'fau' && !e.lfa); // ballon sorti ou faute sans lancer : la même équipe garde le ballon
   // deux clics inversés : « attaque, attaque, défense, défense » à moins de 8 s, sans rebond offensif ni faute pour l'expliquer
   for (let i = 1; i < P.length - 1; i++) { const [a, b, c, d] = [P[i - 1], P[i], P[i + 1], P[i + 2]], dt = c.s - b.s;
@@ -64,6 +64,8 @@ function enchainer(L, liens) {
   for (const r of R) { const n = r.tir ? P[r.tir.o + 1] : P.find(e => e.k > r.k); r.ap = n && n.c === SUITE[r.b] ? n : null; }
   // rebond sans tir raté retrouvé, noté entre deux possessions : il explique quand même la suivante
   for (const e of P) { const a = e.pre; e.libre = a && !a.reb ? R.filter(r => !r.tir && r.k > a.k && r.k < e.k && SUITE[r.b] === e.c).pop() || null : null; const x = a?.reb || e.libre; e.av = x && SUITE[x.b] === e.c ? x : a; }
+  // action d'avant choisie par l'entraîneur dans « À vérifier » : elle passe avant la déduction
+  if (liens) for (const e of P) { const v = liens['av:' + cleE(e)]; if (v) { e.choix = L.find(x => x !== e && cleE(x) === v) || null; if (e.choix) e.av = e.choix; } }
   // rebond offensif sans action derrière : lien choisi par l'entraîneur, sinon les actions proches du bon camp sont proposées dans « À vérifier »
   const pris = new Set(R.map(r => r.ap).filter(Boolean));
   for (const r of R) if (r.b !== 'D' && !r.ap) { const v = liens?.[cleE(r)], a = v && P.find(e => cleE(e) === v && e.c === SUITE[r.b]);
@@ -76,9 +78,14 @@ function enchainer(L, liens) {
 export const CAUSES = {
   A: { rd: 'Rebond défensif', int: 'Interception', vio: 'Violation adverse', fof: 'Faute offensive adverse', pan: 'Panier encaissé', ro: 'Rebond offensif', rat: 'Tir adverse raté, rebond non noté', fau: 'Remise en jeu', deb: 'Début de période', aut: 'Action d’avant pas claire' },
   D: { rat: 'Rebond défensif adverse', int: 'Ballon intercepté', vio: 'Notre violation', fof: 'Notre faute offensive', pan: 'Panier marqué', ro: 'Rebond offensif adverse', fau: 'Remise en jeu', deb: 'Début de période', aut: 'Action d’avant pas claire' } };
+// pas comptées dans « ce qui se passe juste avant » (demande du coach, 27/12/2026) : remises en jeu, et actions d'avant pas claires tant qu'il ne les a pas réglées dans « À vérifier »
+export const HORS = { A: ['aut', 'rat', 'fau'], D: ['aut', 'fau'] };
 // Attaque : on regarde la dernière défense. Tir marqué, ou dernier lancer marqué = panier encaissé ; perte = ballon gagné ; tir ou dernier lancer raté = on va chercher le rebond.
 // Défense : même chose avec notre dernière attaque ; notre tir raté sans rebond offensif de notre part = forcément un rebond défensif adverse, même s'il n'est pas tagué.
-export function cause(e) { const a = e.pre; if (!a) return 'deb';
+export function cause(e) { if (e.choix) { const x = e.choix; // choisie à la main
+    if (x.c === 'R') return SUITE[x.b] !== e.c ? 'aut' : x.b === 'D' ? 'rd' : 'ro';
+    if (x.c === e.c) return rate(x) ? 'ro' : 'fau'; if (x.res === 'per') return x.to; if (rate(x)) return e.c === 'A' ? 'rd' : 'rat'; return x.m2 || x.m3 || x.lfa ? 'pan' : 'fau'; }
+  const a = e.pre; if (!a) return 'deb';
   const r = e.force || a.reb || e.libre; if (r && SUITE[r.b] === e.c) return r.b === 'D' ? 'rd' : 'ro';
   if (a.c === e.c) return a.res === 'vid' || (a.res === 'fau' && !a.lfa) ? 'fau' : 'aut'; // même camp deux fois de suite sans rebond offensif : remise en jeu (ballon sorti, faute sans lancer), sinon un oubli
   if (r) return 'aut'; // rebond offensif noté, mais l'action qui devait suivre manque
@@ -111,18 +118,22 @@ export const TYPES = { tag: 'Tags non reconnus', tir: 'Deux résultats de tir', 
 export const prenomTag = t => !t.includes('›') && /^\p{L}[\p{L} '’-]{2,}$/u.test(t.trim());
 export function aVerifier(m, L, J) {
   const out = [], nom = id => J.find(j => j.id === id)?.prenom || '?', num = n => J.filter(j => +j.num === n && j.num != null);
-  const p = (k, e, msg, c) => out.push({ k, cle: e ? `${k}:${e.x.c}:${e.x.b}:${Math.round(e.s ?? e.i)}` : `${k}:${c ?? msg.slice(0, 60)}`, e, msg }), sansJ = {};
+  const p = (k, e, msg, c, plus) => out.push({ ...plus, k, cle: e ? `${k}:${e.x.c}:${e.x.b}:${Math.round(e.s ?? e.i)}` : `${k}:${c ?? msg.slice(0, 60)}`, e, msg }), sansJ = {};
   for (const [t, n] of Object.entries(L.inconnus)) p('tag', null, `« ${t} » (${n} action${n > 1 ? 's' : ''}) : ni un bouton connu, ni le prénom d’un joueur${prenomTag(t) ? '. Joueur en plus ? Créez-le : il aura ses propres stats' : ''}`, t);
   for (const n of new Set(J.map(j => j.num).filter(x => x != null))) if (num(+n).length > 1) p('num', null, `Le numéro ${n} est donné à ${num(+n).map(j => j.prenom).join(' et ')}`);
+  // une seule tâche par problème : l'action d'avant n'est pas redemandée quand elle dépend déjà d'un autre point de la liste
+  const camps = new Set(L.E.map(e => e.camp).filter(Boolean)), type = e => e.c === 'D' && e.pl.length && !e.to && !e.R.ct, deja = e => camps.has(e) || !!e.pre && (camps.has(e.pre) || type(e.pre) || (e.pre.reb && e.pre.reb.b !== 'D' && !e.pre.reb.ap));
   for (const e of L.E) { const R = e.R;
     if (e.c === 'R') { if (e.b !== 'A' && !e.pl.length && !e.hors.length) p('nom', e, 'Rebond sans joueur'); if (e.b !== 'D' && !e.ap) p('suite', e, e.b === 'O' ? 'Notre rebond offensif n’est pas suivi d’une action d’attaque' : 'Le rebond offensif adverse n’est pas suivi d’une action de défense'); if (e.pl.length > 1) p('noms', e, `${e.pl.map(nom).join(' et ')} : le rebond compte pour chacun`); continue; }
     if ((R.r2m || 0) + (R.r2r || 0) + (R.r3m || 0) + (R.r3r || 0) > 1) p('tir', e, 'Plusieurs résultats de tir sur la même action');
     if ((R.int || 0) + (R.vio || 0) + (R.fof || 0) > 1) p('perte', e, 'Plusieurs types de perte sur la même action');
-    if (e.b === 'S') { const c = cause(e); if (c === 'aut' && e.pre?.res !== 'vid') p('avant', e, e.pre.c !== e.c && !e.pre.reb ? `Juste avant : une faute ${e.c === 'A' ? 'en défense' : 'en attaque'} sans lancer franc, puis le ballon change de camp` : e.pre.c === e.c ? `Juste avant : ${e.c === 'A' ? 'encore une attaque' : 'encore une défense'}, sans rebond offensif noté` : 'Juste avant : un rebond offensif est noté, mais pas l’action qui l’a suivi'); else if (c === 'rat' && e.c === 'A') p('avant', e, 'Juste avant : tir adverse raté, mais aucun rebond défensif noté'); }
-    if (e.b !== 'S' && e.pre && e.pre.c === e.c && rate(e.pre) && cause(e) === 'aut') p('avant', e, `${e.c === 'A' ? 'Deux attaques' : 'Deux défenses'} de suite après un tir raté : rebond offensif${e.c === 'A' ? '' : ' adverse'} oublié ?`);
-    if (e.c === 'D' && e.pl.length && !e.to && !R.ct) p('perte', e, `${e.pl.map(nom).join(' et ')} : ballon gagné sans le type (interception, violation ou faute offensive)`);
+    { const c = e.choix || deja(e) ? '' : cause(e), a = e.pre, At = e.c === 'A', av = (msg, oubli) => p('avant', e, msg, null, { oubli });
+      if (c === 'rat' && At) av(`${a.lfa ? 'Dernier lancer franc adverse' : 'Tir adverse'} raté, puis notre attaque : le rebond défensif n’est pas noté`, 'D');
+      else if (c === 'aut') { if (a.c === e.c) rate(a) ? av(`${At ? 'Deux attaques' : 'Deux défenses'} de suite après un tir raté : rebond offensif${At ? '' : ' adverse'} oublié ?`, At ? 'O' : 'A') : av(`${At ? 'Deux attaques' : 'Deux défenses'} de suite : il manque sûrement une ${At ? 'défense' : 'attaque'} entre les deux`);
+        else av(a.reb ? 'Un rebond offensif est noté, mais pas l’action qui l’a suivi' : a.res === 'fau' ? `Une faute ${At ? 'en défense' : 'en attaque'} sans lancer franc, puis le ballon change de camp` : `Une ${At ? 'défense' : 'attaque'} sans tir ni perte, puis le ballon change de camp`); } }
+    if (type(e)) p('perte', e, `${e.pl.map(nom).join(' et ')} : ballon gagné sans le type (interception, violation ou faute offensive)`);
     if (e.pl.length > 1) p('noms', e, `${e.pl.map(nom).join(' et ')} : l’action compte pour chacun`);
-    if (!e.pl.length && !e.hors.length && (e.c === 'A' ? e.res !== 'vid' : R.int)) p('nom', e, e.c === 'A' ? 'Attaque sans joueur' : 'Interception sans joueur');
+    if (!e.pl.length && !e.hors.length && !camps.has(e) && (e.c === 'A' ? e.res !== 'vid' : R.int)) p('nom', e, e.c === 'A' ? 'Attaque sans joueur' : 'Interception sans joueur');
     // passe décisive en défense : celle de l'adversaire, sans numéro de maillot
     const pd = R.pd && e.c === 'A';
     if (e.qui.length || e.hors.length) { if (e.qui.length > 1) p('num', e, `${pd ? 'Passe décisive' : 'Contre'} : plusieurs joueurs (${e.qui.map(nom).join(', ')})`); else if (pd && e.pl.length === 1 && e.qui[0] === e.pl[0]) p('num', e, `${nom(e.pl[0])} est à la fois marqueur et passeur`); }

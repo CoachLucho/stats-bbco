@@ -57,16 +57,22 @@ export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
     if (old && x.c === old.c && x.b === old.b && x.s === old.s && JSON.stringify(x.t) === JSON.stringify(old.t || [])) { dlg.close(); return; }
     if (!old || old.aj) x.aj = 1; else x.av = old.av || { c: old.c, b: old.b, t: old.t || [], ...(old.s == null ? {} : { s: old.s }) };
     const L = !old ? placer(m.actions, x) : x.s === old.s ? m.actions.map((y, k) => k === i ? x : y) : placer(m.actions.filter((_, k) => k !== i), x);
-    const cle = (y, k) => cleE({ x: y, s: y.s, i: k }), n = cle(x, i), liens = { ...m.liens };
-    if (old) { const o = cle(old, i); if (o !== n) for (const [k, v] of Object.entries(liens)) { if (v === o) liens[k] = n; if (k === o) { liens[n] = liens[k]; delete liens[k]; } } } else if (reb) liens[reb] = n;
+    const cle = (y, k) => cleE({ x: y, s: y.s, i: k }), n = cle(x, i), liens = old ? suivre(m.liens, cle(old, i), n) : { ...m.liens }; if (!old && reb) liens[reb] = n;
     garder({ ...m, actions: L, ...(Object.keys(liens).length || m.liens ? { liens } : {}) }); dlg.close(); toast(old ? 'Action modifiée' : 'Action ajoutée');
   };
   draw(); if (!dlg.open) dlg.showModal();
 }
 
+const btDe = (x, c) => c === 'R' ? btR(x.b) : forme(x.b);
+// noms de catégorie et de bouton comme dans le fichier du match
+const noms = (m, c, b) => ({ c: m.actions.find(x => camp(x.c) === c)?.c || CATS.find(x => x[0] === c)[1], b: m.actions.find(x => camp(x.c) === c && btDe(x, c) === b)?.b || BTS[c].find(x => x[0] === b)[1] });
+// un choix de l'entraîneur suit l'action quand sa catégorie, son bouton ou son moment change
+const suivre = (liens, o, n) => Object.fromEntries(Object.entries(liens || {}).map(([k, v]) => [k === o ? n : k === 'av:' + o ? 'av:' + n : k, v === o ? n : v]));
+// rebond oublié : ajouté au bon moment, avec celui qui l'a pris
+export function ajouterRebond(m, b, s, j, J) { const t = j ? [m.actions.flatMap(x => x.t || []).find(t => sens(t, J)?.j === j.id) || j.donki || j.prenom] : [], x = { ...noms(m, 'R', b), t, s, aj: 1 }; const k = m.actions.findIndex(y => y.s >= s && camp(y.c) !== 'P' && y.s > s - .05); return { ...m, actions: k < 0 ? [...m.actions, x] : [...m.actions.slice(0, k), x, ...m.actions.slice(k)] }; }
 // change une action de camp (attaque ↔ défense), en gardant sa version d'origine
 export function changerCamp(m, i) { const o = m.actions[i], v = camp(o.c) === 'A' ? 'D' : 'A', c = m.actions.find(x => camp(x.c) === v)?.c || CATS.find(x => x[0] === v)[1];
-  const x = { ...o, c, ...(o.aj ? {} : { av: o.av || { c: o.c, b: o.b, t: o.t || [], ...(o.s == null ? {} : { s: o.s }) } }) }; return { ...m, actions: m.actions.map((y, k) => k === i ? x : y) }; }
+  const x = { ...o, c, ...(o.aj ? {} : { av: o.av || { c: o.c, b: o.b, t: o.t || [], ...(o.s == null ? {} : { s: o.s }) } }) }; const cle = y => cleE({ x: y, s: y.s, i }); return { ...m, actions: m.actions.map((y, k) => k === i ? x : y), ...(m.liens ? { liens: suivre(m.liens, cle(o), cle(x)) } : {}) }; }
 // nouvel import du même match : remet les corrections faites dans l'appli
 export function recaler(events, m) {
   const A = m.actions || [], S = m.suppr || [], N = A.filter(x => x.av || x.aj).length + S.length; if (!N) return { events, n: 0, perdues: 0, suppr: [] };

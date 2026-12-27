@@ -2,7 +2,8 @@
 // Trois pages : Matchs, Joueurs, TIC (la saison). Données à part : o13_matchs et o13_joueurs.
 // Statistiques : dnk.js (lecture du fichier Donkidunk), oicalc.js (calculs), oivues.js (écrans et images).
 import * as V from './oivues.js';
-import { ouvrir, changerCamp } from './oiedit.js';
+import { cleE } from './oicalc.js';
+import { ouvrir, changerCamp, ajouterRebond } from './oiedit.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
@@ -150,9 +151,12 @@ export function clic(d, el, ev) {
   if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1], ['renfort', 'Renfort : pas dans la liste du TIC', 'checkbox', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
   else if (d.act === 'o13ok') { const m = tous().find(x => x.id === d.id); if (m) { garder({ ...m, normal: d.c ? { ...m.normal, [d.c]: 1 } : {}, ...(d.c || !m.liens ? {} : { liens: {} }) }); H.render(); } }
-  else if (d.act === 'o13lien') { const m = tous().find(x => x.id === d.id); if (m && d.c && d.v) { garder({ ...m, liens: { ...m.liens, [d.c]: d.v } }); H.render(); } }
+  else if (d.act === 'o13lien') { let m = tous().find(x => x.id === d.id), v = d.v; if (!m || !d.c || !v) return true;
+    // action choisie notée dans le mauvais camp : on la change de camp, avec son accord
+    if (d.x) { const a = m.actions?.[+d.i]; if (!a) return true; const def = /^att/i.test(a.c); if (!confirm(`Cette action est notée en ${def ? 'attaque' : 'défense'}. La passer en ${def ? 'défense' : 'attaque'} ?`)) return true; m = changerCamp(m, +d.i); const y = m.actions[+d.i]; v = cleE({ x: y, s: y.s, i: +d.i }); }
+    garder({ ...m, liens: { ...m.liens, [d.c]: v } }); H.render(); V.toast('Action choisie'); }
+  else if (d.act === 'o13reb') { const m = tous().find(x => x.id === d.id), j = D().joueurs.find(x => x.id === d.j); if (m && ['O', 'A', 'D'].includes(d.b) && Number.isFinite(+d.s) && (j || d.b === 'A')) { garder(ajouterRebond(m, d.b, +d.s, j, D().joueurs)); H.render(); V.toast(j ? `Rebond ajouté : ${j.prenom}` : 'Rebond adverse ajouté'); } }
   else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } }); }
-  else if (d.act === 'o13camp') { const m = tous().find(x => x.id === d.id); if (m?.actions?.[+d.i]) { garder(changerCamp(m, +d.i)); H.render(); V.toast('Action corrigée'); } }
   // joueur en plus trouvé dans les tags d'un match : créé avec son prénom ; hors du TIC, c'est un renfort (pas dans la liste du tournoi)
   else if (d.act === 'o13cree') { const m = tous().find(x => x.id === d.id), p = String(d.t || '').trim().toLowerCase().replace(/(^|[ '’-])\p{L}/gu, x => x.toUpperCase()); if (m && p && !D().joueurs.some(j => (j.prenom || '').toLowerCase() === p.toLowerCase())) { const j = { id: 'oj-' + Date.now().toString(36), prenom: p, nom: '', num: null, taille: '', club: '', donki: '', renfort: m.p ? '' : 1, saison: SAISON }; D().joueurs = [...D().joueurs, j]; H.ecrire('o13_joueurs/' + j.id, j); H.render(); V.toast(`${p} ajouté : ses actions ont maintenant leurs stats`); } }
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
