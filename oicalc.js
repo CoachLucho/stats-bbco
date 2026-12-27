@@ -6,12 +6,13 @@ export const FORMES = [['S', 'Surnombre'], ['T', 'Transition'], ['J', 'Jeu plac�
 const ROLE = { '2PTSMARQUE': 'r2m', '2PTSRATE': 'r2r', '3PTSMARQUE': 'r3m', '3PTSRATE': 'r3r', LF1MARQUE: 'l1m', LF1RATE: 'l1r', LF2MARQUE: 'l2m', LF2RATE: 'l2r', LF3MARQUE: 'l3m', LF3RATE: 'l3r', FAUTE: 'fte',
   CONTRE: 'ct', PASSEDECISIVE: 'pd', INTERCEPTION: 'int', VIOLATION: 'vio', FAUTEOFFENSIVE: 'fof', FAUTESOFFENSIVES: 'fof', FAUTEOFF: 'fof', MAINFORTE: 'mf' };
 // sens d'un tag : résultat, numéro de maillot (4 à 15…) ou prénom d'un joueur
-function sens(tag, J) { const k = norm(tag); if (ROLE[k]) return { r: ROLE[k] }; if (/^\d{1,2}$/.test(k)) return { n: +k };
-  // numéro suivi du début du prénom (« 4 Ad », « 11 Mar ») : le prénom décide, le numéro peut changer d'un match à l'autre
-  const q = /^\d{1,2}([A-Z]{2,})$/.exec(k); if (q) { const a = l => J.filter(j => [j.prenom, j.donki].some(x => x && norm(x).startsWith(l))), L = [a(q[1]), a(q[1].slice(0, 2))].find(l => l.length === 1); return L ? { q: L[0].id } : null; }
-  const j = J.find(j => [j.prenom, j.donki].some(x => x && norm(x) === k)) || J.find(j => norm((j.prenom || '') + (j.nom || '')) === k); return j ? { j: j.id } : null; }
-const camp = c => { const k = norm(c); return k === 'ATTAQUE' ? 'A' : k === 'DEFENSE' ? 'D' : k === 'REBOND' ? 'R' : /^PERIODE/.test(k) ? 'P' : ''; };
-const forme = b => { const k = norm(b); return k === 'SURNOMBRE' ? 'S' : k === 'TRANSITION' ? 'T' : k === 'JEUPLACE' ? 'J' : ''; };
+export function sens(tag, J) { const k = norm(tag); if (ROLE[k]) return { r: ROLE[k] }; if (/^\d{1,2}$/.test(k)) return { n: +k };
+  const j = J.find(j => [j.prenom, j.donki].some(x => x && norm(x) === k)) || J.find(j => norm((j.prenom || '') + (j.nom || '')) === k); if (j) return { j: j.id };
+  // « par + prénom » (auteur choisi dans l'appli), ou numéro suivi du début du prénom (« numéro + 2 ou 3 lettres ») : le prénom décide, le numéro peut changer d'un match à l'autre
+  const q = /^(?:\d{1,2}|PAR)([A-Z]{2,})$/.exec(k); if (q) { const x = J.find(j => [j.prenom, j.donki].some(x => x && norm(x) === q[1])); if (x) return { q: x.id }; const a = l => J.filter(j => [j.prenom, j.donki].some(x => x && norm(x).startsWith(l))), L = [a(q[1]), a(q[1].slice(0, 2))].find(l => l.length === 1); return L ? { q: L[0].id } : null; }
+  return null; }
+export const camp = c => { const k = norm(c); return k === 'ATTAQUE' ? 'A' : k === 'DEFENSE' ? 'D' : k === 'REBOND' ? 'R' : /^PERIODE/.test(k) ? 'P' : ''; };
+export const forme = b => { const k = norm(b); return k === 'SURNOMBRE' ? 'S' : k === 'TRANSITION' ? 'T' : k === 'JEUPLACE' ? 'J' : ''; };
 const Z = () => ({ n: 0, pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, pb: 0, int: 0, vio: 0, fof: 0, fp: 0, pan: 0, fau: 0, rat: 0, per: 0, vid: 0 });
 const ZJ = () => ({ pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, ro: 0, rd: 0, pd: 0, ct: 0, bg: 0, pb: 0, fp: 0 });
 const tirs = (o, e) => { o.pts += e.pts; o.m2 += e.m2; o.a2 += e.a2; o.m3 += e.m3; o.a3 += e.a3; o.lfm += e.lfm; o.lfa += e.lfa; };

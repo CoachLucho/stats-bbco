@@ -2,6 +2,7 @@
 // Trois pages : Matchs, Joueurs, TIC (la saison). Données à part : o13_matchs et o13_joueurs.
 // Statistiques : dnk.js (lecture du fichier Donkidunk), oicalc.js (calculs), oivues.js (écrans et images).
 import * as V from './oivues.js';
+import { ouvrir } from './oiedit.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
@@ -150,6 +151,7 @@ export function clic(d, el, ev) {
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
   else if (d.act === 'o13ok') { const m = tous().find(x => x.id === d.id); if (m) { garder({ ...m, normal: d.c ? { ...m.normal, [d.c]: 1 } : {}, ...(d.c || !m.liens ? {} : { liens: {} }) }); H.render(); } }
   else if (d.act === 'o13lien') { const m = tous().find(x => x.id === d.id); if (m && d.c && d.v) { garder({ ...m, liens: { ...m.liens, [d.c]: d.v } }); H.render(); } }
+  else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } }); }
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
   else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match (score et statistiques) ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
   return true;
