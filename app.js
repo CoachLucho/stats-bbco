@@ -210,7 +210,7 @@ function abonnerDonnees() {
     subsData.push(F.onSnapshot(F.doc(db, 'config', 'main'), suivi('config/main', s => { st.cfg = { ...DEF_CFG, ...(s.exists() ? s.data() : {}) }; st.loaded.cfg = 1; filtrerSaison(); sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'joueurs'), suivi('joueurs', s => { st.all.j = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(j => voitJoueur(j.id)); filtrerSaison(); st.loaded.j = 1; sched(); }), err));
     // accès limité à certains joueurs : le filtre est appliqué à chaque réception sur une copie (le match gardé d'une réception à l'autre reste complet)
-    const lireM = parDoc(d => { const m = assainirMatch({ ...d.data(), id: d.id }); if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } else if (m.source === 'excel') try { S.sansFautes(m); } catch (e) { } return m; });
+    const lireM = parDoc(d => { const m = assainirMatch({ ...d.data(), id: d.id }); if (m.source !== 'excel' && m.events) try { m.stats = S.statsMatch(m); } catch (e) { } else if (m.source === 'excel') try { S.noteExcel(m); } catch (e) { } return m; });
     const limiterJ = m => !restreintJ() || !m.stats?.joueurs ? m : { ...m, _tousJ: Object.values(m.stats.joueurs), stats: { ...m.stats, joueurs: Object.fromEntries(Object.entries(m.stats.joueurs).filter(([k]) => voitJoueur(k))) } };
     subsData.push(F.onSnapshot(parSaisons('matchs'), suivi('matchs', s => { st.all.m = lireM(s).map(limiterJ); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; if (P && !s.metadata.fromCache) completerSaisons('matchs', s); sched(); }), e => { st.loaded.m = 1; err(e); sched(); }));
     subsData.push(F.onSnapshot(parSaisons('calendrier'), suivi('calendrier', s => { st.all.c = s.docs.map(d => { const c = { ...d.data(), id: d.id }; if (c.saison != null && typeof c.saison !== 'string') c.saison = String(c.saison); return c; }); filtrerSaison(); st.loaded.c = 1; if (P && !s.metadata.fromCache) completerSaisons('calendrier', s); sched(); }), err));
@@ -2067,14 +2067,14 @@ function analyseU18(ms, m1) {
   }
   if (!tel || vA === 'j') {
     const L = st.joueurs.map(j => { const l = ms.map(m => m.stats?.joueurs?.[j.id]).filter(S.aJoue), b = basesAna(l); if (!b.n) return null;
-      const moy = k => { const v = l.map(s => s[k]).filter(x => x != null); return [v.length ? v.reduce((x, y) => x + y, 0) / v.length : null, v.length]; }, [er, ner] = moy('er'), [ev] = moy('ev');
-      return { nom: tel ? nomCourt(j) : nomJ(j), lien: '#j-' + j.id, z: b.z, np: b.nP ? b.np : null, moy: b.n, ev: S.MODE.er ? null : ev, er, ner: !m1 && ner < l.length ? ner : 0, min: 3 * Math.max(1, Math.ceil(b.n / 2)), t: ev ?? er ?? -99 }; }).filter(Boolean);
+      const moy = k => { const v = l.map(s => s[k]).filter(x => x != null); return [v.length ? v.reduce((x, y) => x + y, 0) / v.length : null, v.length]; }, [er, ner] = moy('er'), [ev] = moy(S.MODE.er ? 'evb' : 'ev');
+      return { nom: tel ? nomCourt(j) : nomJ(j), lien: '#j-' + j.id, z: b.z, np: b.nP ? b.np : null, moy: b.n, ev, er, ner: !m1 && ner < l.length ? ner : 0, min: 3 * Math.max(1, Math.ceil(b.n / 2)), t: ev ?? er ?? -99 }; }).filter(Boolean);
     if (tel) L.sort((x, y) => y.t - x.t);
     const mE = k => { const v = E.map(e => e[k]).filter(x => x != null); return [v.length ? v.reduce((x, y) => x + y, 0) / v.length : null, v.length]; }, [er, ner] = mE('er');
     h += ANA.tableau('Joueurs', L, { moy: !m1, vue: st.tab.anaC, act: k => `data-act="ptab" data-v="anaC" data-k="${k}"`, sans: ['off', 'poss'], minTxt: m1 ? 'au moins 3' : 'au moins 3 par tranche de 2 matchs', sous: m1 ? '' : 'moyennes par match, % sur la période',
-      total: { z: B.z, np: B.nP ? B.np : null, moy: B.n, ev: S.MODE.er ? null : mE('ev')[0], er, ner: !m1 && ner < n ? ner : 0 } });
+      total: { z: B.z, np: B.nP ? B.np : null, moy: B.n, ev: mE(S.MODE.er ? 'evb' : 'ev')[0], er, ner: !m1 && ner < n ? ner : 0 } });
   }
-  return h;
+  return h.replace(/Éval/g, '&Eacute;val'); // les deux notes ont chacune leur colonne ici : « Éval » n'y est pas remplacé par « Eff »
 }
 
 // ---------------- vue : saison ----------------

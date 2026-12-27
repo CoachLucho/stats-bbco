@@ -16,6 +16,7 @@ const btR = b => ({ OFF: 'O', DEF: 'D', OFFADV: 'A' })[String(b || '').toUpperCa
 export function placer(L, x) { const k = L.findIndex(y => y.s > x.s); return k < 0 ? [...L, x] : [...L.slice(0, k), x, ...L.slice(k)]; }
 
 export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
+  const JV = J.filter(j => !j.renfort || !m.p || (m.actions[i]?.t || []).some(t => sens(t, J)?.j === j.id)); // un renfort n'est pas proposé dans un match du TIC
   const old = i >= 0 ? m.actions[i] : null, dlg = document.getElementById('dlg'), se = t => sens(t, J) || {}, csv = !!m.csv;
   const c0 = old ? camp(old.c) : def?.c || 'A', a = { c: 'ADR'.includes(c0) && c0 ? c0 : 'A', b: old ? (c0 === 'R' ? btR(old.b) : forme(old.b)) : def?.b || 'J', t: [...(old?.t || [])], s: old ? old.s : def?.s ?? null };
   if (!BTS[a.c].some(([k]) => k === a.b)) a.b = BTS[a.c][0][0];
@@ -25,7 +26,7 @@ export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
   const has = r => a.t.some(t => se(t).r === r), ote = f => { a.t = a.t.filter(t => !f(t)); };
   const role = r => { const on = has(r), g = EXCLUS.find(x => x.includes(r)) || [r]; ote(t => g.includes(se(t).r)); if (!on) a.t.push(nomR(r)); if (on && (r === 'pd' || r === 'ct')) ote(estAut); };
   const chip = (k, v, l, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(l)}</button>`;
-  const rs = L => L.map(r => chip('r', r, LIB[r], has(r))).join(''), js = () => J.map(j => chip('j', j.id, j.prenom || '?', a.t.some(t => se(t).j === j.id))).join(''), as = r => J.map(j => chip('a', r + '|' + j.id, j.prenom || '?', has(r) && a.t.some(t => auteur(t, j)))).join('');
+  const rs = L => L.map(r => chip('r', r, LIB[r], has(r))).join(''), js = () => JV.map(j => chip('j', j.id, j.prenom || '?', a.t.some(t => se(t).j === j.id))).join(''), as = r => JV.map(j => chip('a', r + '|' + j.id, j.prenom || '?', has(r) && a.t.some(t => auteur(t, j)))).join('');
   let heure = a.s != null ? temps(a.s) : '';
   const draw = () => {
     const G = a.c === 'R' ? [['Joueur', js()]] : a.c === 'A' ? [['Joueur', js()], ['Tir', rs(TIRS)], ['Faute et lancers francs', rs(['fte', ...LFS])], ['Balle perdue', rs(TO)], ['Passe décisive de', rs(['pd']) + as('pd')]]
@@ -63,6 +64,9 @@ export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
   draw(); if (!dlg.open) dlg.showModal();
 }
 
+// change une action de camp (attaque ↔ défense), en gardant sa version d'origine
+export function changerCamp(m, i) { const o = m.actions[i], v = camp(o.c) === 'A' ? 'D' : 'A', c = m.actions.find(x => camp(x.c) === v)?.c || CATS.find(x => x[0] === v)[1];
+  const x = { ...o, c, ...(o.aj ? {} : { av: o.av || { c: o.c, b: o.b, t: o.t || [], ...(o.s == null ? {} : { s: o.s }) } }) }; return { ...m, actions: m.actions.map((y, k) => k === i ? x : y) }; }
 // nouvel import du même match : remet les corrections faites dans l'appli
 export function recaler(events, m) {
   const A = m.actions || [], S = m.suppr || [], N = A.filter(x => x.av || x.aj).length + S.length; if (!N) return { events, n: 0, perdues: 0, suppr: [] };

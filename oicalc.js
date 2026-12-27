@@ -39,7 +39,9 @@ export function lire(events, J, liens) {
 // Possessions (attaque et défense) d'un côté, rebonds de l'autre. Chaque rebond est rattaché au tir raté qui le précède dans le jeu, même s'il a été
 // cliqué un peu trop tôt ou un peu trop tard ; l'action d'avant ou d'après se lit ensuite de possession en possession.
 // e.pre : possession d'avant ; e.reb : rebond pris sur ce tir raté ; e.tir : tir raté d'un rebond ; e.av / e.ap : action montrée avant un surnombre / après un rebond offensif
-const PROCHE = 8, rate = e => e.lfa ? !!e.lfr : !e.to && !e.m2 && !e.m3 && !!(e.R.r2r || e.R.r3r); // le dernier tir ou lancer est raté : un rebond est possible
+// Décalage de clic accepté, d'après les réglages du panneau (27/12/2026) : Surnombre et Transition se cliquent à la FIN de l'action, Jeu placé au DÉBUT, le rebond et
+// l'action qui le suit au même moment. Un rebond ne peut donc être cliqué qu'une ou deux secondes du mauvais côté d'une action, pas plus.
+const PROCHE = 2, rate = e => e.lfa ? !!e.lfr : !e.to && !e.m2 && !e.m3 && !!(e.R.r2r || e.R.r3r); // le dernier tir ou lancer est raté : un rebond est possible
 const CIBLE = { O: 'A', D: 'D', A: 'D' }, SUITE = { O: 'A', D: 'A', A: 'D' }; // rebond : camp du tir raté, camp de l'action qui suit
 function enchainer(L, liens) {
   L.forEach((e, k) => { e.k = k; e.pre = e.reb = e.tir = e.av = e.ap = e.force = e.prop = null; });
@@ -54,7 +56,7 @@ function enchainer(L, liens) {
   let voies = new Map([[-1, { v: 0, l: [] }]]);
   for (const r of R) { const q = P.filter(e => e.k < r.k).reduce((m, e) => Math.max(m, e.o), -1), C = [];
     for (const [i, base] of [[q, 0], [q - 1, 3], [q + 1, 3]]) { const e = P[i]; if (!e || e.c !== CIBLE[r.b] || !rate(e)) continue;
-      const ecart = i === q ? 0 : i < q ? Math.abs(r.s - P[q].s) : Math.abs(e.s - r.s); if (ecart <= PROCHE) C.push([i, base + ecart / 10 + (P[i + 1] && P[i + 1].c === SUITE[r.b] ? 0 : 6)]); }
+      const ecart = i === q ? 0 : i < q ? Math.abs(r.s - P[q].s) : Math.abs(e.s - r.s); if (i === q || ecart <= (i < q ? (P[q].b === 'J' ? 2 : 1) : (e.b === 'J' ? 1 : 2))) C.push([i, base + ecart / 10 + (P[i + 1] && P[i + 1].c === SUITE[r.b] ? 0 : 6)]); }
     const suite = new Map(), mets = (i, v, l) => { if (!suite.has(i) || suite.get(i).v > v) suite.set(i, { v, l }); };
     for (const [d, { v, l }] of voies) { mets(d, v + 20, l); for (const [i, c] of C) if (i > d) mets(i, v + c, [...l, [r, P[i]]]); }
     voies = suite; }
@@ -66,14 +68,16 @@ function enchainer(L, liens) {
   const pris = new Set(R.map(r => r.ap).filter(Boolean));
   for (const r of R) if (r.b !== 'D' && !r.ap) { const v = liens?.[cleE(r)], a = v && P.find(e => cleE(e) === v && e.c === SUITE[r.b]);
     if (a) { r.ap = a; a.force = a.av = r; pris.add(a); continue; }
-    r.prop = P.filter(e => e.c === SUITE[r.b] && e !== r.tir && !pris.has(e) && e.s - r.s <= 25 && r.s - e.s <= 12).sort((x, y) => Math.abs(x.s - r.s) - Math.abs(y.s - r.s)).slice(0, 2); }
+    // l'action qui suit est notée dans le mauvais camp (aucun joueur, cliquée au même moment que le rebond) : l'appli propose de la changer de camp
+    r.camp = P.find(e => e.c !== SUITE[r.b] && e !== r.tir && !e.pl.length && !e.hors.length && e.k > r.k - 2 && Math.abs(e.s - r.s) <= PROCHE && e.res !== 'per') || null;
+    r.prop = P.filter(e => e.c === SUITE[r.b] && e !== r.tir && !pris.has(e) && e.s - r.s <= 14 && r.s - e.s <= PROCHE).sort((x, y) => Math.abs(x.s - r.s) - Math.abs(y.s - r.s)).slice(0, 2); }
 }
 // ce qui s'est passé juste avant une action (en attaque : la nôtre ; en défense : celle de l'adversaire)
 export const CAUSES = {
-  A: { rd: 'Rebond défensif', int: 'Interception', vio: 'Violation adverse', fof: 'Faute offensive adverse', pan: 'Panier encaissé', ro: 'Rebond offensif', rat: 'Tir adverse raté, rebond non noté', fau: 'Remise en jeu', deb: 'Début de mi-temps', aut: 'Action d’avant pas claire' },
-  D: { rat: 'Notre tir raté', int: 'Ballon intercepté', vio: 'Notre violation', fof: 'Notre faute offensive', pan: 'Panier marqué', ro: 'Rebond offensif adverse', fau: 'Remise en jeu', deb: 'Début de mi-temps', aut: 'Action d’avant pas claire' } };
+  A: { rd: 'Rebond défensif', int: 'Interception', vio: 'Violation adverse', fof: 'Faute offensive adverse', pan: 'Panier encaissé', ro: 'Rebond offensif', rat: 'Tir adverse raté, rebond non noté', fau: 'Remise en jeu', deb: 'Début de période', aut: 'Action d’avant pas claire' },
+  D: { rat: 'Rebond défensif adverse', int: 'Ballon intercepté', vio: 'Notre violation', fof: 'Notre faute offensive', pan: 'Panier marqué', ro: 'Rebond offensif adverse', fau: 'Remise en jeu', deb: 'Début de période', aut: 'Action d’avant pas claire' } };
 // Attaque : on regarde la dernière défense. Tir marqué, ou dernier lancer marqué = panier encaissé ; perte = ballon gagné ; tir ou dernier lancer raté = on va chercher le rebond.
-// Défense : même chose avec notre dernière attaque (le rebond défensif adverse n'est pas tagué : « notre tir raté »).
+// Défense : même chose avec notre dernière attaque ; notre tir raté sans rebond offensif de notre part = forcément un rebond défensif adverse, même s'il n'est pas tagué.
 export function cause(e) { const a = e.pre; if (!a) return 'deb';
   const r = e.force || a.reb || e.libre; if (r && SUITE[r.b] === e.c) return r.b === 'D' ? 'rd' : 'ro';
   if (a.c === e.c) return a.res === 'vid' || (a.res === 'fau' && !a.lfa) ? 'fau' : 'aut'; // même camp deux fois de suite sans rebond offensif : remise en jeu (ballon sorti, faute sans lancer), sinon un oubli
@@ -102,17 +106,21 @@ export function somme(L) { const add = (a, b) => { for (const k in b) if (typeof
   const T = L.reduce(add, {}); if (L.length) for (const id in T.J) T.J[id].mj = L.filter(x => x.J[id]).length; return T; }
 
 // ----- à vérifier : clé stable (type, bouton, seconde de la vidéo), pour retenir « c'est normal » même après un nouvel import -----
-export const TYPES = { tag: 'Tags non reconnus', tir: 'Deux résultats de tir', perte: 'Deux types de perte', nom: 'Actions sans joueur', noms: 'Deux prénoms sur une action', num: 'Contre ou passe : numéro à vérifier', suite: 'Rebonds offensifs sans action derrière', avant: 'Surnombres : action d’avant à vérifier', mt: 'Mi-temps', score: 'Score' };
+export const TYPES = { tag: 'Tags non reconnus', tir: 'Deux résultats de tir', perte: 'Types de perte', nom: 'Actions sans joueur', noms: 'Deux prénoms sur une action', num: 'Contre ou passe : numéro à vérifier', suite: 'Rebonds offensifs sans action derrière', avant: 'Action d’avant à vérifier', mt: 'Mi-temps', score: 'Score' };
+// tag qui ressemble à un prénom (lettres seulement) : on peut créer le joueur
+export const prenomTag = t => !t.includes('›') && /^\p{L}[\p{L} '’-]{2,}$/u.test(t.trim());
 export function aVerifier(m, L, J) {
   const out = [], nom = id => J.find(j => j.id === id)?.prenom || '?', num = n => J.filter(j => +j.num === n && j.num != null);
   const p = (k, e, msg, c) => out.push({ k, cle: e ? `${k}:${e.x.c}:${e.x.b}:${Math.round(e.s ?? e.i)}` : `${k}:${c ?? msg.slice(0, 60)}`, e, msg }), sansJ = {};
-  for (const [t, n] of Object.entries(L.inconnus)) p('tag', null, `« ${t} » (${n} action${n > 1 ? 's' : ''}) : ni un bouton connu, ni le prénom d’un joueur. Si c’est un joueur en plus, ses actions comptent pour l’équipe : touchez « C’est normal »`, t);
+  for (const [t, n] of Object.entries(L.inconnus)) p('tag', null, `« ${t} » (${n} action${n > 1 ? 's' : ''}) : ni un bouton connu, ni le prénom d’un joueur${prenomTag(t) ? '. Joueur en plus ? Créez-le : il aura ses propres stats' : ''}`, t);
   for (const n of new Set(J.map(j => j.num).filter(x => x != null))) if (num(+n).length > 1) p('num', null, `Le numéro ${n} est donné à ${num(+n).map(j => j.prenom).join(' et ')}`);
   for (const e of L.E) { const R = e.R;
     if (e.c === 'R') { if (e.b !== 'A' && !e.pl.length && !e.hors.length) p('nom', e, 'Rebond sans joueur'); if (e.b !== 'D' && !e.ap) p('suite', e, e.b === 'O' ? 'Notre rebond offensif n’est pas suivi d’une action d’attaque' : 'Le rebond offensif adverse n’est pas suivi d’une action de défense'); if (e.pl.length > 1) p('noms', e, `${e.pl.map(nom).join(' et ')} : le rebond compte pour chacun`); continue; }
     if ((R.r2m || 0) + (R.r2r || 0) + (R.r3m || 0) + (R.r3r || 0) > 1) p('tir', e, 'Plusieurs résultats de tir sur la même action');
     if ((R.int || 0) + (R.vio || 0) + (R.fof || 0) > 1) p('perte', e, 'Plusieurs types de perte sur la même action');
     if (e.b === 'S') { const c = cause(e); if (c === 'aut' && e.pre?.res !== 'vid') p('avant', e, e.pre.c !== e.c && !e.pre.reb ? `Juste avant : une faute ${e.c === 'A' ? 'en défense' : 'en attaque'} sans lancer franc, puis le ballon change de camp` : e.pre.c === e.c ? `Juste avant : ${e.c === 'A' ? 'encore une attaque' : 'encore une défense'}, sans rebond offensif noté` : 'Juste avant : un rebond offensif est noté, mais pas l’action qui l’a suivi'); else if (c === 'rat' && e.c === 'A') p('avant', e, 'Juste avant : tir adverse raté, mais aucun rebond défensif noté'); }
+    if (e.b !== 'S' && e.pre && e.pre.c === e.c && rate(e.pre) && cause(e) === 'aut') p('avant', e, `${e.c === 'A' ? 'Deux attaques' : 'Deux défenses'} de suite après un tir raté : rebond offensif${e.c === 'A' ? '' : ' adverse'} oublié ?`);
+    if (e.c === 'D' && e.pl.length && !e.to && !R.ct) p('perte', e, `${e.pl.map(nom).join(' et ')} : ballon gagné sans le type (interception, violation ou faute offensive)`);
     if (e.pl.length > 1) p('noms', e, `${e.pl.map(nom).join(' et ')} : l’action compte pour chacun`);
     if (!e.pl.length && !e.hors.length && (e.c === 'A' ? e.res !== 'vid' : R.int)) p('nom', e, e.c === 'A' ? 'Attaque sans joueur' : 'Interception sans joueur');
     // passe décisive en défense : celle de l'adversaire, sans numéro de maillot
@@ -124,7 +132,7 @@ export function aVerifier(m, L, J) {
       if (pd && !e.m2 && !e.m3) p('num', e, 'Passe décisive sans panier marqué'); }
     else if (e.nums.length && !R.pd) p('num', e, `Numéro ${e.nums.join(', ')} sans contre ni passe décisive`); }
   for (const [n, q] of Object.entries(sansJ)) p('num', null, `Le n° ${n} n’est donné à aucun joueur (${q} contre${q > 1 ? 's' : ''} ou passe${q > 1 ? 's' : ''}) : ajoutez-le dans la page Joueurs`, 'n' + n);
-  if (L.E.length && L.periodes === 1) p('mt', null, 'Le changement de mi-temps n’est pas signalé : tout est compté en 1re mi-temps');
+  if (L.E.length && L.periodes === 1 && m.p) p('mt', null, 'Le changement de mi-temps n’est pas signalé : tout est compté en 1re mi-temps');
   const T = calc(L, J); if (m.nous != null && m.eux != null && (T.att.pts !== +m.nous || T.def.pts !== +m.eux)) p('score', null, `Points notés : ${T.att.pts} - ${T.def.pts}. Score du match : ${+m.nous} - ${+m.eux}`);
   return out.map(x => ({ ...x, ok: !!m.normal?.[x.cle] }));
 }

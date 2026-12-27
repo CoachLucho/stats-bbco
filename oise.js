@@ -2,7 +2,7 @@
 // Trois pages : Matchs, Joueurs, TIC (la saison). Données à part : o13_matchs et o13_joueurs.
 // Statistiques : dnk.js (lecture du fichier Donkidunk), oicalc.js (calculs), oivues.js (écrans et images).
 import * as V from './oivues.js';
-import { ouvrir } from './oiedit.js';
+import { ouvrir, changerCamp } from './oiedit.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
@@ -114,8 +114,8 @@ export function vMatch(id) {
   return `<div class="oi-t"><a href="#matchs" aria-label="Retour aux matchs"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>${H.esc([m.p ? m.p.etape : m.tournoi, m.date ? `${sem(m.date).slice(0, 3)}. ${jour(m.date)}` : '', h_(m.heure), m.lieu].filter(Boolean).join(' · '))}</span></a><div class="l"><b>Oise</b><span>${sc ? `<i>${sc[0]}</i> - ${sc[1]}<small>${fin}</small>` : 'à venir'}</span><b>${H.esc(m.adversaire || 'Adversaire ?')}</b></div>${st ? V.mitemps(m) : ''}</div>` + V.vStats(m, infos);
 }
 export function vJoueurs() {
-  const J = [...D().joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
-  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length} joueur${J.length > 1 ? 's' : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
+  const nR = D().joueurs.filter(j => j.renfort).length, J = [...D().joueurs].sort((a, b) => (a.renfort ? 1 : 0) - (b.renfort ? 1 : 0) || (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
+  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length - nR} joueur${J.length - nR > 1 ? 's' : ''}${nR ? ` + ${nR} renfort${nR > 1 ? 's' : ''}` : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.renfort ? 'Renfort, hors TIC' : j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
 }
 const joues = q => Object.entries(FIX).some(([k, f]) => f[0] === q && scP(k));
 const ordre = (q, L) => { const R = rangsPoule(q); return R.every(Boolean) ? R : L; };
@@ -129,11 +129,11 @@ export function vTIC() {
 }
 function fenetre(titre, champs, coll, x) {
   const dlg = document.getElementById('dlg');
-  dlg.innerHTML = `<h3>${titre}</h3><form class="oi-f">${champs.map(([k, l, t, w]) => `<label class="${w ? 'w' : ''}">${l}<input name="${k}" type="${t || 'text'}" ${t === 'number' ? 'min="0" max="250" inputmode="numeric"' : ''} value="${H.esc(x[k] ?? '')}"></label>`).join('')}<div class="row w" style="gap:8px;margin-top:6px"><button type="submit" class="oi-b">Enregistrer</button><button type="button" class="ghost" data-x>Annuler</button>${coll === 'joueurs' && x.id ? '<button type="button" class="ghost" data-s>Supprimer</button>' : ''}</div></form>`;
+  dlg.innerHTML = `<h3>${titre}</h3><form class="oi-f">${champs.map(([k, l, t, w]) => t === 'checkbox' ? `<label class="w cc"><input type="checkbox" name="${k}" ${x[k] ? 'checked' : ''}> ${l}</label>` : `<label class="${w ? 'w' : ''}">${l}<input name="${k}" type="${t || 'text'}" ${t === 'number' ? 'min="0" max="250" inputmode="numeric"' : ''} value="${H.esc(x[k] ?? '')}"></label>`).join('')}<div class="row w" style="gap:8px;margin-top:6px"><button type="submit" class="oi-b">Enregistrer</button><button type="button" class="ghost" data-x>Annuler</button>${coll === 'joueurs' && x.id ? '<button type="button" class="ghost" data-s>Supprimer</button>' : ''}</div></form>`;
   dlg.querySelector('[data-x]').onclick = () => dlg.close();
   const s = dlg.querySelector('[data-s]'); if (s) s.onclick = () => { if (!confirm('Supprimer ce joueur ?')) return; H.effacer('o13_joueurs/' + x.id); D().joueurs = D().joueurs.filter(j => j.id !== x.id); dlg.close(); H.render(); };
   dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), y = { ...x, id: x.id || (coll === 'joueurs' ? 'oj-' : 'om-') + Date.now().toString(36), saison: x.saison || SAISON };
-    for (const [k, , t] of champs) y[k] = t === 'number' ? n(f.get(k)) : String(f.get(k) || '').trim();
+    for (const [k, , t] of champs) y[k] = t === 'checkbox' ? (f.get(k) ? 1 : '') : t === 'number' ? n(f.get(k)) : String(f.get(k) || '').trim();
     // un score ou un adversaire officiel laissé tel quel n'est pas recopié : il suivra une correction de l'organisateur
     if (x.p?.off && y.nous === x.nous && y.eux === x.eux) y.nous = y.eux = null;
     if (x.p?.auto && y.adversaire === x.adversaire) y.adversaire = '';
@@ -147,11 +147,14 @@ export function clic(d, el, ev) {
   if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; t[d.k] = d.v; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
   if (d.act === 'o13im') { H.partagerImages([...document.querySelectorAll('canvas[data-o13]')]); return true; }
   if (!H.canEdit()) return true;
-  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
+  if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1], ['renfort', 'Renfort : pas dans la liste du TIC', 'checkbox', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
   else if (d.act === 'o13m') fenetre(d.id ? 'Modifier le match' : 'Nouveau match', [['adversaire', 'Adversaire (comité)', 'text', 1], ['tournoi', 'Tournoi ou journée', 'text', 1], ['date', 'Date', 'date'], ['heure', 'Heure', 'time'], ['lieu', 'Lieu', 'text', 1], ['nous', 'Score Oise', 'number'], ['eux', 'Score adversaire', 'number']], 'matchs', tous().find(m => m.id === d.id) || {});
   else if (d.act === 'o13ok') { const m = tous().find(x => x.id === d.id); if (m) { garder({ ...m, normal: d.c ? { ...m.normal, [d.c]: 1 } : {}, ...(d.c || !m.liens ? {} : { liens: {} }) }); H.render(); } }
   else if (d.act === 'o13lien') { const m = tous().find(x => x.id === d.id); if (m && d.c && d.v) { garder({ ...m, liens: { ...m.liens, [d.c]: d.v } }); H.render(); } }
   else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } }); }
+  else if (d.act === 'o13camp') { const m = tous().find(x => x.id === d.id); if (m?.actions?.[+d.i]) { garder(changerCamp(m, +d.i)); H.render(); V.toast('Action corrigée'); } }
+  // joueur en plus trouvé dans les tags d'un match : créé avec son prénom ; hors du TIC, c'est un renfort (pas dans la liste du tournoi)
+  else if (d.act === 'o13cree') { const m = tous().find(x => x.id === d.id), p = String(d.t || '').trim().toLowerCase().replace(/(^|[ '’-])\p{L}/gu, x => x.toUpperCase()); if (m && p && !D().joueurs.some(j => (j.prenom || '').toLowerCase() === p.toLowerCase())) { const j = { id: 'oj-' + Date.now().toString(36), prenom: p, nom: '', num: null, taille: '', club: '', donki: '', renfort: m.p ? '' : 1, saison: SAISON }; D().joueurs = [...D().joueurs, j]; H.ecrire('o13_joueurs/' + j.id, j); H.render(); V.toast(`${p} ajouté : ses actions ont maintenant leurs stats`); } }
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
   else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match (score et statistiques) ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
   return true;

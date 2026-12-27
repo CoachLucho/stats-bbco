@@ -126,21 +126,21 @@ export function autoCorrige(events, roles) {
 // ---------- statistiques d'un match ----------
 const Z = () => ({ m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, bg: 0, pb: 0, rd: 0, ro: 0, fp: 0, pd: 0, ct: 0 });
 export const ptsOf = s => 2 * s.m2 + 3 * s.m3 + s.lfm;
-// Éval, comme dans la formule du cours : ni fautes commises, ni fautes provoquées (v1.5.4). Les passes décisives et les contres n'y entrent pas (matchs d'avant la v1.5.4 non tagués : ils ne seraient plus comparables)
-// matchs repris de l'Excel : leur note était enregistrée avec les fautes provoquées ; recalculée à la lecture, avec leurs points enregistrés
-export function sansFautes(m) {
-  const st = m?.stats, n = s => { if (s && s.ev != null && ['pts', 'ro', 'rd', 'pb', 'bg', 'lfm', 'lfa', 'm2', 'm3', 'a2', 'a3'].every(k => s[k] != null)) { s.ev = s.pts - ptsOf(s) + evalOf(s); delete s.evb; } };
+// Éval (U18) : avec les fautes provoquées, sans les passes décisives ni les contres (choix de l'entraîneur, 27/12/2026 ; de la v1.5.4 à la v1.5.8 les fautes n'y étaient plus)
+// matchs repris de l'Excel : note recalculée à la lecture, avec leurs points enregistrés
+export function noteExcel(m) {
+  const st = m?.stats, n = s => { if (s && s.ev != null && ['pts', 'fp', 'ro', 'rd', 'pb', 'bg', 'lfm', 'lfa', 'm2', 'm3', 'a2', 'a3'].every(k => s[k] != null)) { s.ev = s.pts - ptsOf(s) + evalOf(s); delete s.evb; } };
   if (st) { n(st.equipe); Object.values(st.joueurs || {}).forEach(n); } return m;
 }
-// Efficiency Rating (Eff) : la même note avec les passes décisives et les contres ; null si le match n'a pas ces deux boutons
-export const erOf = s => s.pd == null || s.ct == null || s.ev == null ? null : s.ev + s.pd + s.ct;
+// Efficiency Rating (Eff) : avec les passes décisives et les contres, sans les fautes ; null si le match n'a pas ces deux boutons
+export const erOf = s => s.pd == null || s.ct == null || s.ev == null ? null : s.ev - (s.fp || 0) + s.pd + s.ct;
 // Dans les vues de saison, une seule note pour tous les matchs : l'éval, sauf si TOUS les matchs analysés ont les passes et les contres (alors Eff partout)
 export const MODE = { er: false };
 export function reglerER(ms) {
   const L = ms.filter(m => m.stats?.equipe?.ev != null); MODE.er = L.length > 0 && L.every(m => m.stats.equipe.er != null);
   for (const m of ms) for (const s of [m.stats?.equipe, ...Object.values(m.stats?.joueurs || {})]) { if (!s || (!MODE.er && s.evb === undefined)) continue; if (s.evb === undefined) s.evb = s.ev ?? null; s.ev = MODE.er ? s.er ?? null : s.evb; }
 }
-export const evalOf = s => ptsOf(s) + s.ro + s.rd - s.pb + s.bg + (s.lfm - s.lfa) + (s.m2 + s.m3 - s.a2 - s.a3);
+export const evalOf = s => ptsOf(s) + (s.fp || 0) + s.ro + s.rd - s.pb + s.bg + (s.lfm - s.lfa) + (s.m2 + s.m3 - s.a2 - s.a3);
 function forme() { return { m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, to: 0, fautes: 0, poss: 0 }; }
 function addShot(o, rr) {
   if (rr.r2m) { o.m2++; o.a2++; } if (rr.r2r) o.a2++; if (rr.r3m) { o.m3++; o.a3++; } if (rr.r3r) o.a3++;
@@ -223,7 +223,7 @@ export function statsMatch(m) {
     roPct: roDen ? eq.ro / roDen : null
   };
   equipe.ptsR = partiel ? ptsTags : equipe.pts; equipe.ptsAdvR = partiel ? ptsAdvTags : equipe.ptsAdv; equipe.fpR = partiel ? fpTags : eq.fp;
-  equipe.ev = ptsTags + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
+  equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
   equipe.er = erOf(equipe);
   return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG, j: toJ } };
 }
@@ -269,7 +269,7 @@ export function aggJoueur(matchs, id) {
     lignes.push({ m, s });
   }
   const avg = {}; SUMK.forEach(k => avg[k] = nk[k] ? tot[k] / nk[k] : (n ? null : 0));
-  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? (evalOf(evT) + (MODE.er ? evT.pd + evT.ct : 0)) / nEv : (n ? null : 0), nEv, effN, effD, sec: nMin ? sec / nMin : null, nMin, lignes };
+  return { n, nk, tot, avg, pts: n ? pts / n : 0, ptsTot: pts, ev: nEv ? (evalOf(evT) + (MODE.er ? evT.pd + evT.ct - evT.fp : 0)) / nEv : (n ? null : 0), nEv, effN, effD, sec: nMin ? sec / nMin : null, nMin, lignes };
 }
 export function aggEquipe(matchs) {
   const n = matchs.length; const tot = Z(), nk = Z(); let pts = 0, ptsAdv = 0, ptsP = 0, ptsAdvP = 0, poss = 0, possDef = 0, nPoss = 0, v = 0, d = 0, ev = 0, nEv = 0;
