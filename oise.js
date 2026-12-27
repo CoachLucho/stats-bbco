@@ -6,6 +6,9 @@ import { cleE } from './oicalc.js';
 import { ouvrir, changerCamp, ajouterRebond } from './oiedit.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h, outils) { H = h; V.init(h, outils);
+  document.addEventListener('toggle', e => { if (e.target.matches?.('details.oi-sc')) H.st.o13det = e.target.open; }, true);
+  document.addEventListener('input', e => { if (e.target.matches?.('input[data-o13sc]')) taper(e.target); });
+  document.addEventListener('change', e => { if (e.target.matches?.('input[data-o13sc]')) noterScore(e.target); });
   document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
 
 const n = v => { const x = parseInt(v, 10); return isNaN(x) ? null : x; };
@@ -33,13 +36,30 @@ const propre = d => { const o = { maj: typeof d?.maj === 'string' ? d.maj.slice(
 export async function lireScores(force) {
   if (!luA) { try { OFF = propre(JSON.parse(localStorage.getItem(CLE) || '{}')); } catch { } }
   if (!force && Date.now() - luA < 60000) return; luA = Date.now();
-  try { const res = await fetch('tic.json?t=' + luA, { cache: 'no-store' }); if (!res.ok) return; const d = await res.json(), avant = JSON.stringify(OFF); OFF = propre(d);
+  try { const res = await fetch('tic.json?t=' + luA, { cache: 'no-store' }); if (!res.ok) return false; const d = await res.json(), avant = JSON.stringify(OFF); OFF = propre(d);
     try { localStorage.setItem(CLE, JSON.stringify(d)); } catch { }
-    if (JSON.stringify(OFF) !== avant && !document.getElementById('dlg')?.open) H.render(); } catch { /* hors connexion : dernière copie gardée */ }
+    if (JSON.stringify(OFF) !== avant && !document.getElementById('dlg')?.open && !document.activeElement?.matches('#app input')) H.render(); return JSON.stringify(OFF) !== avant ? 'nouveau' : 'pareil'; } catch { return false; /* hors connexion : dernière copie gardée */ }
 }
+// Réglages › Résultats TIC : l'appli ne peut pas lire elle-même la page des organisateurs (claude.ai refuse la lecture depuis un autre site) ; elle relit les scores officiels publiés avec elle
+export function corpsResultats() { const br = H.st.o13br || {}, nb = [...Object.keys(FIX), ...Object.keys(KO)].filter(k => affiche(k)).length;
+  const li = k => { const m = matchO(k), [a, b] = m ? (m.p.cote ? [m.adversaire, 'Oise'] : ['Oise', m.adversaire]) : FIX[k] ? FIX[k].slice(1) : KO[k].map(equipe); if (!a || !b || (m && !m.p.connu)) return '';
+    const v = br[k] || affiche(k) || ['', ''], c = i => `<input type="number" inputmode="numeric" min="0" max="250" data-o13sc="${k}" data-i="${i}" value="${H.esc(v[i] ?? '')}" aria-label="Score ${H.esc(i ? b : a)}">`;
+    return `<div class="r${a === 'Oise' || b === 'Oise' ? ' o' : ''}"><span>${H.esc(a)}</span>${c(0)}<i>-</i>${c(1)}<span>${H.esc(b)}</span></div>`; };
+  const g = (t, L) => { const h = L.map(li).join(''); return h ? `<div class="oi-g">${t}</div>${h}` : ''; }, po = q => Object.keys(FIX).filter(k => FIX[k][0] === q);
+  const d = new Date(OFF.maj || NaN), q = isNaN(d) ? '' : ` · mis à jour le ${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', 'h')}`;
+  return `<p class="mut" style="margin:0 0 10px">Les scores sont recopiés de la page des organisateurs par Claude. L’appli les relit toute seule à chaque ouverture. « Corriger un score à la main » est un secours : un score tapé passe avant celui des organisateurs, et vider les deux cases l’efface.</p><p class="oi-al">${nb ? `${nb} score${nb > 1 ? 's' : ''}${q}` : 'Aucun score pour l’instant'}</p><details class="oi-sc"${H.st.o13det ? ' open' : ''}><summary>Corriger un score à la main</summary>${g('Poule B', po('B'))}${g('Poule A', po('A'))}${g('Phase finale', Object.keys(KO))}${g('Poule C', po('C'))}${g('Poule D', po('D'))}</details>`; }
+// scores tapés par l'entraîneur (Réglages › Résultats TIC) : un seul document, à part des matchs ; ils passent avant les scores officiels
+const SC = 'tic26-scores', lesM = () => D().matchs.filter(m => m.id !== SC), saisie = () => { const o = {}; for (const [k, v] of Object.entries(D().matchs.find(m => m.id === SC)?.scores || {})) if ((FIX[k] || KO[k]) && Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) o[k] = v; return o; };
+const pub = k => saisie()[k] || OFF.scores[k];
+const matchO = k => PROG[k] && parcours().find(m => m.p.k === +k), affiche = k => { const m = matchO(k); return m ? (m.nous != null && m.eux != null ? (m.p.cote ? [m.eux, m.nous] : [m.nous, m.eux]) : null) : pub(k); };
+function taper(t) { const k = t.dataset.o13sc, br = H.st.o13br = H.st.o13br || {}, v = [...document.querySelectorAll(`input[data-o13sc="${k}"]`)].map(x => x.value.trim() === '' ? '' : Math.max(0, Math.min(250, n(x.value) ?? 0))); br[k] = v; return [k, v, br]; }
+function noterScore(t) { const [k, v, br] = taper(t); if (!H.canEdit() || (v[0] === '') !== (v[1] === '')) return; delete br[k]; const w = v[0] === '' ? null : v, a = affiche(k); if (String(a || '') === String(w || '')) return;
+  const m = matchO(k); if (m) garder({ ...m, nous: w ? w[m.p.cote] : null, eux: w ? w[1 - m.p.cote] : null, p: { ...m.p, off: false } });
+  else { const s = saisie(); if (w) s[k] = w; else delete s[k]; const x = { id: SC, saison: SAISON, scores: s }; D().matchs = [...lesM(), x]; H.ecrire('o13_matchs/' + SC, x); }
+  V.toast(w ? 'Score enregistré' : 'Score effacé'); }
 const idT = k => 'tic26-' + k, doc = k => D().matchs.find(m => m.id === idT(k));
-// score d'un match de poule : la saisie de l'entraîneur d'abord, sinon le score officiel
-const scP = k => { const d = +k === 10 || +k === 22 ? doc(k) : null; return d && d.nous != null && d.eux != null ? [d.nous, d.eux] : OFF.scores[k]; };
+// score d'une rencontre, dans l'ordre du planning : match de l'Oise saisi par l'entraîneur, sinon score tapé, sinon score officiel
+const scP = k => { const d = PROG[k] && doc(k); return d && d.nous != null && d.eux != null ? (+k === 25 || +k === 29 ? [d.eux, d.nous] : [d.nous, d.eux]) : pub(k); };
 function bilanPoule(q) { const B = Object.fromEntries(POULES[q].map(x => [x, { v: 0, d: 0 }]));
   for (const [k, [p, a, b]] of Object.entries(FIX)) { const x = p === q && scP(k); if (!x || x[0] === x[1]) continue; B[x[0] > x[1] ? a : b].v++; B[x[0] > x[1] ? b : a].d++; }
   return B; }
@@ -49,19 +69,20 @@ function rangsPoule(q) { const B = bilanPoule(q), R = [null, null, null];
   if (R[0] && R[2]) R[1] = POULES[q].find(x => x !== R[0] && x !== R[2]);
   return R[0] || R[2] ? R : OFF.rangs[q] || R; }
 function equipe(ref) { const t = ref[0], k = ref.slice(1); if (t !== 'V' && t !== 'P') return rangsPoule(k)[+t - 1];
-  const x = OFF.scores[k]; if (!x || x[0] === x[1]) return null; return equipe(KO[k][(x[0] > x[1]) === (t === 'V') ? 0 : 1]); }
+  const x = scP(k); if (!x || x[0] === x[1]) return null; return equipe(KO[k][(x[0] > x[1]) === (t === 'V') ? 0 : 1]); }
 const prevu = (k, avant) => { const [j, heure, g, etape, adv, det] = PROG[k], autre = { 44: 43, 43: 44, 38: 37, 37: 38 }[avant];
-  const cote = k === 25 || k === 29 || avant === 44 || avant === 38 ? 1 : 0, off = OFF.scores[k], d = doc(k); // place de l'Oise dans la rencontre
+  const cote = k === 25 || k === 29 || avant === 44 || avant === 38 ? 1 : 0, off = pub(k), d = doc(k); // place de l'Oise dans la rencontre
   const gen = adv || `${k === 60 || k === 54 ? 'Vainqueur' : 'Perdant'} du n° ${autre}`, nom = FIX[k] ? null : equipe(KO[k][1 - cote]);
   const mien = d?.adversaire && d.adversaire !== gen ? d.adversaire : '', sais = d?.nous != null && d?.eux != null;
   return { id: idT(k), date: `2026-12-${j}`, heure, lieu: `Gymnase ${g}, ${G[g]}`, tournoi: TOURNOI, ...(d || {}), adversaire: mien || nom || gen,
-    nous: sais ? d.nous : off ? off[cote] : null, eux: sais ? d.eux : off ? off[1 - cote] : null, p: { k, etape, det: mien || nom ? '' : det || '', off: !sais && !!off, auto: !mien } }; };
+    nous: sais ? d.nous : off ? off[cote] : null, eux: sais ? d.eux : off ? off[1 - cote] : null, p: { k, etape, det: mien || nom ? '' : det || '', off: !sais && !!off, auto: !mien, cote, connu: !!(mien || nom || FIX[k]) } }; };
 // match à enregistrer : un score ou un adversaire officiel n'est pas recopié, il suivra une correction de l'organisateur
 function garder(m) { const { p, ...y } = m; if (p?.off) y.nous = y.eux = null; if (p?.auto) y.adversaire = ''; y.saison = y.saison || SAISON; D().matchs = [...D().matchs.filter(z => z.id !== y.id), y]; H.ecrire('o13_matchs/' + y.id, y); }
 // après l'affichage d'une page : images à dessiner
 // bilan TIC : seulement les matchs du tournoi (programme, ou match ajouté à la main entre le 28 et le 30 décembre) ; un match de préparation reste à part
 const duTic = m => !!m.p || (m.date >= '2026-12-28' && m.date <= '2026-12-30');
-export function apres(v, id) { const m = v === 'o' ? tous().find(x => x.id === id) : null; if (m ? V.aStats(m) : v === 'saison') V.dessiner(m, tous().filter(duTic)); }
+const pourJ = () => [tous().filter(duTic), tous().filter(m => !duTic(m))];
+export function apres(v, id) { if (v === 'p') { V.dessinerJ(D().joueurs.find(j => j.id === id), ...pourJ()); return; } const m = v === 'o' ? tous().find(x => x.id === id) : null; if (m ? V.aStats(m) : v === 'saison') V.dessiner(m, tous().filter(duTic)); }
 const joue = m => m.nous != null && m.eux != null;
 const issue = m => !joue(m) ? '' : m.nous > m.eux ? 'v' : m.nous < m.eux ? 'd' : 'n';
 const parDate = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.heure || '').localeCompare(b.heure || '');
@@ -77,7 +98,7 @@ function parcours() { const L = [prevu(10), prevu(22)], { r } = rang();
   if (r === 3) L.push(...[29, 47, 52].map(k => prevu(k)));
   else if (r) for (let k = r === 1 ? 26 : 25, a = null; k;) { const m = prevu(k, a); L.push(m); a = k; k = { v: PROG[k][6], d: PROG[k][7] }[issue(m)]; }
   return L; }
-const tous = () => { const T = parcours(), vus = new Set(T.map(m => m.id)); return [...T, ...D().matchs.filter(m => !vus.has(m.id))].sort(parDate); };
+const tous = () => { const T = parcours(), vus = new Set(T.map(m => m.id)); return [...T, ...lesM().filter(m => !vus.has(m.id))].sort(parDate); };
 const h_ = h => (h || '').replace(':', 'h');
 const court = k => { const [j, h, g] = PROG[k]; return `${{ 28: 'lun.', 29: 'mar.', 30: 'mer.' }[j]} ${h_(h)} · gym. ${g}`; };
 function carteRang() { const { r, sur } = rang(), ed = H.canEdit();
@@ -93,7 +114,7 @@ const VOIR = {
   3: [[35, 29, '10:30', 5, 'libre', 'Vos deux prochains adversaires, même gymnase'], [41, 29, '15:00', 5, 'libre', 'Le 3e de la poule C, votre adversaire de mercredi']] };
 const nomRef = x => equipe(x) || `${{ 1: '1er', 2: '2e', 3: '3e' }[x[0]]} poule ${x[1]}`;
 function aVoir() {
-  const r = rang().r || 0, L = VOIR[r].filter(([k, j, h]) => !OFF.scores[k] && Date.now() < Date.parse(`2026-12-${j}T${h}:00+01:00`) + 75 * 6e4); if (!L.length) return '';
+  const r = rang().r || 0, L = VOIR[r].filter(([k, j, h]) => !scP(k) && Date.now() < Date.parse(`2026-12-${j}T${h}:00+01:00`) + 75 * 6e4); if (!L.length) return '';
   return `<div class="oi-g">À aller voir ${r ? 'mardi' : 'lundi'}</div><div class="oi-w">${L.map(([k, , h, g, c, t]) => { const [a, b] = FIX[k] ? FIX[k].slice(1) : KO[k].map(nomRef);
     return `<div class="${c === 'libre' ? 'on' : ''}"><b class="h">${h_(h)}</b><span><b>${H.esc(a)} – ${H.esc(b)}</b><small>Gymnase ${g}, ${G[g]}<br>${t}</small></span><em>${{ libre: 'Libre', joue: 'Vous jouez', meme: 'Même heure' }[c]}</em></div>`; }).join('')}</div>`;
 }
@@ -104,7 +125,7 @@ function bandeau(M) {
 const ligne = m => `<a class="oi-m ${issue(m)}" href="#o-${H.esc(m.id)}"><span class="dt">${H.esc(m.date ? jour(m.date) : '–')}<small>${H.esc(sem(m.date))}</small></span><span class="ad"><b>${H.esc(m.adversaire || 'Adversaire ?')}</b><small>${H.esc([h_(m.heure), m.lieu].filter(Boolean).join(' · '))}${m.p ? `<br>${H.esc([m.p.etape, m.p.det].filter(Boolean).join(' · '))}` : ''}</small></span><span class="sc">${joue(m) ? `<i>${+m.nous}</i> - ${+m.eux}<small>${{ v: 'Victoire', d: 'Défaite', n: 'Égalité' }[issue(m)]}</small>` : V.aStats(m) ? (([a, b]) => `<i>${a}</i> - ${b}<small>points notés</small>`)(V.ptsNotes(m)) : '<small>à venir</small>'}</span></a>`;
 const vide = (t, p) => `<div class="oi-v"><b>${t}</b><p>${p}</p></div>`;
 export function vMatchs() {
-  const T = parcours(), vus = new Set(T.map(m => m.id)), M = D().matchs.filter(m => !vus.has(m.id)).sort(parDate), g = [...new Set(M.map(m => m.tournoi || ''))];
+  const T = parcours(), vus = new Set(T.map(m => m.id)), M = lesM().filter(m => !vus.has(m.id)).sort(parDate), g = [...new Set(M.map(m => m.tournoi || ''))];
   const lundi = T.slice(0, 2), suite = T.slice(2), tic = `<div class="oi-g">${TOURNOI} · poule B</div>${lundi.map(ligne).join('')}${rang().r ? '' : aVoir()}${carteRang()}${suite.length ? `<div class="oi-g">${rang().r === 3 ? 'Places 9 à 12' : 'Phase finale'}</div>${suite.map(ligne).join('')}${aVoir()}` : ''}`;
   return `<div class="oi-h"><h2>Matchs</h2>${ajout('o13m', 'Match')}</div>` + majTxt() + tic + (M.length ? g.map(t => `<div class="oi-g">${H.esc(t || 'Autres matchs')}</div>${M.filter(m => (m.tournoi || '') === t).map(ligne).join('')}`).join('') : '');
 }
@@ -114,10 +135,18 @@ export function vMatch(id) {
   const infos = H.canEdit() ? `<div class="row" style="gap:8px;margin-top:14px"><button class="oi-b mini" data-act="o13m" data-id="${H.esc(m.id)}">Modifier le match</button>${m.p && !doc(m.p.k) ? '' : `<button class="oi-b ghost mini" data-act="o13mx" data-id="${H.esc(m.id)}">${m.p ? 'Effacer la saisie' : 'Supprimer'}</button>`}</div>` : '';
   return `<div class="oi-t"><a href="#matchs" aria-label="Retour aux matchs"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>${H.esc([m.p ? m.p.etape : m.tournoi, m.date ? `${sem(m.date).slice(0, 3)}. ${jour(m.date)}` : '', h_(m.heure), m.lieu].filter(Boolean).join(' · '))}</span></a><div class="l"><b>Oise</b><span>${sc ? `<i>${sc[0]}</i> - ${sc[1]}<small>${fin}</small>` : 'à venir'}</span><b>${H.esc(m.adversaire || 'Adversaire ?')}</b></div>${st ? V.mitemps(m) : ''}</div>` + V.vStats(m, infos);
 }
+// Réglages › Effectif : la liste avec le numéro et le nom dans Donkidunk ; une ligne ouvre la fiche du joueur
+const triJ = () => [...D().joueurs].sort((a, b) => (a.renfort ? 1 : 0) - (b.renfort ? 1 : 0) || (a.num ?? 999) - (b.num ?? 999));
+export const nbJoueurs = () => { const r = D().joueurs.filter(j => j.renfort).length, n = D().joueurs.length - r; return `${n} joueur${n > 1 ? 's' : ''}${r ? ` + ${r} renfort${r > 1 ? 's' : ''}` : ''}`; };
+export function corpsEffectif() { const J = triJ(), sans = J.filter(j => j.num == null).length;
+  return `<p class="mut" style="margin:0 0 10px">Le numéro de maillot sert à attribuer les passes décisives et les contres. Le nom dans Donkidunk n’est utile que s’il est différent du prénom.</p>${sans ? `<p class="oi-al">${sans} joueur${sans > 1 ? 's' : ''} sans numéro.</p>` : ''}<div class="oi-ef">${J.map(j => `<button data-act="o13j" data-id="${H.esc(j.id)}"><b>${j.num == null ? '–' : +j.num}</b><span>${H.esc([j.prenom, j.nom].filter(Boolean).join(' '))}<small>${H.esc([j.renfort ? 'Renfort, hors TIC' : '', `Donkidunk : ${j.donki || j.prenom || ''}`].filter(Boolean).join(' · '))}</small></span><i>Modifier</i></button>`).join('')}</div><div class="row" style="margin-top:12px">${ajout('o13j', 'Joueur')}</div>`; }
 export function vJoueurs() {
-  const nR = D().joueurs.filter(j => j.renfort).length, J = [...D().joueurs].sort((a, b) => (a.renfort ? 1 : 0) - (b.renfort ? 1 : 0) || (a.num ?? 999) - (b.num ?? 999)), ed = H.canEdit();
-  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length - nR} joueur${J.length - nR > 1 ? 's' : ''}${nR ? ` + ${nR} renfort${nR > 1 ? 's' : ''}` : ''}</small>` : ''}</h2>${ajout('o13j', 'Joueur')}</div>` + (J.length ? `<div class="oi-j">${J.map(j => `<${ed ? `button data-act="o13j" data-id="${H.esc(j.id)}"` : 'div'} class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.renfort ? 'Renfort, hors TIC' : j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</${ed ? 'button' : 'div'}>`).join('')}</div>` : vide('Aucun joueur', ed ? 'Ajoutez le premier avec « ＋ Joueur ».' : 'Aucun joueur enregistré pour l’instant.'));
+  const nR = D().joueurs.filter(j => j.renfort).length, J = [...D().joueurs].sort((a, b) => (a.renfort ? 1 : 0) - (b.renfort ? 1 : 0) || (a.num ?? 999) - (b.num ?? 999));
+  return `<div class="oi-h"><h2>Joueurs${J.length ? `<small>${J.length - nR} joueur${J.length - nR > 1 ? 's' : ''}${nR ? ` + ${nR} renfort${nR > 1 ? 's' : ''}` : ''}</small>` : ''}</h2></div>` + (J.length ? `<div class="oi-j">${J.map(j => `<a href="#p-${H.esc(j.id)}" class="oi-c"><span class="oi-p" style="display:block"><span>${j.num == null ? '–' : +j.num}</span></span><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc(j.renfort ? 'Renfort, hors TIC' : j.club || '')}</small>${j.taille ? `<i>${H.esc(j.taille)}</i>` : ''}</a>`).join('')}</div>` : vide('Aucun joueur', H.canEdit() ? 'Ajoutez le premier dans Réglages, Effectif.' : 'Aucun joueur enregistré pour l’instant.'));
 }
+// page d'un joueur : ses statistiques (sa fiche se modifie dans Réglages › Effectif)
+export function vJoueur(id) { const j = D().joueurs.find(x => x.id === id); if (!j) return vJoueurs(); const [t, h] = pourJ();
+  return `<div class="oi-t oj-h"><a href="#joueurs" aria-label="Retour aux joueurs"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Joueurs</span></a><div class="oj-n"><span class="oi-p"><span>${j.num == null ? '–' : +j.num}</span></span><div><b>${H.esc(j.prenom || '')}</b><em>${H.esc(j.nom || '')}</em><small>${H.esc([j.renfort ? 'Renfort, hors TIC' : j.club, j.taille].filter(Boolean).join(' · '))}</small></div></div>${V.boites(t, h)}</div>` + V.vJoueur(j, t, h); }
 const joues = q => Object.entries(FIX).some(([k, f]) => f[0] === q && scP(k));
 const ordre = (q, L) => { const R = rangsPoule(q); return R.every(Boolean) ? R : L; };
 export function vTIC() {
@@ -145,7 +174,7 @@ function fenetre(titre, champs, coll, x) {
 export function clic(d, el, ev) {
   if (el?.classList.contains('t-voile') && ev.target.closest('.t-volet')) return true; // toucher le fond du volet ne le ferme pas
   // réglages d'affichage des statistiques : pour tous ceux qui voient l'équipe
-  if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; t[d.k] = d.v; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
+  if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; t[d.k] = d.v; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o' || d.k === 'jo') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
   if (d.act === 'o13im') { H.partagerImages([...document.querySelectorAll('canvas[data-o13]')]); return true; }
   if (!H.canEdit()) return true;
   if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1], ['renfort', 'Renfort : pas dans la liste du TIC', 'checkbox', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});

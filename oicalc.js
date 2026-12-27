@@ -145,7 +145,7 @@ export function aVerifier(m, L, J) {
       else if (pd && e.pl.length === 1 && num(e.nums[0])[0].id === e.pl[0]) p('num', e, `${nom(e.pl[0])} est à la fois marqueur et passeur`);
       if (pd && !e.m2 && !e.m3) p('num', e, 'Passe décisive sans panier marqué'); }
     else if (e.nums.length && !R.pd) p('num', e, `Numéro ${e.nums.join(', ')} sans contre ni passe décisive`); }
-  for (const [n, q] of Object.entries(sansJ)) p('num', null, `Le n° ${n} n’est donné à aucun joueur (${q} contre${q > 1 ? 's' : ''} ou passe${q > 1 ? 's' : ''}) : ajoutez-le dans la page Joueurs`, 'n' + n);
+  for (const [n, q] of Object.entries(sansJ)) p('num', null, `Le n° ${n} n’est donné à aucun joueur (${q} contre${q > 1 ? 's' : ''} ou passe${q > 1 ? 's' : ''}) : ajoutez-le dans Réglages, Effectif`, 'n' + n);
   if (L.E.length && L.periodes === 1 && m.p) p('mt', null, 'Le changement de mi-temps n’est pas signalé : tout est compté en 1re mi-temps');
   const T = calc(L, J); if (m.nous != null && m.eux != null && (T.att.pts !== +m.nous || T.def.pts !== +m.eux)) p('score', null, `Points notés : ${T.att.pts} - ${T.def.pts}. Score du match : ${+m.nous} - ${+m.eux}`);
   return out.map(x => ({ ...x, ok: !!m.normal?.[x.cle] }));

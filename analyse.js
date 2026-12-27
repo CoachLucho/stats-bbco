@@ -51,4 +51,6 @@ export function tableau(titre, L, o = {}) {
 }
 export const seule = (d, aide) => `<div class="an"><div class="an-l">${bloc('En attaque', aide || [AIDE.off, AIDE.efg, AIDE.ts, AIDE.fta, AIDE.pbp, AIDE.poss], tuiles(d))}</div></div>`;
 export const passes = (d, sous) => `<div class="an"><div class="an-l">${bloc('Passes et TO', [AIDE.ast, AIDE.astr, AIDE.tor], tuiles(d), sous)}</div></div>`;
+// un joueur, comparé à son équipe
+export const joueur = (nom, z, eq) => { const a = indices(z), b = indices(eq); return `<div class="an">${bloc('Adresse', [AIDE.efg, AIDE.ts, AIDE.fta], duel([['eFG %', 'adresse, 3 pts pondérés', a.efg, b.efg, PC], ['TS %', 'adresse avec les LF', a.ts, b.ts, PC], ['FTA rate', 'LF tentés par tir', a.fta, b.fta, R2]], esc(nom), 'Équipe'))}${bloc('Ballon', [AIDE.astr, AIDE.tor], duel([['Assist Ratio', 'actions finies par une passe', a.astr, b.astr, PC], ['TO Ratio', 'actions perdues', a.tor, b.tor, PC, -1]], esc(nom), 'Équipe'))}</div>`; };
 export const fmt = { PC, R2, C1, N1 };
