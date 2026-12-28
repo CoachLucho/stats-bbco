@@ -11,7 +11,21 @@ export function sens(tag, J) { const k = norm(tag); if (ROLE[k]) return { r: ROL
   // « par + prénom » (auteur choisi dans l'appli), ou numéro suivi du début du prénom (« numéro + 2 ou 3 lettres ») : le prénom décide, le numéro peut changer d'un match à l'autre
   const q = /^(?:\d{1,2}|PAR)([A-Z]{2,})$/.exec(k); if (q) { const x = J.find(j => [j.prenom, j.donki].some(x => x && norm(x) === q[1])); if (x) return { q: x.id }; const a = l => J.filter(j => [j.prenom, j.donki].some(x => x && norm(x).startsWith(l))), L = [a(q[1]), a(q[1].slice(0, 2))].find(l => l.length === 1); return L ? { q: L[0].id } : null; }
   return null; }
-export const camp = c => { const k = norm(c); return k === 'ATTAQUE' ? 'A' : k === 'DEFENSE' ? 'D' : k === 'REBOND' ? 'R' : /^PERIODE/.test(k) ? 'P' : ''; };
+export const camp = c => { const k = norm(c); return k === 'ATTAQUE' ? 'A' : k === 'DEFENSE' ? 'D' : k === 'REBOND' ? 'R' : /^(PERIODE|CINQ|5|REPERE|GROUPE|ROTATION)/.test(k) ? 'P' : ''; };
+// ----- les cinq (demande du coach, 28/12/2026) : 10 joueurs, deux cinq fixes, puis des rotations sur les 4 dernières minutes -----
+// repère posé dans Donkidunk : « 5 n°1 », « 5 n°2 », « Rotation », ou « new » = changement de mi-temps
+export const GROUPES = [['1', '5 n° 1'], ['2', '5 n° 2'], ['R', 'Rotations']];
+function repere(x) { for (const t of [x.b, ...(x.t || [])]) { const k = norm(t); if (/MITEMPS|PERIODE|PROLONG|^MT|^NEW$/.test(k)) return 'mt'; if (/ROTA|MELANGE|DERNIERES/.test(k)) return 'R';
+    if (/^(LE)?(1ER|PREMIER)|^(5|CINQ|GROUPE|EQUIPE)*(N|NO|NUMERO)?(1|A)$/.test(k)) return '1'; if (/^(LE)?(2E|2ND|DEUXIEME|SECOND)|^(5|CINQ|GROUPE|EQUIPE)*(N|NO|NUMERO)?(2|B)$/.test(k)) return '2'; }
+  return /^PERIODE/.test(norm(x.c)) ? 'mt' : ''; }
+// sans bouton par cinq : cinq « new » dans un match du TIC = 4', 8', mi-temps, 2', 6'
+const PLAN = [[1, '1'], [1, '2'], [1, '1'], [2, '1'], [2, '2'], [2, 'R']];
+// proposition des deux cinq : chaque joueur va là où il a le plus d'actions notées (hors rotations) ; les cinq validés au match d'avant départagent les cas serrés
+export function proposer(L, J, avant) { const n = {}; for (const e of L.E) if (e.g === '1' || e.g === '2') for (const id of new Set([...e.pl, ...e.qui])) (n[id] = n[id] || [0, 0])[+e.g - 1]++;
+  const Q = J.filter(j => !j.renfort || n[j.id]).map(j => { const [a, b] = n[j.id] = n[j.id] || [0, 0]; return { id: j.id, v: a - b + (avant?.[1]?.includes(j.id) ? 1.5 : avant?.[2]?.includes(j.id) ? -1.5 : 0) }; }).sort((x, y) => y.v - x.v);
+  const k = Math.min(5, Math.ceil(Q.length / 2)), ids = l => l.map(x => x.id); return { 1: ids(Q.slice(0, k)), 2: ids(Q.slice(Math.max(k, Q.length - 5)).reverse()), 0: ids(Q.slice(k, Math.max(k, Q.length - 5))), n }; }
+// part du match regardée : 0 = tout, 1 ou 2 = mi-temps, « g1 » = un cinq, « s3 » = une séquence
+export const dans = (e, per) => !per || (typeof per === 'number' ? e.per === per : per[0] === 'g' ? e.g === per.slice(1) : e.seq === +per.slice(1));
 export const forme = b => { const k = norm(b); return k === 'SURNOMBRE' ? 'S' : k === 'TRANSITION' ? 'T' : k === 'JEUPLACE' ? 'J' : ''; };
 const Z = () => ({ n: 0, pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, pb: 0, int: 0, vio: 0, fof: 0, fp: 0, pan: 0, fau: 0, rat: 0, per: 0, vid: 0 });
 const ZJ = () => ({ pts: 0, m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, ro: 0, rd: 0, pd: 0, ct: 0, bg: 0, pb: 0, fp: 0 });
@@ -21,19 +35,21 @@ export const evalJ = s => s.pts + s.ro + s.rd + s.pd + s.ct + s.bg - s.pb - (s.a
 
 // lecture de chaque action, avec la mi-temps ; « période / new » en tout début de match ne compte pas comme un changement
 export const cleE = e => `${e.x.c}:${e.x.b}:${Math.round(e.s ?? e.i)}`;
-export function lire(events, J, liens) {
+export function lire(events, J, liens, tic) {
   const out = [], inconnus = {}; let per = 1, vu = false;
-  (events || []).forEach((x, i) => { const c = camp(x.c); if (c === 'P') { if (vu) per++; return; }
+  const deb = (events || []).findIndex(x => /^[ADR]$/.test(camp(x.c))), RP = (events || []).map((x, i) => camp(x.c) === 'P' ? [repere(x), i > deb] : null), nomme = RP.some(r => r && /^[12R]$/.test(r[0])), news = RP.filter(r => r && r[0] === 'mt' && r[1]).length;
+  const auto = !!tic && !nomme && news >= 5; let g = nomme || auto ? '1' : '', seq = 0, nw = 0, cle = '';
+  (events || []).forEach((x, i) => { const c = camp(x.c); if (c === 'P') { const r = RP[i][0]; if (!r) inconnus[x.c + ' › ' + x.b] = (inconnus[x.c + ' › ' + x.b] || 0) + 1; else if (r !== 'mt') g = r; else if (vu) { if (auto) [per, g] = PLAN[++nw] || [nw - 3, '']; else per++; } return; }
     const R = {}, pl = [], nums = [], qui = [], hors = []; for (const t of x.t || []) { const s = sens(t, J); if (!s) { inconnus[t] = (inconnus[t] || 0) + 1; hors.push(t); continue; } if (s.r) R[s.r] = 1; else if (s.j) { if (!pl.includes(s.j)) pl.push(s.j); } else if (s.q) { if (!qui.includes(s.q)) qui.push(s.q); } else if (!nums.includes(s.n)) nums.push(s.n); }
     const b = c === 'R' ? { OFF: 'O', DEF: 'D', OFFADV: 'A' }[norm(x.b)] || '' : c && forme(x.b);
     if (!b) { inconnus[x.c + ' › ' + x.b] = (inconnus[x.c + ' › ' + x.b] || 0) + 1; return; } vu = true;
     const lfm = (R.l1m || 0) + (R.l2m || 0) + (R.l3m || 0), lfa = lfm + (R.l1r || 0) + (R.l2r || 0) + (R.l3r || 0), m2 = R.r2m || 0, m3 = R.r3m || 0, to = R.int ? 'int' : R.vio ? 'vio' : R.fof ? 'fof' : '';
     const der = R.l3m || R.l3r ? R.l3r : R.l2m || R.l2r ? R.l2r : R.l1r; // dernier lancer franc raté : un rebond est possible
     const fp = R.fte || lfa ? 1 : 0;
-    out.push({ i, x, c, b, R, pl, nums, qui, hors, per, s: x.s, m2, m3, a2: m2 || R.r2r ? 1 : 0, a3: m3 || R.r3r ? 1 : 0, lfm, lfa, pts: 2 * m2 + 3 * m3 + lfm, to, fp, lfr: der ? 1 : 0,
+    out.push({ i, x, c, b, R, pl, nums, qui, hors, per, g, seq: cle === per + g ? seq : (cle = per + g, ++seq), s: x.s, m2, m3, a2: m2 || R.r2r ? 1 : 0, a3: m3 || R.r3r ? 1 : 0, lfm, lfa, pts: 2 * m2 + 3 * m3 + lfm, to, fp, lfr: der ? 1 : 0,
       res: to ? 'per' : m2 || m3 ? 'pan' : fp ? 'fau' : R.r2r || R.r3r ? 'rat' : 'vid' }); });
   for (let p = 1; p <= per; p++) enchainer(out.filter(e => e.per === p), liens);
-  return { E: out, inconnus, periodes: per };
+  return { E: out, inconnus, periodes: per, cinq: !!(nomme || auto), news: tic && !nomme ? news : 0 };
 }
 // ----- enchaînement des actions d'une mi-temps, avec la logique du jeu plutôt que le seul ordre des clics (règles du coach, 26/12/2026) -----
 // Possessions (attaque et défense) d'un côté, rebonds de l'autre. Chaque rebond est rattaché au tir raté qui le précède dans le jeu, même s'il a été
@@ -97,7 +113,7 @@ export function cause(e, vus = new Set()) { if (vus.has(e)) return 'aut'; vus.ad
 export function calc(L, J, per = 0) {
   const T = { matchs: 1, att: Z(), def: Z(), fa: { S: Z(), T: Z(), J: Z() }, fd: { S: Z(), T: Z(), J: Z() }, avA: { S: {}, T: {}, J: {} }, avD: { S: {}, T: {}, J: {} }, roA: { nb: 0, ...Z() }, roD: { nb: 0, ...Z() }, fRoA: { S: Z(), T: Z(), J: Z() }, fRoD: { S: Z(), T: Z(), J: Z() }, mf: Z(), mfT: Z(), mfP: Z(), smf: Z(), mfF: { S: Z(), T: Z(), J: Z() }, jf: { S: {}, T: {}, J: {} }, rd: 0, lfrA: 0, lfrD: 0, ct: 0, pd: 0, J: {} };
   const parNum = Object.fromEntries(J.filter(j => j.num != null).map(j => [+j.num, j.id])), g = id => (T.J[id] = T.J[id] || ZJ());
-  for (const e of L.E) { if (per && e.per !== per) continue;
+  for (const e of L.E) { if (!dans(e, per)) continue;
     if (e.c === 'A') { poss(T.att, e); if (e.b) poss(T.fa[e.b], e); T.lfrA += e.lfr; if (e.b) { const k = cause(e), q = T.avA[e.b]; poss(q[k] = q[k] || Z(), e); }
       for (const id of e.pl) { const o = g(id); tirs(o, e); if (e.to) o.pb++; o.fp += e.fp; if (e.b) { const q = T.jf[e.b]; poss(q[id] = q[id] || Z(), e); } }
       if (e.R.pd) { T.pd++; const p = e.qui[0] || e.nums.map(n => parNum[n]).find(Boolean); if (p) g(p).pd++; } }
@@ -116,7 +132,7 @@ export function somme(L) { const add = (a, b) => { for (const k in b) if (typeof
   const T = L.reduce(add, {}); if (L.length) for (const id in T.J) T.J[id].mj = L.filter(x => x.J[id]).length; return T; }
 
 // ----- à vérifier : clé stable (type, bouton, seconde de la vidéo), pour retenir « c'est normal » même après un nouvel import -----
-export const TYPES = { tag: 'Tags non reconnus', tir: 'Deux résultats de tir', perte: 'Types de perte', nom: 'Actions sans joueur', noms: 'Deux prénoms sur une action', num: 'Contre ou passe : numéro à vérifier', suite: 'Rebonds offensifs sans action derrière', avant: 'Action d’avant à vérifier', mt: 'Mi-temps', score: 'Score' };
+export const TYPES = { tag: 'Tags non reconnus', tir: 'Deux résultats de tir', perte: 'Types de perte', nom: 'Actions sans joueur', noms: 'Deux prénoms sur une action', num: 'Contre ou passe : numéro à vérifier', suite: 'Rebonds offensifs sans action derrière', avant: 'Action d’avant à vérifier', mt: 'Mi-temps et cinq', score: 'Score' };
 // tag qui ressemble à un prénom (lettres seulement) : on peut créer le joueur
 export const prenomTag = t => !t.includes('›') && /^\p{L}[\p{L} '’-]{2,}$/u.test(t.trim());
 export function aVerifier(m, L, J) {
@@ -146,6 +162,7 @@ export function aVerifier(m, L, J) {
       if (pd && !e.m2 && !e.m3) p('num', e, 'Passe décisive sans panier marqué'); }
     else if (e.nums.length && !R.pd) p('num', e, `Numéro ${e.nums.join(', ')} sans contre ni passe décisive`); }
   for (const [n, q] of Object.entries(sansJ)) p('num', null, `Le n° ${n} n’est donné à aucun joueur (${q} contre${q > 1 ? 's' : ''} ou passe${q > 1 ? 's' : ''}) : ajoutez-le dans Réglages, Effectif`, 'n' + n);
+  if (L.news === 3 || L.news === 4) p('mt', null, `${L.news} repères « new » : il en faut 1 (mi-temps), ou 5 pour les stats par cinq (4 min, 8 min, mi-temps, 2 min, 6 min)`);
   if (L.E.length && L.periodes === 1 && m.p) p('mt', null, 'Le changement de mi-temps n’est pas signalé : tout est compté en 1re mi-temps');
   const T = calc(L, J); if (m.nous != null && m.eux != null && (T.att.pts !== +m.nous || T.def.pts !== +m.eux)) p('score', null, `Points notés : ${T.att.pts} - ${T.def.pts}. Score du match : ${+m.nous} - ${+m.eux}`);
   return out.map(x => ({ ...x, ok: !!m.normal?.[x.cle] }));

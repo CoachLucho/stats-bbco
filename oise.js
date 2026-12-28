@@ -184,6 +184,7 @@ export function clic(d, el, ev) {
     // action choisie notée dans le mauvais camp : on la change de camp, avec son accord
     if (d.x) { const a = m.actions?.[+d.i]; if (!a) return true; const def = /^att/i.test(a.c); if (!confirm(`Cette action est notée en ${def ? 'attaque' : 'défense'}. La passer en ${def ? 'défense' : 'attaque'} ?`)) return true; m = changerCamp(m, +d.i); const y = m.actions[+d.i]; v = cleE({ x: y, s: y.s, i: +d.i }); }
     garder({ ...m, liens: { ...m.liens, [d.c]: v } }); H.render(); V.toast('Action choisie'); }
+  else if (d.act === 'o13cq') { const m = tous().find(x => x.id === d.id); if (m) { V.clicCinq(d, m, garder); H.render(); } }
   else if (d.act === 'o13reb') { const m = tous().find(x => x.id === d.id), j = D().joueurs.find(x => x.id === d.j); if (m && ['O', 'A', 'D'].includes(d.b) && Number.isFinite(+d.s) && (j || d.b === 'A')) { garder(ajouterRebond(m, d.b, +d.s, j, D().joueurs)); H.render(); V.toast(j ? `Rebond ajouté : ${j.prenom}` : 'Rebond adverse ajouté'); } }
   else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } }); }
   // joueur en plus trouvé dans les tags d'un match : créé avec son prénom ; hors du TIC, c'est un renfort (pas dans la liste du tournoi)
