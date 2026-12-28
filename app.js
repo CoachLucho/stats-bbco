@@ -88,12 +88,14 @@ try { const q = new URLSearchParams(location.search).get('inv'); if (q) { localS
 st.acc = { personnes: [], profils: [], demandes: [], journal: [], invitations: [], tab: null, ouvert: null, profil: null }; // page Accès du propriétaire
 const estNM3 = () => st.eq === 'NM3';
 const estU13 = () => st.eq === 'U13';
-const canEdit = () => st.role === 'proprio';
+// consultant : droit « tout » donné par le propriétaire ; il modifie et supprime tout sauf les accès, et chaque changement va dans le journal
+const plein = () => st.role === 'membre' && (st.moi?.droits || []).includes('tout');
+const canEdit = () => st.role === 'proprio' || plein();
 // ---- droits d'une personne (fiche d'accès) ; le propriétaire a tout ----
 const membre = () => st.role === 'membre';
 const DROIT_EQ = Object.fromEntries(ACC.DROITS.map(([k, , e]) => [k, e]));
 const voitEquipe = e => st.role === 'proprio' || (membre() && (st.moi?.equipes || []).includes(e));
-const peut = dr => st.role === 'proprio' || (membre() && (st.moi?.droits || []).includes(dr) && voitEquipe(DROIT_EQ[dr]) && !(dr === 'seances' && verrou('entrainement')));
+const peut = dr => st.role === 'proprio' || (membre() && (plein() || (st.moi?.droits || []).includes(dr)) && voitEquipe(DROIT_EQ[dr]) && !(dr === 'seances' && verrou('entrainement')));
 const masque = o => membre() && (st.moi?.masques || []).includes(o);
 const verrou = v => membre() && (st.moi?.verrous || []).includes(v);
 const saisonsMoi = () => membre() ? (st.moi?.saisons || []) : [];
@@ -145,7 +147,7 @@ let subs = [];
 // journal des modifications (page Accès › Journal du propriétaire) : lu seulement pendant qu'il est affiché, 300 dernières lignes
 let subJournal = null;
 function suivreJournal(oui) {
-  if (oui && !subJournal && st.role === 'proprio' && db) {
+  if (oui && !subJournal && canEdit() && db) {
     subJournal = F.onSnapshot(F.query(F.collection(db, 'journal'), F.orderBy('quand', 'desc'), F.limit(300)),
       s => { st.acc.journal = s.docs.map(d => ({ ...d.data(), id: d.id })); st.acc.journalLu = true; sched(); }, e => { console.warn('journal', e); st.acc.journalLu = true; sched(); });
   } else if (!oui && subJournal) { subJournal(); subJournal = null; st.acc.journal = []; st.acc.journalLu = false; }
@@ -178,7 +180,7 @@ function demarrer(u) {
       if (a.actif === false) { st.role = 'suspendu'; stopData(); sigAcces = ''; render(); return; }
       st.moi = a; st.role = 'membre';
       if (!a.equipes?.includes(st.eq) && a.equipes?.length) { st.eq = a.equipes[0]; LS.set('equipe', st.eq); }
-      const sig = JSON.stringify([a.equipes, a.saisons, a.verrous, a.restreintJ, a.joueursU18, a.joueursNM3, (a.droits || []).includes('vfcLire')]);
+      const sig = JSON.stringify([a.equipes, a.saisons, a.verrous, a.restreintJ, a.joueursU18, a.joueursNM3, (a.droits || []).includes('vfcLire'), (a.droits || []).includes('tout')]);
       if (sig !== sigAcces) { sigAcces = sig; abonnerDonnees(); }
       if (!demarrer.co) { demarrer.co = 1; F.setDoc(F.doc(db, 'acces', mail), { derniereCo: new Date().toISOString() }, { merge: true }).catch(() => { }); }
       render(); return;
@@ -234,6 +236,7 @@ function abonnerDonnees() {
 // les autres indices (vfc_prive) ne sont demandés que par le propriétaire.
 // pret : reçu du serveur, ou déjà gardé sur l'appareil ; avant cela, aucune saisie n'est enregistrée (elle pourrait passer à côté de l'existant)
 function abonnerVfc(P, err) {
+  P = P || plein();
   const Z = st.vfc; Object.assign(Z, { docs: {}, prive: {}, pret: false, pretP: !P, br: null }); if (!voitEquipe('NM3') || !voitVfc()) return;
   const recu = (cible, ok) => s => { const D = Object.fromEntries(s.docs.map(d => [d.id, VFCassainir(d.data())])); if (cible === 'docs' && restreintJ()) Z.docs = { ...Object.fromEntries(Object.entries(Z.docs).filter(([k]) => k.startsWith('_'))), ...D }; else Z[cible] = D; if (!s.metadata.fromCache || s.docs.length) Z[ok] = true; if (Z[ok]) sched(); };
   if (P) {
@@ -256,12 +259,16 @@ function completerSaisons(coll, s) {
 }
 const rgP = p => { const i = ACC.PROFILS_DEPART.findIndex(x => x.id === p.id); return i < 0 ? 99 : i; };
 function abonnerProprio() {
-  const A = st.acc; let profOK = false;
+  const A = st.acc; let profOK = false, cfgOK = false;
+  // profil « Consultant » (demandé le 27/12/2026) : ajouté une seule fois aux profils déjà enregistrés ; s'il est supprimé ensuite, il ne revient pas
+  const profilConsultant = () => { if (!profOK || !cfgOK || A.cfgAcces.consultant) return; const p = ACC.PROFILS_DEPART.find(x => x.id === 'consultant'); A.cfgAcces = { ...A.cfgAcces, consultant: 1 };
+    if (!A.profils.some(x => x.id === p.id)) F.setDoc(F.doc(db, 'profils', p.id), p).catch(() => { });
+    F.setDoc(F.doc(db, 'config', 'acces'), { consultant: 1 }, { merge: true }).catch(() => { }); };
   subs.push(F.onSnapshot(F.collection(db, 'acces'), suivi('acces', s => { A.personnes = s.docs.map(d => ({ ...d.data(), email: d.id })); if (!s.metadata.fromCache) ACC.rapprocherAuto(); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'profils'), suivi('profils', s => { A.profils = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => rgP(a) - rgP(b) || (a.nom || '').localeCompare(b.nom || ''));
     if (!s.metadata.fromCache && !s.docs.length && !profOK) for (const p of ACC.PROFILS_DEPART) F.setDoc(F.doc(db, 'profils', p.id), p).catch(() => { });
-    if (!s.metadata.fromCache) profOK = true; sched(); }), () => { }));
-  subs.push(F.onSnapshot(F.doc(db, 'config', 'acces'), suivi('config/acces', s => { A.cfgAcces = s.exists() ? s.data() : {}; A.msg = A.cfgAcces.msg || null; sched(); }), () => { }));
+    if (!s.metadata.fromCache) profOK = true; profilConsultant(); sched(); }), () => { }));
+  subs.push(F.onSnapshot(F.doc(db, 'config', 'acces'), suivi('config/acces', s => { A.cfgAcces = s.exists() ? s.data() : {}; A.msg = A.cfgAcces.msg || null; if (!s.metadata?.fromCache) cfgOK = true; profilConsultant(); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'invitations'), suivi('invitations', s => { A.invitations = s.docs.map(d => ({ ...d.data(), id: d.id })); if (!s.metadata.fromCache) ACC.rapprocherAuto(); sched(); }), () => { }));
   subs.push(F.onSnapshot(F.collection(db, 'demandes'), s => { A.demandes = s.docs.map(d => ({ ...d.data(), email: d.id })).sort((a, b) => String(a.le ?? '').localeCompare(String(b.le ?? ''))); sched(); }, () => { }));
 }
@@ -313,9 +320,14 @@ async function creerCompte() {
   try { localStorage.setItem('bbco-qui', JSON.stringify({ email: mail, prenom, nom, message })); } catch (e) { }
   if (a.length < 8) { toast('Mot de passe : 8 caractères minimum'); return; } if (a !== b) { toast('Les deux mots de passe sont différents'); return; }
   try { localStorage.setItem('bbco-mail', mail); } catch (e) { }
-  try { const c = await U.createUserWithEmailAndPassword(auth, mail, a); st.creer = false; U.updateProfile(c.user, { displayName: prenom + ' ' + nom }).catch(() => { }); await U.sendEmailVerification(c.user, { url: location.origin + location.pathname }).catch(() => { }); }
+  try { const c = await U.createUserWithEmailAndPassword(auth, mail, a); st.creer = false; st.envoiKo = ''; U.updateProfile(c.user, { displayName: prenom + ' ' + nom }).catch(() => { }); await envoyerConfirmation(c.user).catch(e => { st.envoiKo = msgAuth(e); render(); }); }
   catch (e) { toast(e.code === 'auth/email-already-in-use' ? 'Un compte existe déjà avec cet e-mail : connectez-vous (ou « Mot de passe oublié »)' : 'Création impossible : ' + msgAuth(e)); }
 }
+const envoyerConfirmation = u => U.sendEmailVerification(u, { url: location.origin + location.pathname });
+// retour dans l'appli après avoir touché le lien de l'e-mail : l'adresse est vérifiée toute seule
+let verifEn = false;
+async function verifieSeul() { const u = auth?.currentUser; if (verifEn || document.hidden || st.role !== 'verif' || !u) return; verifEn = true; try { await u.reload(); if (auth.currentUser?.emailVerified) { await auth.currentUser.getIdToken(true); demarrer(auth.currentUser); } } catch (e) { } verifEn = false; }
+document.addEventListener('visibilitychange', verifieSeul); window.addEventListener('focus', verifieSeul);
 async function verifie() {
   const u = auth.currentUser; if (!u) return;
   try { await u.reload(); if (!auth.currentUser.emailVerified) { toast('Adresse pas encore confirmée : touchez le lien de l’e-mail reçu'); return; } await auth.currentUser.getIdToken(true); demarrer(auth.currentUser); }
@@ -339,7 +351,7 @@ async function definirMdp() {
   await u.reload(); toast('Mot de passe enregistré : utilisez-le sur votre téléphone'); render();
 }
 function monAcces() {
-  const m = st.moi || {}, D = Object.fromEntries(ACC.DROITS.map(([k, l, e]) => [k, `${l} (${e})`]));
+  const m = st.moi || {}, D = Object.fromEntries(ACC.DROITS.map(([k, l, e]) => [k, e ? `${l} (${e})` : l.replace(/^T/, 't')]));
   const joueurs = m.restreintJ ? [...(m.joueursU18 || []).map(id => nomJ(st.all.j.find(j => j.id === id))), ...(m.joueursNM3 || []).map(id => { const j = st.n3.joueurs.find(x => x.id === id); return j ? nomJ(j) : ''; })].filter(Boolean) : null;
   return `<ul class="acc-moi"><li>Équipes : <b>${esc((m.equipes || []).join(' et ') || 'aucune')}</b></li><li>Saisons : <b>${esc((m.saisons || []).join(', ') || 'toutes')}</b></li>
   ${joueurs ? `<li>Joueurs : <b>${esc(joueurs.join(', ') || 'aucun')}</b> (statistiques collectives de l’équipe visibles)</li>` : ''}
@@ -398,9 +410,10 @@ function noter(chemin, apres) {
 }
 function appliquer(ops, sens) {
   for (const o of sens === 'annul' ? [...ops].reverse() : ops) { const [c, id] = o.chemin.split('/'), v = sens === 'annul' ? o.avant : o.apres, ref = F.doc(db, c, id);
+    if (plein()) { const w = v == null ? null : clone(v), av = miroir[o.chemin] ? clone(miroir[o.chemin].data()) : null; if (w) { w.modifiePar = monMail(); w.modifieLe = new Date().toISOString(); } ecrireNote(o.chemin, w, sens === 'annul' ? 'annulé' : 'rétabli', av); continue; }
     (v == null ? F.deleteDoc(ref) : F.setDoc(ref, clone(v))).catch(e => toast('Échec : ' + e.code)); }
 }
-const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/')[0]))]; const L = { matchs: 'match', nm3_matchs: 'match NM3', joueurs: 'joueur', nm3_joueurs: 'joueur NM3', calendrier: 'calendrier', nm3_cal: 'calendrier NM3', vfc: 'VFC', vfc_prive: 'VFC (autres indices)', config: 'réglages' }; return cs.map(c => L[c] || c).join(', ') + (g.ops.length > 1 ? ` (${g.ops.length} éléments)` : ''); };
+const libEtape = g => { const cs = [...new Set(g.ops.map(o => o.chemin.split('/')[0]))]; const L = { matchs: 'match', nm3_matchs: 'match NM3', joueurs: 'joueur', nm3_joueurs: 'joueur NM3', calendrier: 'calendrier', nm3_cal: 'calendrier NM3', o13_matchs: 'match U13M', o13_joueurs: 'joueur U13M', seances: 'séance', schemas: 'schéma', vfc: 'VFC', vfc_prive: 'VFC (autres indices)', config: 'réglages' }; return cs.map(c => L[c] || c).join(', ') + (g.ops.length > 1 ? ` (${g.ops.length} éléments)` : ''); };
 function annuler() { if (!canEdit()) return; const g = histo.annul.pop(); if (!g) { toast('Rien à annuler'); return; } appliquer(g.ops, 'annul'); histo.retab.push(g); majHisto(); toast('Annulé : ' + libEtape(g)); }
 function retablir() { if (!canEdit()) return; const g = histo.retab.pop(); if (!g) { toast('Rien à rétablir'); return; } appliquer(g.ops, 'retab'); g.t = 0; histo.annul.push(g); majHisto(); toast('Rétabli : ' + libEtape(g)); }
 function majHisto() { const a = $('#h-annul'), r = $('#h-retab'), z = $('footer .histo'); if (z) z.hidden = !st.user || !canEdit(); if (a) { a.disabled = !histo.annul.length; a.title = histo.annul.length ? 'Annuler (Ctrl+Z) : ' + libEtape(histo.annul[histo.annul.length - 1]) : 'Rien à annuler'; } if (r) { r.disabled = !histo.retab.length; r.title = histo.retab.length ? 'Rétablir (Ctrl+Y) : ' + libEtape(histo.retab[histo.retab.length - 1]) : 'Rien à rétablir'; } }
@@ -423,8 +436,10 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); if (k === 'z' && !e.shiftKey) annuler(); else retablir();
 });
 // qui peut écrire quoi (la base applique les mêmes règles : firestore.rules)
+const RESERVE = ['acces', 'profils', 'invitations', 'invitAuto', 'demandes', 'journal']; // gestion des accès : propriétaire seul
 function autorise(chemin) {
-  if (canEdit()) return true; if (!membre()) return false; const c = chemin.split('/')[0];
+  if (st.role === 'proprio') return true; if (!membre()) return false; const c = chemin.split('/')[0];
+  if (plein()) return !RESERVE.includes(c) && chemin !== 'config/acces';
   if (c === 'matchs') return peut('csvU18') || peut('emarqueU18') || peut('evU18');
   if (c === 'joueurs') return peut('csvU18') && !!miroir[chemin]; // seulement les alias (colonnes du CSV) ; ajouter un joueur : propriétaire
   if (c === 'nm3_matchs') return peut('csvNM3') || peut('evNM3') || peut('statsNM3');
@@ -439,6 +454,7 @@ function ecrire(chemin, data) {
   if (membre()) { data.modifiePar = monMail(); data.modifieLe = new Date().toISOString(); }
   const v = clone(data); const avant = miroir[chemin] ? clone(miroir[chemin].data()) : null;
   if (canEdit()) noter(chemin, v);
+  if (plein()) { ecrireNote(chemin, v, avant ? 'modifié' : 'ajouté', avant); return; }
   F.setDoc(F.doc(db, c, id), v).catch(e => toast('Échec de l’enregistrement : ' + (e.code === 'permission-denied' ? 'modification non autorisée' : e.code)));
   if (membre()) journaliser(chemin, avant ? 'modifié' : 'ajouté', avant, v);
 }
@@ -446,20 +462,32 @@ function ecrire(chemin, data) {
 function fusionner(chemin, data) {
   if (!canEdit()) { toast('Vous n’avez pas le droit de modifier ceci'); return; }
   const [c, id] = chemin.split('/'), v = clone(data), loc = c === 'vfc_prive' ? st.vfc.prive : st.vfc.docs, av = miroir[chemin] ? clone(miroir[chemin].data()) : null;
+  if (plein()) { v.modifiePar = monMail(); v.modifieLe = new Date().toISOString(); }
   const uni = o => ({ ...(o || {}), ...v, ...(v.mesures ? { mesures: { ...(o?.mesures || {}), ...v.mesures } } : {}) });
   noter(chemin, uni(loc[id] || av)); loc[id] = VFCassainir(uni(loc[id] || av));
+  if (plein()) { ecrireNote(chemin, v, av ? 'modifié' : 'ajouté', av, uni(av)); return; }
   F.setDoc(F.doc(db, c, id), v, { merge: true }).catch(e => toast('Échec de l’enregistrement : ' + (e.code === 'permission-denied' ? 'modification non autorisée' : e.code)));
 }
-function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); noter(chemin, null); F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
+function effacer(chemin) { if (!canEdit()) return; const [c, id] = chemin.split('/'); noter(chemin, null);
+  if (plein()) { if (!autorise(chemin)) return; ecrireNote(chemin, null, 'supprimé', miroir[chemin] ? clone(miroir[chemin].data()) : null); return; }
+  F.deleteDoc(F.doc(db, c, id)).catch(e => toast('Suppression impossible : ' + e.code)); }
 // journal des modifications faites par d'autres que le propriétaire (lui seul le lit)
 // avant : seulement les champs modifiés, avec leur valeur d'avant ; absents : champs qui n'existaient pas avant (Annuler les retire) ; v: 2 = ce format
-function journaliser(chemin, action, avant, apres) {
+// consultant : la modification et sa ligne de journal partent ensemble (l'une ne passe jamais sans l'autre) ; v null = suppression ; fusion : document complet après une écriture partielle
+function ecrireNote(chemin, v, action, avant, fusion) {
+  const [c, id] = chemin.split('/'), ref = F.doc(db, c, id), b = F.writeBatch(db), [j, ligne] = ligneJournal(chemin, action, avant, fusion || v);
+  if (v == null) b.delete(ref); else if (fusion) b.set(ref, v, { merge: true }); else b.set(ref, v);
+  b.set(F.doc(db, 'journal', j), ligne);
+  b.commit().catch(e => toast((v == null ? 'Suppression impossible : ' : 'Échec de l’enregistrement : ') + (e.code === 'permission-denied' ? 'modification non autorisée' : e.code)));
+}
+function journaliser(chemin, action, avant, apres) { const [id, ligne] = ligneJournal(chemin, action, avant, apres); F.setDoc(F.doc(db, 'journal', id), ligne).catch(e => console.warn('journal', e)); }
+function ligneJournal(chemin, action, avant, apres) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const diff = [...new Set([...Object.keys(avant || {}), ...Object.keys(apres || {})])].filter(k => !['modifiePar', 'modifieLe'].includes(k) && JSON.stringify(avant?.[k]) !== JSON.stringify(apres?.[k]));
   const cles = diff.filter(k => k !== 'stats'); // stats : recalculées, pas affichées dans la liste des champs
   const nom = [st.moi?.prenom, st.moi?.nom].filter(Boolean).join(' ');
   const a = k => Object.prototype.hasOwnProperty.call(avant, k), av = avant ? Object.fromEntries(diff.filter(a).map(k => [k, avant[k]])) : null, absents = avant ? diff.filter(k => !a(k)) : [];
-  F.setDoc(F.doc(db, 'journal', id), { qui: monMail(), nom, quand: new Date().toISOString(), chemin, action, champs: cles.slice(0, 50), avant: av, absents: absents.slice(0, 200), v: 2 }).catch(e => console.warn('journal', e));
+  return [id, { qui: monMail(), nom, quand: new Date().toISOString(), chemin, action, champs: cles.slice(0, 50), avant: av, absents: absents.slice(0, 200), v: 2 }];
 }
 function saveMatch(m) {
   if (m.source === 'feuille') { m.minutesOK = minutesOK(m); m.stats = statsFeuille(m); }
@@ -477,9 +505,16 @@ function saveJoueur(j) {
   const i = st.all.j.findIndex(x => x.id === j.id); if (i >= 0) st.all.j[i] = d; else st.all.j.push(d);
   ecrire('joueurs/' + j.id, d);
 }
+// nom lisible d'un document pour le journal : adversaire du match, nom du joueur… (sinon son identifiant)
+function nomDoc(chemin, avant) {
+  const [c, id] = String(chemin ?? '').split('/'), L = { matchs: st.all.m, calendrier: st.all.c, joueurs: st.all.j, nm3_matchs: st.n3.matchs, nm3_cal: st.n3.cal, nm3_joueurs: st.n3.joueurs, o13_matchs: st.o13.matchs, o13_joueurs: st.o13.joueurs }[c];
+  if (c === 'config') return { main: 'U18', nm3: 'NM3', entrainement: 'Entraînement' }[id] || id; if (id === 'tic26-scores') return 'Scores du TIC';
+  if (c === 'vfc' || c === 'vfc_prive') { const j = st.n3.joueurs.find(x => String(id).startsWith(x.id)); return j ? nomJ(j) : 'réglages'; }
+  const d = (L || []).find(x => x.id === id) || (avant && typeof avant === 'object' ? avant : null); return (d && (d.adversaire || d.equipeAdv || [d.prenom, d.nom].filter(Boolean).join(' ') || d.titre)) || id;
+}
 const saveCfg = () => ecrire('config/main', st.cfg);
 const lireDoc = async chemin => { const [c, id] = chemin.split('/'); const x = await F.getDoc(F.doc(db, c, id)); return x.exists() ? x.data() : null; };
-ACC.init({ st, esc, toast, frDate, ecrire, effacer, lireDoc, render: () => render(), user: () => auth?.currentUser, saisonCourante: () => st.cfg.saison || SAISON_1,
+ACC.init({ st, esc, toast, frDate, ecrire, effacer, lireDoc, nomDoc, proprio: () => st.role === 'proprio', moi: () => ({ ...(st.moi || {}), email: monMail() }), marquerAnnule: id => F.setDoc(F.doc(db, 'journal', id), { annule: new Date().toISOString() }, { merge: true }).catch(e => console.warn('journal', e)), render: () => render(), user: () => auth?.currentUser, saisonCourante: () => st.cfg.saison || SAISON_1,
   saisonsConnues: () => saisonsConnues(), joueurs: () => ({ U18: [...st.all.j].sort((a, b) => (a.nums?.[saisonActive()] ?? a.num ?? 999) - (b.nums?.[saisonActive()] ?? b.num ?? 999)), NM3: [...st.n3.joueurs].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)) }),
   motDePasse: e => U.sendPasswordResetEmail(auth, e).then(() => toast('E-mail envoyé à ' + e + ' : il choisit lui-même son nouveau mot de passe'), er => toast('Envoi impossible : ' + msgAuth(er))),
   ecrireDemande: (e, d) => F.setDoc(F.doc(db, 'demandes', e), d) });
@@ -3267,9 +3302,9 @@ function menuReglagesTel(onglets) {
     obj: [ict('coeur'), `${OBJ_DEF.length} objectifs · QT ≥ ${qtObj('off')} / ≤ ${qtObj('def')}`], phases: [ict('cal'), 'noms et ordre des phases'],
     motifs: [ict('pansement'), 'blessure, malade, école…'], partage: [ict('gens'), dem ? `${dem} demande${dem > 1 ? 's' : ''} en attente` : 'qui peut voir ou modifier'],
     sauve: [ict('disque'), 'sauvegarder ou restaurer'], tags: ['<img src="img/donkidunk.png" alt="">', 'ce que compte chaque tag'], ign: [ict('oeil'), 'tâches ignorées sur tous les matchs'],
-    n3eff: [ict('gens'), 'joueurs et abréviations'], o13eff: [ict('gens'), 'numéros et noms dans Donkidunk'], o13res: [ict('cal'), 'scores reçus, correction à la main'], n3logos: [ict('bouclier'), 'logos des adversaires'] };
-  const fam = estU13() ? [['L’équipe', ['o13eff', 'o13res']], ['Les personnes', ['partage']], ['Les données', ['sauve']]] : estNM3() ? [['L’équipe', ['n3eff', 'n3logos']], ['Les personnes', ['partage']], ['Les données', ['sauve']]]
-    : [['L’équipe', ['equipe', 'logos', 'phases', 'obj']], ['Les données', ['tags', 'motifs', 'sauve', 'ign']], ['Les personnes', ['partage']]];
+    n3eff: [ict('gens'), 'joueurs et abréviations'], o13eff: [ict('gens'), 'numéros et noms dans Donkidunk'], journal: [ict('cal'), 'les modifications, avec Annuler'], o13res: [ict('cal'), 'scores reçus, correction à la main'], n3logos: [ict('bouclier'), 'logos des adversaires'] };
+  const fam = estU13() ? [['L’équipe', ['o13eff', 'o13res']], ['Les personnes', ['partage', 'journal']], ['Les données', ['sauve']]] : estNM3() ? [['L’équipe', ['n3eff', 'n3logos']], ['Les personnes', ['partage', 'journal']], ['Les données', ['sauve']]]
+    : [['L’équipe', ['equipe', 'logos', 'phases', 'obj']], ['Les données', ['tags', 'motifs', 'sauve', 'ign']], ['Les personnes', ['partage', 'journal']]];
   const lab = k => (onglets.find(o => o[0] === k) || [, ''])[1].replace(/ \(\d+\)$/, '');
   let h = `<p class="t-titre">Réglages</p>`;
   for (const [f, ks] of fam) { const L = ks.filter(k => onglets.some(o => o[0] === k)); if (!L.length) continue;
@@ -3287,6 +3322,7 @@ function vReglages() {
   const groupes = [...new Set(OBJ_DEF.map(o => o[0]))];
   const ign = Object.keys(c.ignTypes || {}).length;
   const onglets = estU13() ? [['o13eff', 'Effectif'], ['o13res', 'Résultats TIC'], ['partage', `Accès${st.acc.demandes.length ? ` (${st.acc.demandes.length})` : ''}`], ['sauve', 'Sauvegarde']] : estNM3() ? [['n3eff', 'Effectif'], ['n3logos', 'Logos des adversaires'], ['partage', `Accès${st.acc.demandes.length ? ` (${st.acc.demandes.length})` : ''}`], ['sauve', 'Sauvegarde']] : [['equipe', 'Équipe et saison'], ['logos', 'Logos'], ['obj', 'Cœur de perf'], ['phases', 'Phases'], ['motifs', 'Motifs d’absence'], ['partage', `Accès${st.acc.demandes.length ? ` (${st.acc.demandes.length})` : ''}`], ['sauve', 'Sauvegarde'], ['tags', 'Tags Donkidunk'], ...(ign ? [['ign', 'Tâches ignorées']] : [])];
+  if (plein()) { const i = onglets.findIndex(o => o[0] === 'partage'); onglets.splice(i, 1, ['journal', 'Journal']); onglets.splice(onglets.findIndex(o => o[0] === 'sauve'), 1); } // accès et sauvegarde : propriétaire seul
   const vue = onglets.some(o => o[0] === st.tab.rgV) ? st.tab.rgV : onglets[0][0];
   if (TELV() && !st.tab.rgTel) return menuReglagesTel(onglets);
   let h = TELV() ? `<button class="t-sub" data-act="ptab" data-v="rgTel" data-k=""><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Réglages · ${esc(onglets.find(o => o[0] === vue)[1].replace(/ \(\d+\)$/, ''))}</span></button><div class="rg rg-une">` : `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(estU13() ? 'U13M Espoir' : estNM3() ? 'NM3 BBCO' : c.equipe || '')} · saison ${esc(estNM3() || estU13() ? '2026-2027' : c.saison || '')}</span><h2>Réglages</h2></div><div style="text-align:right"><span class="lab" style="color:#ccc">Connecté</span><div style="font:600 15px 'Sans';margin-top:4px">${esc(st.user?.email || '')}</div></div></div>
@@ -3307,6 +3343,7 @@ function vReglages() {
     h += sec('Autres noms', 'coupe et regroupement', `<div class="deco"><table class="rg-ph rg-ph2"><thead><tr><th class="g">Élément</th><th class="g">Nom complet</th><th class="g">Acronyme</th></tr></thead><tbody>${autre('COUPE', 'Coupe')}${autre('CHAMP', 'Championnat (toutes phases)')}</tbody></table></div>`);
   }
   if (vue === 'motifs') h += sec('Motifs d’absence', `${raisons().length} motif(s) · dans l’ordre des menus`, `<p class="mut" style="margin:0 0 12px">Ces motifs sont proposés dans le menu de chaque absence (page du match, onglet « À traiter », fiche joueur). Renommer un motif met aussi à jour les absences déjà notées avec ce motif. Supprimer un motif le retire du menu, sans toucher aux absences déjà notées.</p><div class="deco"><table class="rg-ph"><thead><tr><th>#</th><th class="g">Motif</th><th class="g">Utilisé</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${raisons().map((r, i, L) => { const u = usageRaison(r); return `<tr><td class="ph-n">${i + 1}</td><td class="ph-i"><input data-raison="${i}" value="${esc(r)}" ${ed ? '' : 'disabled'}></td><td class="ph-u">${u ? `${u} absence(s)` : '<span class="mut">jamais</span>'}</td>${ed ? `<td class="ph-a"><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} title="Monter" aria-label="Monter">↑</button><button class="mini ghost" data-act="raiMv" data-i="${i}" data-d="1" ${i < L.length - 1 ? '' : 'disabled'} title="Descendre" aria-label="Descendre">↓</button><button class="x-del" data-act="raiDel" data-i="${i}" title="Supprimer ce motif" aria-label="Supprimer ce motif">✕</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>${ed ? `<div class="row" style="margin-top:12px;gap:8px"><input id="rai-new" placeholder="Nouveau motif (ex. Suspendu)" class="grow" style="max-width:360px"><button data-act="raiAdd">+ Ajouter</button></div>` : ''}`);
+  if (vue === 'journal') h += `</div>${ACC.vJournalSeul()}<div class="rg rg-une">`;
   if (vue === 'partage') h += `</div>${ACC.vAcces()}<div class="rg rg-une">`;
   if (vue === 'sauve') h += sec('Sauvegarde', 'U18, NM3 et U13M · joueurs, matchs, calendrier, réglages', `<p class="mut" style="margin:0 0 10px">Un fichier .json avec toutes les données des trois équipes, à garder de côté ou à restaurer sur un autre compte. Chaque fichier va toujours dans la bonne équipe, quelle que soit l’équipe affichée : un fichier NM3, par exemple, ne touche ni aux U18 ni aux U13M. La VFC (données de santé) n’y est pas : elle a sa propre sauvegarde dans NM3 › VFC › Réglages.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="backup">Télécharger une sauvegarde</button>${ed ? `<label class="btn-up ghost-up">Restaurer une sauvegarde<input type="file" accept=".json,application/json" data-restore hidden></label>` : ''}</div>${noticeSauvegarde()}`);
   if (vue === 'ign') h += sec('Tâches « À traiter » ignorées', 'sur tous les matchs', Object.keys(c.ignTypes).map(t => `<div class="rg-li"><span class="grow">${esc(TYPES_TACHE[t] || t)}</span><button class="mini ghost" data-act="ignTypeTous" data-k="${esc(t)}" data-on="0">Rétablir</button></div>`).join(''));
@@ -3574,7 +3611,7 @@ document.addEventListener('click', async ev => {
     case 'tagAdd': { const v = ($('#tg-new')?.value || '').trim(), r = $('#tg-role')?.value; if (!v || !r) { toast('Écrivez le tag et choisissez ce qu’il représente'); break; } const ex = S.roleOf(v, st.cfg, st.joueurs); if (ex) { toast(`« ${v} » existe déjà (${ex.startsWith('j:') ? nomJ(jById(ex.slice(2))) : S.ROLES[ex] || ex})`); break; } attribuerTag(v, r); break; }
     case 'creerX': st.creer = false; render(); break;
     case 'accVerifie': verifie(); break;
-    case 'accRenvoi': U.sendEmailVerification(auth.currentUser, { url: location.origin + location.pathname }).then(() => toast('E-mail de confirmation renvoyé'), e => toast('Envoi impossible : ' + msgAuth(e))); break;
+    case 'accRenvoi': envoyerConfirmation(auth.currentUser).then(() => { st.envoiKo = ''; render(); toast('E-mail de confirmation renvoyé : utilisez seulement le dernier reçu'); }, e => toast('Envoi impossible : ' + msgAuth(e))); break;
     case 'mdp': definirMdp(); break;
     case 'evDraft': evEditor(st.draft, true); $('#evzone').scrollIntoView({ behavior: 'smooth' }); break;
     case 'evAdd': openEvent(d.draft ? st.draft : curMatch(), -1, !!d.draft); break;

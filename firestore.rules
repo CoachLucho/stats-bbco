@@ -14,6 +14,8 @@ service cloud.firestore {
     function ouvert(v) { return proprio() || (membre() && !(v in A().get('verrous', []))); }
     function saisonOk(s) { return proprio() || (membre() && (A().get('saisons', []).size() == 0 || s in A().get('saisons', []))); }
     function droit(d) { return membre() && d in A().get('droits', []); }
+    // consultant (droit « tout ») : tout modifier et supprimer dans ses équipes, sauf les accès, les invitations, les profils et le journal
+    function plein(e) { return droit('tout') && e in A().get('equipes', []); }
     function joueurOk(j) { return !A().get('restreintJ', false) || j == '' || j in A().get('joueursNM3', []); }
     function trace() { return request.resource.data.get('modifiePar', '') == mail(); }
     function seuls(L) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(L); }
@@ -51,7 +53,10 @@ service cloud.firestore {
     }
     match /profils/{id} { allow read, write: if proprio(); }
     match /journal/{id} {
-      allow read, update, delete: if proprio();
+      allow read: if proprio() || droit('tout');
+      allow delete: if proprio();
+      // un consultant peut seulement marquer « annulée » une de ses propres lignes
+      allow update: if proprio() || (droit('tout') && resource.data.qui == mail() && seuls(['annule']) && request.resource.data.annule is string && request.resource.data.annule.size() <= 40);
       // ligne écrite par l'appli d'une autre personne : seulement à son nom, avec des champs de la bonne forme
       allow create: if proprio() || (membre() && request.resource.data.qui == mail()
         && request.resource.data.keys().hasOnly(['qui', 'nom', 'quand', 'chemin', 'action', 'champs', 'avant', 'absents', 'v'])
@@ -68,70 +73,87 @@ service cloud.firestore {
     // ---- réglages ----
     match /config/{id} {
       allow read: if proprio() || (id == 'main' && equipe('U18')) || (id == 'nm3' && equipe('NM3')) || (id == 'entrainement' && equipe('U18') && ouvert('entrainement'));
-      allow create, delete: if proprio();
-      allow update: if proprio() || (id == 'entrainement' && equipe('U18') && ouvert('entrainement') && droit('seances') && trace() && seuls(['connus', 'imgs', 'modifiePar', 'modifieLe']));
+      allow create: if proprio();
+      allow delete: if proprio();
+      allow update: if proprio() || (((id in ['main', 'entrainement'] && plein('U18')) || (id == 'nm3' && plein('NM3'))) && trace()) || (id == 'entrainement' && equipe('U18') && ouvert('entrainement') && droit('seances') && trace() && seuls(['connus', 'imgs', 'modifiePar', 'modifieLe']));
     }
 
     // ---- U18 ----
     match /joueurs/{id} {
       allow read: if equipe('U18');
-      allow create, delete: if proprio();
-      allow update: if proprio() || (equipe('U18') && droit('csvU18') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
+      allow create: if proprio() || (plein('U18') && trace() && idSur(id));
+      allow delete: if proprio() || plein('U18');
+      allow update: if proprio() || (plein('U18') && trace()) || (equipe('U18') && droit('csvU18') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
     }
     match /calendrier/{id} {
       allow read: if equipe('U18') && saisonOk(resource.data.get('saison', ''));
-      allow write: if proprio();
+      allow create, update: if proprio() || (plein('U18') && trace() && idSur(id));
+      allow delete: if proprio() || plein('U18');
     }
     match /matchs/{id} {
       allow read: if equipe('U18') && saisonOk(resource.data.get('saison', ''));
-      allow create: if proprio() || (equipe('U18') && (droit('csvU18') || droit('emarqueU18')) && trace() && saisonOk(request.resource.data.get('saison', '')) && idU18(id) && matchOk());
+      allow create: if proprio() || (equipe('U18') && (droit('tout') || droit('csvU18') || droit('emarqueU18')) && trace() && saisonOk(request.resource.data.get('saison', '')) && idU18(id) && matchOk());
       allow update: if proprio() || (equipe('U18') && trace() && saisonOk(resource.data.get('saison', '')) && saisonOk(request.resource.data.get('saison', '')) && matchOk()
-        && (droit('csvU18') || droit('emarqueU18') || (droit('evU18') && seuls(['events', 'cols', 'roles', 'stats', 'minutesOK', 'note', 'modifiePar', 'modifieLe']))));
-      allow delete: if proprio();
+        && (droit('tout') || droit('csvU18') || droit('emarqueU18') || (droit('evU18') && seuls(['events', 'cols', 'roles', 'stats', 'minutesOK', 'note', 'modifiePar', 'modifieLe']))));
+      allow delete: if proprio() || plein('U18');
     }
     match /seances/{id} {
       allow read: if equipe('U18') && ouvert('entrainement') && saisonOk(resource.data.get('saison', ''));
-      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && droit('seances') && trace() && saisonOk(request.resource.data.get('saison', '')));
-      allow delete: if proprio();
+      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && (droit('tout') || droit('seances')) && trace() && saisonOk(request.resource.data.get('saison', '')));
+      allow delete: if proprio() || plein('U18');
     }
     match /schemas/{id} {
       allow read: if equipe('U18') && ouvert('entrainement');
-      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && droit('seances') && trace());
-      allow delete: if proprio();
+      allow create, update: if proprio() || (equipe('U18') && ouvert('entrainement') && (droit('tout') || droit('seances')) && trace());
+      allow delete: if proprio() || plein('U18');
     }
 
     // ---- NM3 ----
     match /nm3_cal/{id} {
       allow read: if equipe('NM3');
-      allow write: if proprio();
+      allow create, update: if proprio() || (plein('NM3') && trace() && idSur(id));
+      allow delete: if proprio() || plein('NM3');
     }
     match /nm3_joueurs/{id} {
       allow read: if equipe('NM3');
-      allow create, delete: if proprio();
-      allow update: if proprio() || (equipe('NM3') && droit('csvNM3') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
+      allow create: if proprio() || (plein('NM3') && trace() && idSur(id));
+      allow delete: if proprio() || plein('NM3');
+      allow update: if proprio() || (plein('NM3') && trace()) || (equipe('NM3') && droit('csvNM3') && trace() && seuls(['alias', 'modifiePar', 'modifieLe']));
     }
     match /nm3_matchs/{id} {
       allow read: if equipe('NM3');
-      allow create: if proprio() || (equipe('NM3') && (droit('csvNM3') || droit('statsNM3')) && trace() && idSur(id) && matchOk());
-      allow update: if proprio() || (equipe('NM3') && trace() && matchOk() && (droit('csvNM3')
+      allow create: if proprio() || (equipe('NM3') && (droit('tout') || droit('csvNM3') || droit('statsNM3')) && trace() && idSur(id) && matchOk());
+      allow update: if proprio() || (equipe('NM3') && trace() && matchOk() && (droit('tout') || droit('csvNM3')
         || (droit('evNM3') && seuls(['events', 'cols', 'cinqs', 'acr', 'modifiePar', 'modifieLe']))
         || (droit('statsNM3') && seuls(['indiv', 'indivSrc', 'modifiePar', 'modifieLe']))));
-      allow delete: if proprio();
+      allow delete: if proprio() || plein('NM3');
     }
 
     // ---- VFC des joueurs NM3 : données de santé ----
     // lecture : seulement les personnes à qui le propriétaire a donné le droit « vfcLire », dans leurs saisons et, si leur accès
-    // est limité à certains joueurs, seulement ces joueurs ; écriture : propriétaire seul
+    // est limité à certains joueurs, seulement ces joueurs ; un consultant (droit « tout ») lit et modifie tout
     match /vfc/{id} {
-      allow read: if proprio() || (equipe('NM3') && droit('vfcLire') && saisonOk(resource.data.get('saison', '')) && joueurOk(resource.data.get('j', '')));
-      allow write: if proprio();
+      allow read: if proprio() || plein('NM3') || (equipe('NM3') && droit('vfcLire') && saisonOk(resource.data.get('saison', '')) && joueurOk(resource.data.get('j', '')));
+      allow create, update: if proprio() || (plein('NM3') && trace() && idSur(id));
+      allow delete: if proprio() || plein('NM3');
     }
-    // autres indices (SDNN, pNN50, LF, HF) : propriétaire seul, quels que soient les droits donnés
-    match /vfc_prive/{id} { allow read, write: if proprio(); }
+    // autres indices (SDNN, pNN50, LF, HF) : propriétaire et consultant seulement
+    match /vfc_prive/{id} {
+      allow read, delete: if proprio() || plein('NM3');
+      allow create, update: if proprio() || (plein('NM3') && trace() && idSur(id));
+    }
 
     // ---- U13M Espoir (sélection de l'Oise) ----
-    match /o13_joueurs/{id} { allow read: if equipe('U13'); allow write: if proprio(); }
-    match /o13_matchs/{id} { allow read: if equipe('U13'); allow write: if proprio(); }
+    match /o13_joueurs/{id} {
+      allow read: if equipe('U13');
+      allow create, update: if proprio() || (plein('U13') && trace() && idSur(id));
+      allow delete: if proprio() || plein('U13');
+    }
+    match /o13_matchs/{id} {
+      allow read: if equipe('U13');
+      allow create, update: if proprio() || (plein('U13') && trace() && idSur(id));
+      allow delete: if proprio() || plein('U13');
+    }
 
     // tout le reste : propriétaire seulement
     match /{collection}/{id} {

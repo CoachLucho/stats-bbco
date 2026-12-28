@@ -1140,6 +1140,8 @@ html.sombre .ev tr.r-att td:nth-child(-n+2){color:#fff}html.sombre .ev .cat.c-at
 /* U13 : saisie des scores du TIC */
 details.oi-sc{margin-top:16px;border-top:1px solid var(--bord)}.oi-sc summary{padding:13px 0;font:700 15px 'Sans';color:var(--os-o);cursor:pointer}
 .oi-sc .r{display:grid;grid-template-columns:1fr 54px 10px 54px 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--bord);max-width:560px}.oi-sc .r span{font:400 17px/1.1 'Cond';text-align:right}.oi-sc .r span:last-child{text-align:left}.oi-sc .r.o{background:var(--os-t)}.oi-sc i{font-style:normal;text-align:center}#app .oi-sc input{width:54px;height:44px;min-height:0;padding:0;text-align:center;font:400 22px 'Cond';border-radius:0;-moz-appearance:textfield;appearance:textfield}.oi-sc input::-webkit-inner-spin-button{display:none}
+/* journal : champs modifiés sur leur propre ligne */
+#app .acc-t .acc-ch{display:block;white-space:normal;margin-left:0}@media (max-width:700px){#app .acc-t td:has(.acc-ch){white-space:normal;padding-right:100px}}
 /* U13 : page d'un joueur */
 a.oi-c{text-decoration:none}.oj-h{padding-bottom:12px}.oj-n{display:flex;align-items:center;gap:14px;margin-top:4px}.oj-n .oi-p{display:block;flex:none;width:92px;height:92px;margin:0}.oj-n .oi-p>span{font-size:50px;padding-bottom:4px}.oj-n b,.oj-n em{display:block;font:400 32px/1 'Cond';font-style:normal;text-transform:uppercase}.oj-n b{color:#f56600}.oj-n em{font-size:26px}.oj-n small{display:block;margin-top:5px;font:400 13px 'Sans';color:#b5b5b5}
 .oj-t>div{grid-template-columns:150px 1fr 58px}.oj-t span small{margin-left:8px;font:400 13px 'Sans';color:var(--mut)}.oj-t .on b{color:var(--os-o)}#app .oj-t .eq{padding:0 0 9px;font-size:13px;color:var(--mut)}.oj-t .eq i{height:7px}.oj-t .eq b{font-size:17px}
@@ -1156,7 +1158,7 @@ a.oi-c{text-decoration:none}.oj-h{padding-bottom:12px}.oj-n{display:flex;align-i
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer" data-pas13>Comparer</a><a href="#vfc" data-vfc hidden>VFC</a><a href="#joueurs" data-u18 data-u13>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.6.0</span></footer>
+<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.6.1</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 (function () {

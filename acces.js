@@ -18,13 +18,16 @@ export const DROITS = [
   ['seances', 'Importer et classer les séances d’entraînement', 'U18'],
   ['csvNM3', 'Importer les CSV Donkidunk et le direct', 'NM3'], ['evNM3', 'Corriger les possessions', 'NM3'], ['statsNM3', 'Saisir les stats des joueurs (feuilles de stats)', 'NM3'],
   // lecture seule, mais jamais donnée par défaut : données de santé, refusées par la base sans ce droit (les autres indices restent au propriétaire)
-  ['vfcLire', 'Voir la VFC des joueurs (données de santé, lecture seule)', 'NM3']];
+  ['vfcLire', 'Voir la VFC des joueurs (données de santé, lecture seule)', 'NM3'],
+  // consultant : tout, dans les équipes cochées, sauf la gestion des accès et la sauvegarde ; chaque changement va dans le journal
+  ['tout', 'Tout modifier et supprimer, VFC comprise (sauf les accès et la sauvegarde)', '']];
 export const PROFILS_DEPART = [
   { id: 'lecture', nom: 'Lecture complète', equipes: ['U18', 'NM3'], saisons: [], verrous: [], masques: [], droits: [] },
   { id: 'parent-u18', nom: 'Parent U18', equipes: ['U18'], saisons: ['courante'], verrous: ['entrainement'], masques: ['comparer', 'bilans', 'entrainement'], droits: [], restreintJ: true },
   { id: 'adjoint-u18', nom: 'Adjoint U18', equipes: ['U18'], saisons: [], verrous: [], masques: [], droits: ['csvU18', 'emarqueU18', 'evU18'] },
   { id: 'staff-nm3', nom: 'Staff NM3', equipes: ['NM3'], saisons: [], verrous: [], masques: [], droits: [] },
-  { id: 'adjoint-nm3', nom: 'Adjoint NM3', equipes: ['NM3'], saisons: [], verrous: [], masques: [], droits: ['csvNM3', 'evNM3', 'statsNM3'] }];
+  { id: 'adjoint-nm3', nom: 'Adjoint NM3', equipes: ['NM3'], saisons: [], verrous: [], masques: [], droits: ['csvNM3', 'evNM3', 'statsNM3'] },
+  { id: 'consultant', nom: 'Consultant', equipes: ['U18', 'NM3', 'U13'], saisons: [], verrous: [], masques: [], droits: ['tout'] }];
 const CHAMPS = ['equipes', 'saisons', 'verrous', 'masques', 'droits'];
 export const lienAppli = () => location.origin + location.pathname.replace(/index\.html$/, '');
 // « courante » dans un profil = la saison en cours au moment où la fiche est créée
@@ -153,8 +156,8 @@ export function quiSuisJe() {
 }
 export function vDemande(etat) {
   const u = H.user(), d = st().maDemande, q = quiSuisJe();
-  if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2><p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici et touchez « J’ai confirmé » : votre demande d’accès partira vers l’entraîneur.</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accVerifie">J’ai confirmé</button><button class="ghost" data-act="accRenvoi">Renvoyer l’e-mail</button><button class="ghost" data-act="logout">Changer de compte</button></div><p class="mut">Pensez à regarder dans les courriers indésirables.</p></div>`;
+  if (etat === 'verif') return `<div class="card login"><h2>Confirmez votre adresse</h2>${st().envoiKo ? `<div class="issue bad">L’e-mail n’est pas parti : ${esc(st().envoiKo)}. Touchez « Renvoyer l’e-mail » dans quelques minutes.</div>` : `<p>Un e-mail de confirmation a été envoyé à <b>${esc(u?.email)}</b>. Ouvrez-le et touchez le lien, puis revenez ici : votre demande d’accès partira vers l’entraîneur.</p>`}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button data-act="accVerifie">J’ai confirmé</button><button class="ghost" data-act="accRenvoi">Renvoyer l’e-mail</button><button class="ghost" data-act="logout">Changer de compte</button></div><ul class="mut" style="padding-left:18px;margin:12px 0 0;text-align:left"><li><b>Rien reçu ?</b> Regardez dans les courriers indésirables : l’expéditeur est noreply@stats-bbco.firebaseapp.com.</li><li><b>La page dit que le lien a expiré ou a déjà servi ?</b> Votre adresse est peut-être déjà confirmée : touchez « J’ai confirmé ». Sinon, renvoyez l’e-mail et utilisez seulement le dernier reçu.</li><li><b>Adresse Gmail ?</b> « Changer de compte », puis « Se connecter avec Google » : il n’y a rien à confirmer.</li></ul></div>`;
   if (d) return `<div class="card login"><h2>Demande envoyée</h2><p>Votre demande d’accès (${esc(d.prenom)} ${esc(d.nom)}, ${esc(u?.email)}) a été envoyée le ${esc(H.frDate(String(d.le ?? '').slice(0, 10)))}. Dès qu’elle est acceptée, l’appli s’ouvre ici automatiquement.</p>
     <p class="mut">En attendant, vous pouvez <a href="#installer">installer l’appli</a> sur cet appareil.</p><button class="ghost" data-act="logout">Se déconnecter</button></div>`;
   return `<div class="card login"><h2>Demander l’accès</h2><p>Vous êtes connecté avec <b>${esc(u?.email)}</b>. Indiquez qui vous êtes : l’entraîneur valide votre demande.</p>
@@ -252,7 +255,8 @@ function vInviter(profils) {
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button data-act="accMsgOk">Enregistrer le message</button><button class="ghost" data-act="accMsgVoir">Aperçu</button>${perso ? '<button class="ghost" data-act="accMsgDef">Revenir au message d’origine</button>' : ''}</div>
     ${a.msgVoir ? `<p class="lab" style="margin:12px 0 4px">Aperçu (pour « Marie »)</p><pre class="acc-msg">${esc(messageInvitation('Marie', a.msgEd ?? modele()))}</pre>` : ''}</div>`;
 }
-const LIB_COLL = { matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', o13_matchs: 'Match U13M', o13_joueurs: 'Joueur U13M', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
+const LIB_CH = { num: 'numéro', nums: 'numéro', prenom: 'prénom', donki: 'nom Donkidunk', alias: 'nom Donkidunk', events: 'actions', evts: 'actions', cols: 'colonnes', nous: 'score', eux: 'score', officiel: 'score', heure: 'heure', absences: 'absences', indiv: 'stats des joueurs', mesures: 'mesures', minutesOK: 'minutes', roles: 'tags', scores: 'scores' };
+const LIB_COLL = { joueurs: 'Joueur U18', calendrier: 'Calendrier U18', nm3_cal: 'Calendrier NM3', vfc: 'VFC NM3', vfc_prive: 'VFC NM3 (autres indices)', matchs: 'Match U18', nm3_matchs: 'Match NM3', nm3_joueurs: 'Joueur NM3', o13_matchs: 'Match U13M', o13_joueurs: 'Joueur U13M', seances: 'Séance', schemas: 'Schéma', config: 'Réglages', journal: 'Journal' };
 // « Annuler » une ligne du journal : seulement là où son auteur avait le droit d'écrire (matchs, séances…), jamais sur les accès ni les réglages.
 // La ligne est écrite par l'appareil de cette personne : sans ces contrôles, une ligne fabriquée ferait écrire n'importe quoi par le compte du propriétaire.
 // Champs remis en place : seulement ceux que cette personne a le droit de modifier elle-même (mêmes listes que firestore.rules) ; TOUS = tout le document.
@@ -260,18 +264,24 @@ const TOUS = '*';
 const DROITS_CHEMIN = {
   matchs: { eq: 'U18', droits: { csvU18: TOUS, emarqueU18: TOUS, evU18: ['events', 'cols', 'roles', 'stats', 'minutesOK', 'note'] }, creer: ['csvU18', 'emarqueU18'] },
   joueurs: { eq: 'U18', droits: { csvU18: ['alias'] } },
+  calendrier: { eq: 'U18', droits: {} },
   nm3_matchs: { eq: 'NM3', droits: { csvNM3: TOUS, evNM3: ['events', 'cols', 'cinqs', 'acr'], statsNM3: ['indiv', 'indivSrc'] }, creer: ['csvNM3', 'statsNM3'] },
   nm3_joueurs: { eq: 'NM3', droits: { csvNM3: ['alias'] } },
+  nm3_cal: { eq: 'NM3', droits: {} }, vfc: { eq: 'NM3', droits: {} }, vfc_prive: { eq: 'NM3', droits: {} },
+  o13_joueurs: { eq: 'U13', droits: {} }, o13_matchs: { eq: 'U13', droits: {} },
   seances: { eq: 'U18', verrou: 'entrainement', droits: { seances: TOUS }, creer: ['seances'] },
   schemas: { eq: 'U18', verrou: 'entrainement', droits: { seances: TOUS }, creer: ['seances'] },
+  'config/main': { eq: 'U18', droits: {} }, 'config/nm3': { eq: 'NM3', droits: {} },
   'config/entrainement': { eq: 'U18', verrou: 'entrainement', droits: { seances: ['connus', 'imgs'] } } };
 const TRACE = ['modifiePar', 'modifieLe'];
-const regleDe = j => { const c = String(j?.chemin ?? ''), seg = c.split('/'); if (seg.length !== 2 || !seg[0] || !seg[1]) return null; return DROITS_CHEMIN[c === 'config/entrainement' ? c : seg[0]] || null; };
+const regleDe = j => { const c = String(j?.chemin ?? ''), seg = c.split('/'); if (seg.length !== 2 || !seg[0] || !seg[1]) return null; const k = seg[0] === 'config' ? c : seg[0]; return Object.hasOwn(DROITS_CHEMIN, k) ? DROITS_CHEMIN[k] : null; };
 // champs que l'auteur de la ligne peut modifier lui-même sur ce document : TOUS, une liste, ou null (aucun droit)
 function champsPermis(j) {
   const R = regleDe(j); if (!R) return null;
-  const p = (A().personnes || []).find(x => x.email === String(j.qui ?? '').toLowerCase()); if (!p || p.actif === false) return null;
+  // le propriétaire annule les lignes de tous ; un consultant, seulement les siennes
+  const qui = String(j.qui ?? '').toLowerCase(), moi = H.proprio() ? null : H.moi(), p = moi ? (moi.email === qui ? moi : null) : (A().personnes || []).find(x => x.email === qui); if (!p || p.actif === false) return null;
   if (!(p.equipes || []).includes(R.eq) || (R.verrou && (p.verrous || []).includes(R.verrou))) return null;
+  if ((p.droits || []).includes('tout')) return { tous: true, p, R };
   const L = new Set(); for (const [d, ch] of Object.entries(R.droits)) if ((p.droits || []).includes(d)) { if (ch === TOUS) return { tous: true, p, R }; ch.forEach(k => L.add(k)); }
   return L.size ? { tous: false, champs: L, p, R } : null;
 }
@@ -291,31 +301,33 @@ function remiseEnPlace(j, actuel, P) {
   if (j.v === 2 && Array.isArray(j.absents)) for (const k of j.absents) if (typeof k === 'string' && ok(k) && Object.prototype.hasOwnProperty.call(n, k)) { delete n[k]; fait++; }
   return fait ? n : null;
 }
+export function vJournalSeul() { A().voitJournal = true; return vJournal(A().journal || []); } // page d'un consultant
 function vJournal(L) {
   if (!A().journalLu) return '<div class="card"><p class="mut" style="margin:0">Chargement du journal…</p></div>';
   if (!L.length) return '<div class="card"><p class="mut" style="margin:0">Aucune modification faite par d’autres personnes. Chaque modification faite par quelqu’un à qui vous avez donné un droit apparaîtra ici (qui, quand, quoi), avec la possibilité de l’annuler.</p></div>';
   const quand = q => { const d = new Date(typeof q === 'string' ? q : NaN); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
   return `<div class="card scroll" style="padding:0"><table class="acc-t"><thead><tr><th class="g">Quand</th><th class="g">Qui</th><th class="g">Quoi</th><th></th></tr></thead><tbody>${L.slice(0, 300).map(j => { const ch = String(j.chemin ?? ''), [c0, c1] = ch.split('/'); return `<tr class="${j.annule ? 'acc-off' : ''}"><td>${esc(quand(j.quand))}</td><td class="nom">${esc(j.nom || j.qui)}<small>${esc(j.qui)}</small></td>
-    <td>${esc(LIB_COLL[c0] || c0)} <b>${esc(c1 || '')}</b> · ${esc(j.action)}${Array.isArray(j.champs) && j.champs.length ? `<small>${esc(j.champs.join(', '))}</small>` : ''}</td>
-    <td>${j.annule ? '<span class="mut">annulé</span>' : annulable(j) ? `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet les champs modifiés tels qu’ils étaient juste avant cette modification (les modifications faites ensuite sur ces champs sont aussi perdues). Par sécurité, il n’apparaît que là où la personne a un droit de modification (matchs, séances…), et ne touche qu’aux champs qu’elle a le droit de modifier. Le journal montre les 300 dernières modifications.</p>`;
+    <td>${esc(LIB_COLL[c0] || c0)} <b>${esc(H.nomDoc(ch, j.avant) || c1 || '')}</b> · ${esc(j.action)}${Array.isArray(j.champs) && j.champs.length && j.action === 'modifié' ? `<small class="acc-ch">${esc([...new Set(j.champs.map(k => LIB_CH[k] || k))].join(', '))}</small>` : ''}</td>
+    <td>${j.annule ? '<span class="mut">annulé</span>' : annulable(j) ? `<button class="mini ghost" data-act="accAnnuler" data-k="${esc(j.id)}">Annuler</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div><p class="mut leg-ext">« Annuler » remet les champs modifiés tels qu’ils étaient juste avant cette modification (les modifications faites ensuite sur ces champs sont aussi perdues). ${H.proprio() ? 'Par sécurité, il n’apparaît que là où la personne a un droit de modification (matchs, séances…), et ne touche qu’aux champs qu’elle a le droit de modifier.' : 'Il n’apparaît que sur vos propres modifications.'} Le journal montre les 300 dernières modifications.</p>`;
 }
 async function annulerLigne(j) {
   const P = champsPermis(j); if (!P || !annulable(j)) { H.toast('Annulation impossible pour cette ligne'); return; }
   let actuel = null; try { actuel = await H.lireDoc(j.chemin); } catch (e) { H.toast('Document illisible pour l’instant, réessayez avec Internet'); return; }
   if (j.avant == null) { // ligne « ajouté » : annuler = supprimer le document, seulement si cette personne pouvait le créer et en est le dernier auteur
     if (!actuel) { H.toast('Ce document n’existe plus'); return; }
-    if (!(P.R.creer || []).some(d => (P.p.droits || []).includes(d))) { H.toast('Annulation impossible pour cette ligne'); return; }
+    if (!['tout', ...(P.R.creer || [])].some(d => (P.p.droits || []).includes(d))) { H.toast('Annulation impossible pour cette ligne'); return; }
     if (actuel.modifiePar !== String(j.qui ?? '').toLowerCase()) { H.toast('Annulation impossible : ce document a été modifié depuis par quelqu’un d’autre'); return; }
     if (!confirm('Cette ligne est un ajout : l’annuler supprime ce document. Continuer ?')) return;
     H.effacer(j.chemin);
   } else {
-    if (!actuel && !(P.tous && j.v !== 2)) { H.toast('Ce document n’existe plus : rien à remettre en place'); return; }
+    const suppr = !actuel && P.tous && j.action === 'supprimé'; // suppression : la ligne contient tout le document
+    if (!actuel && !suppr && !(P.tous && j.v !== 2)) { H.toast('Ce document n’existe plus : rien à remettre en place'); return; }
     const n = remiseEnPlace(j, actuel, P); if (n === 'saison') { H.toast('Annulation impossible : cette personne n’a pas accès à la saison de ce document'); return; }
     if (!n) { H.toast('Rien à remettre en place dans ce que cette personne a le droit de modifier'); return; }
-    if (!confirm('Remettre les champs modifiés tels qu’ils étaient avant cette modification ?')) return;
+    if (!confirm(suppr ? 'Remettre ce document tel qu’il était avant sa suppression ?' : 'Remettre les champs modifiés tels qu’ils étaient avant cette modification ?')) return;
     H.ecrire(j.chemin, n);
   }
-  H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); H.toast('Modification annulée');
+  if (H.proprio()) H.ecrire('journal/' + j.id, { ...j, annule: new Date().toISOString() }); else H.marquerAnnule(j.id); H.toast('Modification annulée');
 }
 
 // ---------- actions du propriétaire ----------
