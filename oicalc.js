@@ -35,7 +35,11 @@ export const evalJ = s => s.pts + s.ro + s.rd + s.pd + s.ct + s.bg - s.pb - (s.a
 
 // lecture de chaque action, avec la mi-temps ; « période / new » en tout début de match ne compte pas comme un changement
 export const cleE = e => `${e.x.c}:${e.x.b}:${Math.round(e.s ?? e.i)}`;
-export function lire(events, J, liens, tic) {
+// découpage corrigé par l'entraîneur (dec : [{ a (1re action), s (moment), per, g }]) : il passe avant les repères de Donkidunk
+export const passages = L => { const P = []; for (const e of L.E) { let p = P.at(-1); if (!p || p.seq !== e.seq) P.push(p = { a: cleE(e), s: e.s ?? e.i, per: e.per, g: e.g || '', seq: e.seq, i: e.i }); } return P; };
+function decouper(out, dec) { const D = dec.map((d, n) => { let k = n ? out.findIndex(e => cleE(e) === d.a) : 0; if (k < 0) k = out.findIndex(e => (e.s ?? e.i) >= d.s - .05); return { ...d, k: k < 0 ? out.length : k }; }).sort((a, b) => a.k - b.k); let n = 0, seq = 0, c = '';
+  out.forEach((e, k) => { while (n < D.length - 1 && D[n + 1].k <= k) n++; e.per = D[n].per; e.g = D[n].g || ''; e.seq = c === e.per + e.g ? seq : (c = e.per + e.g, ++seq); }); return Math.max(1, ...out.map(e => e.per)); }
+export function lire(events, J, liens, tic, dec) {
   const out = [], inconnus = {}; let per = 1, vu = false;
   const deb = (events || []).findIndex(x => /^[ADR]$/.test(camp(x.c))), RP = (events || []).map((x, i) => camp(x.c) === 'P' ? [repere(x), i > deb] : null), nomme = RP.some(r => r && /^[12R]$/.test(r[0])), news = RP.filter(r => r && r[0] === 'mt' && r[1]).length;
   const auto = !!tic && !nomme && news >= 5; let g = nomme || auto ? '1' : '', seq = 0, nw = 0, cle = '';
@@ -48,8 +52,9 @@ export function lire(events, J, liens, tic) {
     const fp = R.fte || lfa ? 1 : 0;
     out.push({ i, x, c, b, R, pl, nums, qui, hors, per, g, seq: cle === per + g ? seq : (cle = per + g, ++seq), s: x.s, m2, m3, a2: m2 || R.r2r ? 1 : 0, a3: m3 || R.r3r ? 1 : 0, lfm, lfa, pts: 2 * m2 + 3 * m3 + lfm, to, fp, lfr: der ? 1 : 0,
       res: to ? 'per' : m2 || m3 ? 'pan' : fp ? 'fau' : R.r2r || R.r3r ? 'rat' : 'vid' }); });
+  const main = !!dec?.length && !!out.length; if (main) per = decouper(out, dec);
   for (let p = 1; p <= per; p++) enchainer(out.filter(e => e.per === p), liens);
-  return { E: out, inconnus, periodes: per, cinq: !!(nomme || auto), news: tic && !nomme ? news : 0 };
+  return { E: out, inconnus, periodes: per, cinq: main ? out.some(e => e.g) : !!(nomme || auto), news: tic && !nomme && !main ? news : 0 };
 }
 // ----- enchaînement des actions d'une mi-temps, avec la logique du jeu plutôt que le seul ordre des clics (règles du coach, 26/12/2026) -----
 // Possessions (attaque et défense) d'un côté, rebonds de l'autre. Chaque rebond est rattaché au tir raté qui le précède dans le jeu, même s'il a été

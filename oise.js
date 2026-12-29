@@ -3,13 +3,13 @@
 // Statistiques : dnk.js (lecture du fichier Donkidunk), oicalc.js (calculs), oivues.js (écrans et images).
 import * as V from './oivues.js';
 import { cleE } from './oicalc.js';
-import { ouvrir, changerCamp, ajouterRebond } from './oiedit.js';
+import { ouvrir, decoupage, changerCamp, ajouterRebond } from './oiedit.js';
 let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
 export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('toggle', e => { if (e.target.matches?.('details.oi-sc')) H.st.o13det = e.target.open; }, true);
   document.addEventListener('input', e => { if (e.target.matches?.('input[data-o13sc]')) taper(e.target); });
   document.addEventListener('change', e => { if (e.target.matches?.('input[data-o13sc]')) noterScore(e.target); });
-  document.addEventListener('change', e => { const t = e.target; if (t.matches?.('#app select[data-o13s]')) { (H.st.o13tab = H.st.o13tab || {})[t.dataset.o13s] = t.value; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) b.scrollLeft = x; document.querySelector(`#app select[data-o13s="${t.dataset.o13s}"]`)?.focus({ preventScroll: true }); return; } if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
+  document.addEventListener('change', e => { const t = e.target; if (t.matches?.('#app select[data-o13s]')) { (H.st.o13tab = H.st.o13tab || {})[t.dataset.o13s] = t.value; H.render(); document.querySelector(`#app select[data-o13s="${t.dataset.o13s}"]`)?.focus({ preventScroll: true }); return; } if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
 
 const n = v => { const x = parseInt(v, 10); return isNaN(x) ? null : x; };
 // ----- programme du TIC U13 zone Nord (garçons, Oise = poule B), d'après le planning officiel -----
@@ -171,6 +171,8 @@ function fenetre(titre, champs, coll, x) {
     D()[coll] = [...D()[coll].filter(z => z.id !== y.id), y]; H.ecrire(`o13_${coll}/${y.id}`, y); dlg.close(); H.render(); };
   dlg.showModal();
 }
+// correction des mi-temps et des cinq d'un match
+const decoupe = (m, o) => decoupage({ ...V.pourDecoupage(m), m, ...o, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } });
 export function clic(d, el, ev) {
   if (el?.classList.contains('t-voile') && ev.target.closest('.t-volet')) return true; // toucher le fond du volet ne le ferme pas
   // réglages d'affichage des statistiques : pour tous ceux qui voient l'équipe
@@ -186,7 +188,8 @@ export function clic(d, el, ev) {
     garder({ ...m, liens: { ...m.liens, [d.c]: v } }); H.render(); V.toast('Action choisie'); }
   else if (d.act === 'o13cq') { const m = tous().find(x => x.id === d.id); if (m) { V.clicCinq(d, m, garder); H.render(); } }
   else if (d.act === 'o13reb') { const m = tous().find(x => x.id === d.id), j = D().joueurs.find(x => x.id === d.j); if (m && ['O', 'A', 'D'].includes(d.b) && Number.isFinite(+d.s) && (j || d.b === 'A')) { garder(ajouterRebond(m, d.b, +d.s, j, D().joueurs)); H.render(); V.toast(j ? `Rebond ajouté : ${j.prenom}` : 'Rebond adverse ajouté'); } }
-  else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); } }); }
+  else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); }, couper: k => decoupe(m, { i: k }) }); }
+  else if (d.act === 'o13dec') { const m = tous().find(x => x.id === d.id); if (m) decoupe(m, { q: d.q }); }
   // joueur en plus trouvé dans les tags d'un match : créé avec son prénom ; hors du TIC, c'est un renfort (pas dans la liste du tournoi)
   else if (d.act === 'o13cree') { const m = tous().find(x => x.id === d.id), p = String(d.t || '').trim().toLowerCase().replace(/(^|[ '’-])\p{L}/gu, x => x.toUpperCase()); if (m && p && !D().joueurs.some(j => (j.prenom || '').toLowerCase() === p.toLowerCase())) { const j = { id: 'oj-' + Date.now().toString(36), prenom: p, nom: '', num: null, taille: '', club: '', donki: '', renfort: m.p ? '' : 1, saison: SAISON }; D().joueurs = [...D().joueurs, j]; H.ecrire('o13_joueurs/' + j.id, j); H.render(); V.toast(`${p} ajouté : ses actions ont maintenant leurs stats`); } }
   else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }

@@ -1,20 +1,21 @@
 // ===== U13M Espoir : corriger, ajouter ou supprimer une action dans l'appli (même principe que les événements U18) =====
 // Une action corrigée garde sa version d'origine (av), une action ajoutée est marquée (aj), une action supprimée est notée dans m.suppr :
 // un nouvel import du même .dnk remet ces corrections, sauf si l'action a été changée entre-temps dans Donkidunk (le fichier passe alors avant).
-import { sens, camp, forme, cleE } from './oicalc.js';
+import { sens, camp, forme, cleE, passages, GROUPES } from './oicalc.js';
 const ROLES = { r2m: '2pts Marqué', r2r: '2pts Raté', r3m: '3pts Marqué', r3r: '3pts Raté', l1m: 'LF1 Marqué', l1r: 'LF1 Raté', l2m: 'LF2 Marqué', l2r: 'LF2 Raté', l3m: 'LF3 Marqué', l3r: 'LF3 Raté', fte: 'Faute', int: 'Interception', vio: 'Violation', fof: 'Fautes offensives', pd: 'passe décisive', ct: 'contre', mf: 'main forte' };
 const LIB = { r2m: '2 pts marqué', r2r: '2 pts raté', r3m: '3 pts marqué', r3r: '3 pts raté', l1m: 'LF1 marqué', l1r: 'LF1 raté', l2m: 'LF2 marqué', l2r: 'LF2 raté', l3m: 'LF3 marqué', l3r: 'LF3 raté', fte: 'Faute', int: 'Interception', vio: 'Violation', fof: 'Faute offensive', pd: 'Passe décisive', ct: 'Contre', mf: 'Main forte' };
 const TIRS = ['r2m', 'r2r', 'r3m', 'r3r'], LFS = ['l1m', 'l1r', 'l2m', 'l2r', 'l3m', 'l3r'], TO = ['int', 'vio', 'fof'];
 // tags qui s'excluent : un seul résultat de tir, un seul type de perte, un lancer ne peut pas être marqué et raté
 const EXCLUS = [TIRS, TO, ['l1m', 'l1r'], ['l2m', 'l2r'], ['l3m', 'l3r']];
 const CATS = [['A', 'Attaque'], ['D', 'Défense'], ['R', 'Rebond']], BTS = { A: [['S', 'Surnombre'], ['T', 'Transition'], ['J', 'Jeu placé']], R: [['O', 'Off'], ['D', 'Def'], ['A', 'Off adv']] }; BTS.D = BTS.A;
+const LB = { O: 'Offensif', D: 'Défensif', A: 'Offensif adverse' };
 const temps = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const lireTemps = t => { const m = /^(?:(\d+)[:h])?(\d{1,3})[:.]([0-5]?\d)$/.exec(t.trim()); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3] : null; };
 const btR = b => ({ OFF: 'O', DEF: 'D', OFFADV: 'A' })[String(b || '').toUpperCase().replace(/[^A-Z]/g, '')] || '';
 // remet une action à sa place selon le moment de la vidéo
 export function placer(L, x) { const k = L.findIndex(y => y.s > x.s); return k < 0 ? [...L, x] : [...L.slice(0, k), x, ...L.slice(k)]; }
 
-export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
+export function ouvrir({ m, i, def, reb, J, esc, toast, garder, couper }) {
   const JV = J.filter(j => !j.renfort || !m.p || (m.actions[i]?.t || []).some(t => sens(t, J)?.j === j.id)); // un renfort n'est pas proposé dans un match du TIC
   const old = i >= 0 ? m.actions[i] : null, dlg = document.getElementById('dlg'), se = t => sens(t, J) || {}, csv = !!m.csv;
   const c0 = old ? camp(old.c) : def?.c || 'A', a = { c: 'ADR'.includes(c0) && c0 ? c0 : 'A', b: old ? (c0 === 'R' ? btR(old.b) : forme(old.b)) : def?.b || 'J', t: [...(old?.t || [])], s: old ? old.s : def?.s ?? null };
@@ -25,29 +26,28 @@ export function ouvrir({ m, i, def, reb, J, esc, toast, garder }) {
   const has = r => a.t.some(t => se(t).r === r), ote = f => { a.t = a.t.filter(t => !f(t)); };
   const role = r => { const on = has(r), g = EXCLUS.find(x => x.includes(r)) || [r]; ote(t => g.includes(se(t).r)); if (!on) a.t.push(nomR(r)); if (on && (r === 'pd' || r === 'ct')) ote(estAut); };
   const chip = (k, v, l, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}">${esc(l)}</button>`;
-  const liste = (k, l, L, v) => `<label>${l}<select data-l="${k}">${L.map(([x, t]) => `<option value="${x}"${x === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const rs = L => L.map(r => chip('r', r, LIB[r], has(r))).join(''), js = () => JV.map(j => chip('j', j.id, j.prenom || '?', a.t.some(t => se(t).j === j.id))).join(''), as = r => JV.map(j => chip('a', r + '|' + j.id, j.prenom || '?', has(r) && a.t.some(t => auteur(t, j)))).join('');
   let heure = a.s != null ? temps(a.s) : '';
   const draw = () => {
-    const G = a.c === 'R' ? [['Joueurs', js()]] : a.c === 'A' ? [['Résultat', rs(TIRS)], ['Fautes et LF', rs(['fte', ...LFS])], ['Joueurs', js()], ['TO (balle perdue)', rs(TO)], ['Passe décisive de', rs(['pd']) + as('pd')]]
-      : [['Résultat (tir adverse)', rs(TIRS)], ['Fautes et LF', rs(['fte', ...LFS])], ['Joueurs (qui gagne le ballon)', js()], ['TO (ballon gagné)', rs(TO)], ['Contre de', rs(['ct']) + as('ct')], ['Drive et passe adverses', rs(['mf', 'pd'])]];
+    const G = a.c === 'R' ? [['Joueur', js()]] : a.c === 'A' ? [['Joueur', js()], ['Tir', rs(TIRS)], ['Faute et lancers francs', rs(['fte', ...LFS])], ['Balle perdue', rs(TO)], ['Passe décisive de', rs(['pd']) + as('pd')]]
+      : [['Tir adverse', rs(TIRS)], ['Faute et lancers francs', rs(['fte', ...LFS])], ['Ballon gagné', rs(TO)], ['Joueur qui gagne le ballon', js()], ['Contre de', rs(['ct']) + as('ct')], ['Drive et passe adverses', rs(['mf', 'pd'])]];
     const vus = a.c === 'R' ? [] : a.c === 'A' ? [...TIRS, 'fte', ...LFS, ...TO, 'pd'] : [...TIRS, 'fte', ...LFS, ...TO, 'ct', 'mf', 'pd'], ar = a.c === 'A' ? 'pd' : a.c === 'D' ? 'ct' : '';
     const reste = [...new Set([...a.t.filter(t => { const s = sens(t, J); return !s || (s.r ? !vus.includes(s.r) : estAut(t) ? !(ar && has(ar) && J.some(j => auteur(t, j))) : false); }), ...plus])];
     if (reste.length) G.push(['Joueur en plus et autres tags', reste.map(t => chip('t', t, t, a.t.includes(t))).join('')]);
     const y = dlg.querySelector('.oe-c')?.scrollTop || 0;
-    dlg.innerHTML = `<div class="oe"><h3>${!old ? 'Nouvelle action' : old.s == null ? 'Modifier l’action' : 'Action de ' + temps(old.s)}</h3><div class="oe-c"><div class="oe-s">${liste('c', 'Catégorie', CATS, a.c)}${liste('b', 'Bouton', BTS[a.c], a.b)}${csv ? '' : `<label class="oe-t">Vidéo<input id="oe-s" inputmode="text" autocomplete="off" placeholder="12:34" value="${esc(heure)}"></label>`}</div>
-      ${G.map(([t, h]) => `<p>${t}</p><div class="chips">${h}</div>`).join('')}</div>
+    dlg.innerHTML = `<div class="oe"><h3>${old ? 'Modifier l’action' : 'Nouvelle action'}</h3><div class="oe-c"><div class="oe-s">${CATS.map(([k, l]) => chip('c', k, l, a.c === k)).join('')}</div><div class="oe-s">${BTS[a.c].map(([k, l]) => chip('b', k, a.c === 'R' ? LB[k] : l, a.b === k)).join('')}</div>
+      ${csv ? '' : `<label class="oe-t">Moment de la vidéo <input id="oe-s" inputmode="text" autocomplete="off" placeholder="12:34" value="${esc(heure)}"></label>`}
+      ${G.map(([t, h]) => `<p>${t}</p><div class="chips">${h}</div>`).join('')}${old && couper ? '<p>Mi-temps et cinq</p><button type="button" class="ghost oe-l" id="oe-cut">Nouvelle mi-temps ou nouveau cinq à partir d’ici</button>' : ''}</div>
       <div class="oe-b"><button type="button" class="oi-b" id="oe-ok">Valider</button><button type="button" class="ghost" id="oe-x">Annuler</button>${old && !csv ? '<button type="button" class="ghost" id="oe-d">Supprimer</button>' : ''}</div></div>`;
     dlg.querySelector('.oe-c').scrollTop = y;
-    dlg.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const { k, v } = b.dataset; if (k === 'r') role(v);
+    dlg.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const { k, v } = b.dataset; if (k === 'c') { if (a.c !== v) { const r = (v === 'R') !== (a.c === 'R'); a.c = v; if (r) a.b = v === 'R' ? 'O' : 'J'; } } else if (k === 'b') a.b = v; else if (k === 'r') role(v);
       else if (k === 'j') { const on = a.t.some(t => se(t).j === v); ote(t => se(t).j != null); if (!on) a.t.push(nomJ(J.find(j => j.id === v))); }
       else if (k === 'a') { const [r, id] = v.split('|'), j = J.find(x => x.id === id), on = has(r) && a.t.some(t => auteur(t, j)); ote(estAut); if (!on) { if (!has(r)) a.t.push(nomR(r)); a.t.push('par ' + j.prenom); } }
       else if (a.t.includes(v)) ote(t => t === v); else a.t.push(v);
       draw(); });
-    dlg.querySelectorAll('[data-l]').forEach(x => x.onchange = () => { const v = x.value; if (x.dataset.l === 'b') a.b = v; else { const r = (v === 'R') !== (a.c === 'R'); a.c = v; if (r) a.b = v === 'R' ? 'O' : 'J'; draw(); dlg.querySelector('[data-l=c]').focus(); } });
     const h = dlg.querySelector('#oe-s'); if (h) h.oninput = () => { heure = h.value; };
     dlg.querySelector('#oe-x').onclick = () => dlg.close();
-    dlg.querySelector('#oe-ok').onclick = valider;
+    dlg.querySelector('#oe-ok').onclick = valider; const ct = dlg.querySelector('#oe-cut'); if (ct) ct.onclick = () => couper(i);
     const d = dlg.querySelector('#oe-d'); if (d) d.onclick = () => { if (!confirm('Supprimer cette action ?')) return; const o = old.av || old; garder({ ...m, actions: m.actions.filter((_, k) => k !== i), ...(old.aj ? {} : { suppr: [...(m.suppr || []), { c: o.c, b: o.b, t: o.t || [], s: o.s }] }) }); dlg.close(); toast('Action supprimée'); };
   };
   const valider = () => {
@@ -84,4 +84,34 @@ export function recaler(events, m) {
   for (const x of A) if (x.av && prend(x.av)) L = placer(L, x);
   for (const x of A) if (x.aj) { if (L.some(y => y.c === x.c && y.b === x.b && Math.abs(y.s - x.s) <= 3)) perdues++; else { L = placer(L, x); n++; } }
   return { events: L, n, perdues, suppr };
+}
+// ----- mi-temps et cinq : l'entraîneur corrige le découpage du match (gardé dans m.dec, avant les repères de Donkidunk) -----
+// i : action à partir de laquelle un changement est ajouté ; q : passage touché dans la liste
+export function decoupage({ m, L, i, q, nomMT, nbPer, esc, toast, garder }) {
+  const dlg = document.getElementById('dlg'), csv = L.E.every(e => e.s == null), pos = e => e.s ?? e.i, ecrit = s => s == null ? '' : csv ? String(s + 1) : temps(s), lu = t => csv ? (/^\d+$/.test(t.trim()) ? +t - 1 : null) : lireTemps(t);
+  let R = passages(L).map(p => ({ a: p.a, s: p.s, per: p.per, g: p.g, on: p.seq === +q }));
+  // première action à partir d'un moment : c'est elle qui ouvre le passage
+  const caler = r => { const e = L.E.find(e => pos(e) >= r.s - (csv ? 0 : .5)); r.a = e ? cleE(e) : ''; };
+  const ajoute = r => { const p = R.filter(x => x.s != null && x.s <= r.s).at(-1) || R[0]; R.forEach(x => { x.on = false; }); R.push({ per: p.per, g: p.g === '1' ? '2' : p.g ? '1' : '', on: true, ...r }); };
+  if (i != null) { const e = L.E.find(e => e.i === i), p = e && R.find(r => r.a === cleE(e)); if (p) { R.forEach(x => { x.on = false; }); p.on = true; } else if (e) ajoute({ a: cleE(e), s: pos(e) }); }
+  const range = () => { const p0 = R[0]; R = [p0, ...R.slice(1).sort((a, b) => (a.s ?? 1e9) - (b.s ?? 1e9))]; };
+  // nombre d'actions et score de chaque passage, pour comparer avec la feuille ou le tableau de marque
+  const bilan = k => { const deb = r => { const n = L.E.findIndex(e => cleE(e) === r.a); return n < 0 ? L.E.length : n; }, a = k ? deb(R[k]) : 0, n = R.slice(k + 1).find(r => r.s != null), X = R[k].s == null ? [] : L.E.slice(a, n ? deb(n) : undefined), S = c => X.filter(e => e.c === c).reduce((t, e) => t + e.pts, 0); return { n: X.length, t: X.length ? `${X.length} action${X.length > 1 ? 's' : ''} · ${S('A')} - ${S('D')}` : 'Aucune action' }; };
+  const op = (v, l, c) => `<option value="${v}"${String(v) === String(c) ? ' selected' : ''}>${l}</option>`;
+  const draw = () => { range(); const y = dlg.querySelector('.oe-c')?.scrollTop || 0;
+    dlg.innerHTML = `<div class="oe od"><h3>Mi-temps et cinq</h3><div class="oe-c"><p class="od-a">Chaque ligne dit ce qui commence à ce moment de la ${csv ? 'liste (numéro de l’action)' : 'vidéo'}. Corrigez le moment, la mi-temps ou le cinq.</p>
+      ${R.map((r, k) => `<div class="od-l${r.on ? ' on' : ''}" data-n="${k}">${k ? `<input data-t inputmode="text" autocomplete="off" aria-label="À partir de" placeholder="${csv ? '45' : '12:34'}" value="${esc(ecrit(r.s))}">` : '<b>Début</b>'}<select data-p aria-label="Mi-temps">${Array.from({ length: nbPer }, (_, n) => op(n + 1, nomMT(n + 1).replace('mi-temps', 'MT'), r.per)).join('')}</select><select data-g aria-label="Cinq">${GROUPES.map(([g, l]) => op(g, l, r.g)).join('')}${op('', 'Sans cinq', r.g)}</select>${k ? '<button type="button" data-x aria-label="Retirer ce changement">×</button>' : '<i></i>'}<small>${bilan(k).t}</small></div>`).join('')}
+      <div class="od-b"><button type="button" class="ghost oe-l" data-plus>Ajouter un changement</button>${m.dec ? '<button type="button" class="ghost oe-l" data-dnk>Reprendre les repères de Donkidunk</button>' : ''}</div></div>
+      <div class="oe-b"><button type="button" class="oi-b" data-ok>Valider</button><button type="button" class="ghost" data-non>Annuler</button></div></div>`;
+    dlg.querySelector('.oe-c').scrollTop = y;
+    dlg.querySelectorAll('.od-l').forEach(l => { const r = R[+l.dataset.n], t = l.querySelector('[data-t]'), x = l.querySelector('[data-x]');
+      l.querySelector('[data-p]').onchange = e => { r.per = +e.target.value; }; l.querySelector('[data-g]').onchange = e => { r.g = e.target.value; };
+      if (t) t.onchange = () => { const v = lu(t.value); if (v == null) { toast(csv ? 'Indiquez le numéro de l’action' : 'Indiquez le moment de la vidéo, par exemple 12:34'); t.value = ecrit(r.s); return; } r.s = v; caler(r); draw(); };
+      if (x) x.onclick = () => { R = R.filter(y => y !== r); draw(); }; });
+    dlg.querySelector('[data-plus]').onclick = () => { ajoute({ a: '', s: null }); draw(); const T = dlg.querySelectorAll('[data-t]'); T[T.length - 1]?.focus(); };
+    const d = dlg.querySelector('[data-dnk]'); if (d) d.onclick = () => { if (!confirm('Effacer votre découpage et reprendre les repères posés dans Donkidunk ?')) return; const { dec, ...z } = m; garder(z); dlg.close(); toast('Repères de Donkidunk repris'); };
+    dlg.querySelector('[data-non]').onclick = () => dlg.close();
+    dlg.querySelector('[data-ok]').onclick = () => { if (R.some(r => r.s == null)) { toast('Indiquez le moment du nouveau changement, ou retirez-le avec ×'); return; }
+      const D = R.filter((r, k) => !k || bilan(k).n).filter((r, k, T) => !k || r.per !== T[k - 1].per || r.g !== T[k - 1].g).map(({ a, s, per, g }) => ({ a, s, per, g })); garder({ ...m, dec: D }); dlg.close(); toast('Mi-temps et cinq corrigés'); }; };
+  draw(); if (!dlg.open) dlg.showModal(); dlg.querySelector('.od-l.on')?.scrollIntoView({ block: 'center' });
 }
