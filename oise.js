@@ -9,7 +9,7 @@ export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('toggle', e => { if (e.target.matches?.('details.oi-sc')) H.st.o13det = e.target.open; }, true);
   document.addEventListener('input', e => { if (e.target.matches?.('input[data-o13sc]')) taper(e.target); });
   document.addEventListener('change', e => { if (e.target.matches?.('input[data-o13sc]')) noterScore(e.target); });
-  document.addEventListener('change', e => { const t = e.target; if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
+  document.addEventListener('change', e => { const t = e.target; if (t.matches?.('#app select[data-o13s]')) { (H.st.o13tab = H.st.o13tab || {})[t.dataset.o13s] = t.value; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) b.scrollLeft = x; document.querySelector(`#app select[data-o13s="${t.dataset.o13s}"]`)?.focus({ preventScroll: true }); return; } if (!t.matches?.('input[data-o13dnk]')) return; const m = tous().find(x => x.id === t.dataset.o13dnk), f = t.files[0]; t.value = ''; if (m && f && H.canEdit()) V.importer(f, m, x => { garder({ ...m, ...x }); H.render(); }); }); }
 
 const n = v => { const x = parseInt(v, 10); return isNaN(x) ? null : x; };
 // ----- programme du TIC U13 zone Nord (garçons, Oise = poule B), d'après le planning officiel -----
@@ -174,7 +174,7 @@ function fenetre(titre, champs, coll, x) {
 export function clic(d, el, ev) {
   if (el?.classList.contains('t-voile') && ev.target.closest('.t-volet')) return true; // toucher le fond du volet ne le ferme pas
   // réglages d'affichage des statistiques : pour tous ceux qui voient l'équipe
-  if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; t[d.k] = d.v; const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o' || d.k === 'jo') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
+  if (d.act === 'o13t') { const t = H.st.o13tab = H.st.o13tab || {}; if (d.k === 'f' && el?.closest('.os-f')) t.cote = el.closest('.os-f').classList.contains('d') ? 'D' : 'A'; if (d.k === 'ex') V.effacerE(); else { if (d.k === 'ek' && d.v) V.effacerE(); if (d.k === 'o') t.ek = ''; t[d.k] = d.v; } const x = document.querySelector('.os-o')?.scrollLeft || 0; H.render(); const b = document.querySelector('.os-o'); if (b) { b.scrollLeft = x; if (d.k === 'o' || d.k === 'jo') b.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } return true; }
   if (d.act === 'o13im') { H.partagerImages([...document.querySelectorAll('canvas[data-o13]')]); return true; }
   if (!H.canEdit()) return true;
   if (d.act === 'o13j') fenetre(d.id ? 'Modifier le joueur' : 'Nouveau joueur', [['prenom', 'Prénom'], ['nom', 'Nom'], ['num', 'Numéro', 'number'], ['taille', 'Taille (ex. 1m68)'], ['club', 'Club', 'text', 1], ['donki', 'Nom dans Donkidunk, s’il est différent du prénom', 'text', 1], ['renfort', 'Renfort : pas dans la liste du TIC', 'checkbox', 1]], 'joueurs', D().joueurs.find(j => j.id === d.id) || {});
