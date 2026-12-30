@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.6.7 | 30/12/2026 | U13M Espoir, onglet Joueurs (TIC et match) : une colonne de pourcentage à part pour chaque type de tir, comme sur le Bilan ; tri par paniers réussis ou par pourcentage | à venir |
+| v1.6.8 | 30/12/2026 | U13M Espoir : nombre de possessions ajouté (Synthèse, match par match, mi-temps, cinq et fiches du Bilan) ; dans la Synthèse, surnombre seul à la place du jeu rapide | à venir |
+| v1.6.7 | 30/12/2026 | U13M Espoir, onglet Joueurs (TIC et match) : une colonne de pourcentage à part pour chaque type de tir, comme sur le Bilan ; tri par paniers réussis ou par pourcentage | `85859f1` |
 | v1.6.6 | 30/12/2026 | U13M Espoir, page TIC : choix « Moyenne par match » ou « Totaux » pour les stats et les images du Bilan ; image Joueurs en deux tableaux, chiffres plus espacés ; les cinq retirés du TIC, remplacés par les mi-temps en détail (attaque et défense) | `32961c1` |
 | v1.6.5 | 30/12/2026 | U13M Espoir : onglet « Cinq et mi-temps » (ancien « Par cinq ») toujours affiché, avec les stats par mi-temps même quand les cinq ne sont pas indiqués, et le bouton « Corriger les mi-temps et les cinq » | `9cb49fb` |
 | v1.6.4 | 30/12/2026 | U13M Espoir : onglet Actions avec la présentation d'avant et les choix des U18 (catégorie, bouton, joueur, tag, famille de tags, à vérifier) ; correction des mi-temps et des cinq d'un match (« Mi-temps et cinq », crayon dans la liste, ou à partir d'une action), gardée après un nouvel import ; « À vérifier » : « Voir avant » et « Voir après » pour choisir une action plus éloignée | `fc7a9de` |
