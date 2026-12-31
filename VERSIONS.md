@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.6.11 | 31/12/2026 | U13M Espoir, onglet Analyse : nombre de rebonds sous les pourcentages, et une phrase d'explication quand le total des rebonds dit le contraire des rebonds offensifs et défensifs | à venir |
+| v1.6.12 | 31/12/2026 | U13M Espoir, page TIC : onglet « Match par match » (stats de toute l'équipe, un match par ligne, avec moyenne et total), et la même chose en image dans le Bilan | à venir |
+| v1.6.11 | 31/12/2026 | U13M Espoir, onglet Analyse : nombre de rebonds sous les pourcentages, et une phrase d'explication quand le total des rebonds dit le contraire des rebonds offensifs et défensifs | `d6cae6c` |
 | v1.6.10 | 31/12/2026 | U13M Espoir : réussite aux lancers francs dans le tableau « Match par match » du TIC | `a47266e` |
 | v1.6.9 | 31/12/2026 | U13M Espoir : tirs à 3 points ajoutés dans L'essentiel (match et TIC) | `1843f32` |
 | v1.6.8 | 30/12/2026 | U13M Espoir : nombre de possessions ajouté (Synthèse, match par match, mi-temps, cinq et fiches du Bilan) ; dans la Synthèse, surnombre seul à la place du jeu rapide | `3f11934` |
