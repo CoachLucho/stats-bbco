@@ -6,7 +6,8 @@ Le message de chaque commit (« Commits » sur GitHub) commence par ce numéro. 
 
 | Version | Date | Changement | Commit |
 |---|---|---|---|
-| v1.6.9 | 31/12/2026 | U13M Espoir : tirs à 3 points ajoutés dans L'essentiel (match et TIC) | à venir |
+| v1.6.10 | 31/12/2026 | U13M Espoir : réussite aux lancers francs dans le tableau « Match par match » du TIC | à venir |
+| v1.6.9 | 31/12/2026 | U13M Espoir : tirs à 3 points ajoutés dans L'essentiel (match et TIC) | `1843f32` |
 | v1.6.8 | 30/12/2026 | U13M Espoir : nombre de possessions ajouté (Synthèse, match par match, mi-temps, cinq et fiches du Bilan) ; dans la Synthèse, surnombre seul à la place du jeu rapide | `3f11934` |
 | v1.6.7 | 30/12/2026 | U13M Espoir, onglet Joueurs (TIC et match) : une colonne de pourcentage à part pour chaque type de tir, comme sur le Bilan ; tri par paniers réussis ou par pourcentage | `85859f1` |
 | v1.6.6 | 30/12/2026 | U13M Espoir, page TIC : choix « Moyenne par match » ou « Totaux » pour les stats et les images du Bilan ; image Joueurs en deux tableaux, chiffres plus espacés ; les cinq retirés du TIC, remplacés par les mi-temps en détail (attaque et défense) | `32961c1` |
