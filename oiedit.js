@@ -85,6 +85,32 @@ export function recaler(events, m) {
   for (const x of A) if (x.aj) { if (L.some(y => y.c === x.c && y.b === x.b && Math.abs(y.s - x.s) <= 3)) perdues++; else { L = placer(L, x); n++; } }
   return { events: L, n, perdues, suppr };
 }
+// Import « drives et passes seulement » (demandes du coach, 01/01/2027) : le fichier n'apporte que les tags oubliés, « main forte » (défense) et
+// « passe décisive » (attaque, avec le numéro du passeur ; défense, sans numéro). Tout le reste du match garde ce qui a été corrigé dans l'appli.
+export function ajouterTags(events, m, J) {
+  const role = t => sens(t, J)?.r, aut = t => { const s = sens(t, J); return s ? s.n != null || s.q != null : /^\d{1,2}\s?\p{L}{2,}$/u.test(t.trim()); }, /* passeur : numéro, ou numéro et début du prénom */ a = (t, r) => (t || []).some(x => role(x) === r), signe = t => (t || []).some(aut), panier = t => a(t, 'r2m') || a(t, 'r3m');
+  const att = x => camp(x.c) === 'A', cle = x => [...(x.t || [])].filter(t => !(role(t) === 'mf' || role(t) === 'pd' || (att(x) && aut(t)))).sort().join('|');
+  const A = m.actions || [], S = m.suppr || [], O = [...A.map((x, k) => ({ o: x.av || x, k, aj: x.aj })), ...S.map((o, q) => ({ o, q }))], F = events.filter(x => /^[ADR]$/.test(camp(x.c))), lie = new Map(), pris = new Set();
+  // chaque action du fichier retrouve la sienne : même moment et mêmes tags, puis même moment, puis même contenu à 3 secondes près
+  const passe = f => { for (const x of F) { if (lie.has(x)) continue; const C = O.filter(y => !pris.has(y) && f(x, y)).sort((y, z) => Math.abs(y.o.s - x.s) - Math.abs(z.o.s - x.s)); if (C[0]) { lie.set(x, C[0]); pris.add(C[0]); } } }, ici = (x, y) => Math.abs(y.o.s - x.s) <= .05;
+  if (!m.csv && events.every(x => x.s != null)) passe((x, y) => !y.aj && x.c === y.o.c && x.b === y.o.b && ici(x, y) && cle(x) === cle(y.o));
+  if (lie.size < O.length / 2) return { autre: true };
+  passe((x, y) => !y.aj && x.c === y.o.c && ici(x, y)); passe((x, y) => x.c === y.o.c && x.b === y.o.b && cle(x) === cle(y.o) && Math.abs(y.o.s - x.s) <= 3);
+  // tags du fichier qui manquent à une action (o : sa version de Donkidunk au dernier import)
+  const manque = (x, o) => x.t.filter(t => role(t) === 'mf' ? !att(x) && !a(o.t, 'mf') : role(t) === 'pd' ? !a(o.t, 'pd') : att(x) && a(x.t, 'pd') && aut(t) && !signe(o.t));
+  const N = [...A], NS = [...S], ajouts = [], sans = [], deja = { mf: 0, pd: 0 };
+  for (const x of F) { const c = camp(x.c), mf = c === 'D' && a(x.t, 'mf'), pd = c !== 'R' && a(x.t, 'pd'); if (!mf && !pd) continue;
+    const y = lie.get(x), q = mf ? 'drive' : 'passe'; if (!y) { sans.push({ s: x.s, q, p: 'action absente de l’appli' }); continue; }
+    if (y.q != null) { NS[y.q] = { ...y.o, t: [...(y.o.t || []), ...manque(x, y.o)] }; continue; } // action supprimée dans l'appli : elle le reste
+    const z = A[y.k]; if (mf && a(z.t, 'mf')) deja.mf++; if (pd && a(z.t, 'pd')) deja.pd++;
+    // un tag que le fichier avait déjà et qui a été retiré à la main dans l'appli ne revient pas
+    const M = manque(x, y.o), plus = M.filter(t => aut(t) ? !signe(z.t) : !a(z.t, role(t))); if (!plus.length) continue;
+    if (camp(z.c) !== c) { sans.push({ s: x.s, q, p: `action mise en ${camp(z.c) === 'A' ? 'attaque' : camp(z.c) === 'D' ? 'défense' : 'rebond'} dans l’appli` }); continue; }
+    if (c === 'A' && panier(x.t) && !panier(z.t)) { sans.push({ s: x.s, q, p: 'plus de panier marqué dans l’appli' }); continue; }
+    N[y.k] = { ...z, t: [...(z.t || []), ...plus], ...(z.av ? { av: { ...z.av, t: [...(z.av.t || []), ...M] } } : {}) };
+    ajouts.push({ s: x.s, c, mf: plus.some(t => role(t) === 'mf'), pd: plus.some(t => role(t) === 'pd'), num: !plus.some(t => role(t)) }); }
+  return { actions: N, suppr: NS, ajouts, deja, sans, corriges: A.filter(x => x.av || x.aj).length + S.length };
+}
 // ----- mi-temps et cinq : l'entraîneur corrige le découpage du match (gardé dans m.dec, avant les repères de Donkidunk) -----
 // i : action à partir de laquelle un changement est ajouté ; q : passage touché dans la liste
 export function decoupage({ m, L, i, q, nomMT, nbPer, esc, toast, garder }) {
