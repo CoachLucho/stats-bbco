@@ -223,8 +223,9 @@ export function statsMatch(m) {
     roPct: roDen ? eq.ro / roDen : null
   };
   equipe.ptsR = partiel ? ptsTags : equipe.pts; equipe.ptsAdvR = partiel ? ptsAdvTags : equipe.ptsAdv; equipe.fpR = partiel ? fpTags : eq.fp;
-  equipe.ev = ptsTags + eq.fp + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
-  equipe.er = erOf(equipe);
+  // Éval de l'équipe : points notés dans les tags, donc fautes provoquées de la même partie du match (en vidéo partielle, celles des quart-temps filmés)
+  equipe.ev = ptsTags + equipe.fpR + eq.ro + eq.rd - eq.pb + eq.bg + (eq.lfm - eq.lfa) + (eq.m2 + eq.m3 - eq.a2 - eq.a3);
+  equipe.er = erOf({ ...equipe, fp: equipe.fpR });
   return { joueurs, equipe, formes: { att, def, attSys, defSys, jpSans, play, defInd, defZone }, to: { pb: toPB, bg: toBG, j: toJ } };
 }
 function countShot(rr) { const o = Z(); addShot(o, rr); return o; }

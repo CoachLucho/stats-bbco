@@ -4,7 +4,8 @@
 import * as V from './oivues.js';
 import { cleE } from './oicalc.js';
 import { ouvrir, decoupage, changerCamp, ajouterRebond } from './oiedit.js';
-let H = null; const D = () => H.st.o13, SAISON = '2026-2027';
+// génération de la sélection (la sélection U13 travaille sur une année civile, pas sur une saison) : chaque joueur et chaque match en porte le numéro
+let H = null; const D = () => H.st.o13; export const GEN = '2014';
 export function init(h, outils) { H = h; V.init(h, outils);
   document.addEventListener('toggle', e => { if (e.target.matches?.('details.oi-sc')) H.st.o13det = e.target.open; }, true);
   document.addEventListener('input', e => { if (e.target.matches?.('input[data-o13sc]')) taper(e.target); });
@@ -33,13 +34,9 @@ const propre = d => { const o = { maj: typeof d?.maj === 'string' ? d.maj.slice(
   for (const [k, v] of Object.entries(d?.scores || {})) if ((FIX[k] || KO[k]) && /^\d{1,3}-\d{1,3}$/.test(v)) o.scores[k] = v.split('-').map(Number);
   for (const [q, L] of Object.entries(d?.rangs || {})) if (POULES[q] && Array.isArray(L) && L.length === 3 && POULES[q].every(x => L.includes(x))) o.rangs[q] = L;
   return o; };
-export async function lireScores(force) {
-  if (!luA) { try { OFF = propre(JSON.parse(localStorage.getItem(CLE) || '{}')); } catch { } }
-  if (!force && Date.now() - luA < 60000) return; luA = Date.now();
-  try { const res = await fetch('tic.json?t=' + luA, { cache: 'no-store' }); if (!res.ok) return false; const d = await res.json(), avant = JSON.stringify(OFF); OFF = propre(d);
-    try { localStorage.setItem(CLE, JSON.stringify(d)); } catch { }
-    if (JSON.stringify(OFF) !== avant && !document.getElementById('dlg')?.open && !document.activeElement?.matches('#app input')) H.render(); return JSON.stringify(OFF) !== avant ? 'nouveau' : 'pareil'; } catch { return false; /* hors connexion : dernière copie gardée */ }
-}
+// TIC 2026 terminé (finales le 31/12/2026) : les scores officiels sont gardés ici une fois pour toutes, l'appli ne relit plus tic.json
+const FINAL = {"maj":"2026-12-31T11:41:00+01:00","scores":{"3":"81-14","4":"36-34","6":"45-25","9":"49-19","10":"81-10","12":"76-7","15":"47-16","16":"44-27","18":"59-12","21":"55-36","22":"55-28","24":"45-33","25":"47-24","26":"49-26","29":"23-46","31":"44-37","32":"40-27","35":"11-62","37":"34-50","38":"38-33","41":"45-41","43":"47-32","44":"37-31","47":"34-45","50":"15-61","52":"70-12","54":"37-31","56":"50-26","58":"20-66","60":"41-37"},"rangs":{}};
+export async function lireScores() { if (!luA) { luA = Date.now(); OFF = propre(FINAL); try { localStorage.removeItem(CLE); } catch { } } return 'pareil'; }
 // Réglages › Résultats TIC : l'appli ne peut pas lire elle-même la page des organisateurs (claude.ai refuse la lecture depuis un autre site) ; elle relit les scores officiels publiés avec elle
 export function corpsResultats() { const br = H.st.o13br || {}, nb = [...Object.keys(FIX), ...Object.keys(KO)].filter(k => affiche(k)).length;
   const li = k => { const m = matchO(k), [a, b] = m ? (m.p.cote ? [m.adversaire, 'Oise'] : ['Oise', m.adversaire]) : FIX[k] ? FIX[k].slice(1) : KO[k].map(equipe); if (!a || !b || (m && !m.p.connu)) return '';
@@ -47,7 +44,7 @@ export function corpsResultats() { const br = H.st.o13br || {}, nb = [...Object.
     return `<div class="r${a === 'Oise' || b === 'Oise' ? ' o' : ''}"><span>${H.esc(a)}</span>${c(0)}<i>-</i>${c(1)}<span>${H.esc(b)}</span></div>`; };
   const g = (t, L) => { const h = L.map(li).join(''); return h ? `<div class="oi-g">${t}</div>${h}` : ''; }, po = q => Object.keys(FIX).filter(k => FIX[k][0] === q);
   const d = new Date(OFF.maj || NaN), q = isNaN(d) ? '' : ` · mis à jour le ${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).replace(':', 'h')}`;
-  return `<p class="mut" style="margin:0 0 10px">Les scores sont recopiés de la page des organisateurs par Claude. L’appli les relit toute seule à chaque ouverture. « Corriger un score à la main » est un secours : un score tapé passe avant celui des organisateurs, et vider les deux cases l’efface.</p><p class="oi-al">${nb ? `${nb} score${nb > 1 ? 's' : ''}${q}` : 'Aucun score pour l’instant'}</p><details class="oi-sc"${H.st.o13det ? ' open' : ''}><summary>Corriger un score à la main</summary>${g('Poule B', po('B'))}${g('Poule A', po('A'))}${g('Phase finale', Object.keys(KO))}${g('Poule C', po('C'))}${g('Poule D', po('D'))}</details>`; }
+  return `<p class="mut" style="margin:0 0 10px">Le TIC est terminé : les scores officiels, recopiés de la page des organisateurs (dernière mise à jour le 31/12/2026 à 11h41), sont gardés dans l’appli. « Corriger un score à la main » est un secours : un score tapé passe avant celui des organisateurs, et vider les deux cases l’efface.</p><p class="oi-al">${nb ? `${nb} score${nb > 1 ? 's' : ''}${q}` : 'Aucun score pour l’instant'}</p><details class="oi-sc"${H.st.o13det ? ' open' : ''}><summary>Corriger un score à la main</summary>${g('Poule B', po('B'))}${g('Poule A', po('A'))}${g('Phase finale', Object.keys(KO))}${g('Poule C', po('C'))}${g('Poule D', po('D'))}</details>`; }
 // scores tapés par l'entraîneur (Réglages › Résultats TIC) : un seul document, à part des matchs ; ils passent avant les scores officiels
 const SC = 'tic26-scores', lesM = () => D().matchs.filter(m => m.id !== SC), saisie = () => { const o = {}; for (const [k, v] of Object.entries(D().matchs.find(m => m.id === SC)?.scores || {})) if ((FIX[k] || KO[k]) && Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) o[k] = v; return o; };
 const pub = k => saisie()[k] || OFF.scores[k];
@@ -55,7 +52,7 @@ const matchO = k => PROG[k] && parcours().find(m => m.p.k === +k), affiche = k =
 function taper(t) { const k = t.dataset.o13sc, br = H.st.o13br = H.st.o13br || {}, v = [...document.querySelectorAll(`input[data-o13sc="${k}"]`)].map(x => x.value.trim() === '' ? '' : Math.max(0, Math.min(250, n(x.value) ?? 0))); br[k] = v; return [k, v, br]; }
 function noterScore(t) { const [k, v, br] = taper(t); if (!H.canEdit() || (v[0] === '') !== (v[1] === '')) return; delete br[k]; const w = v[0] === '' ? null : v, a = affiche(k); if (String(a || '') === String(w || '')) return;
   const m = matchO(k); if (m) garder({ ...m, nous: w ? w[m.p.cote] : null, eux: w ? w[1 - m.p.cote] : null, p: { ...m.p, off: false } });
-  else { const s = saisie(); if (w) s[k] = w; else delete s[k]; const x = { id: SC, saison: SAISON, scores: s }; D().matchs = [...lesM(), x]; H.ecrire('o13_matchs/' + SC, x); }
+  else { const s = saisie(); if (w) s[k] = w; else delete s[k]; const x = { id: SC, generation: GEN, scores: s }; D().matchs = [...lesM(), x]; H.ecrire('o13_matchs/' + SC, x); }
   V.toast(w ? 'Score enregistré' : 'Score effacé'); }
 const idT = k => 'tic26-' + k, doc = k => D().matchs.find(m => m.id === idT(k));
 // score d'une rencontre, dans l'ordre du planning : match de l'Oise saisi par l'entraîneur, sinon score tapé, sinon score officiel
@@ -77,7 +74,7 @@ const prevu = (k, avant) => { const [j, heure, g, etape, adv, det] = PROG[k], au
   return { id: idT(k), date: `2026-12-${j}`, heure, lieu: `Gymnase ${g}, ${G[g]}`, tournoi: TOURNOI, ...(d || {}), adversaire: mien || nom || gen,
     nous: sais ? d.nous : off ? off[cote] : null, eux: sais ? d.eux : off ? off[1 - cote] : null, p: { k, etape, det: mien || nom ? '' : det || '', off: !sais && !!off, auto: !mien, cote, connu: !!(mien || nom || FIX[k]) } }; };
 // match à enregistrer : un score ou un adversaire officiel n'est pas recopié, il suivra une correction de l'organisateur
-function garder(m) { const { p, ...y } = m; if (p?.off) y.nous = y.eux = null; if (p?.auto) y.adversaire = ''; y.saison = y.saison || SAISON; D().matchs = [...D().matchs.filter(z => z.id !== y.id), y]; H.ecrire('o13_matchs/' + y.id, y); }
+function garder(m) { const { p, ...y } = m; if (p?.off) y.nous = y.eux = null; if (p?.auto) y.adversaire = ''; y.generation = y.generation || GEN; delete y.saison; D().matchs = [...D().matchs.filter(z => z.id !== y.id), y]; H.ecrire('o13_matchs/' + y.id, y); }
 // après l'affichage d'une page : images à dessiner
 // bilan TIC : seulement les matchs du tournoi (programme, ou match ajouté à la main entre le 28 et le 30 décembre) ; un match de préparation reste à part
 const duTic = m => !!m.p || (m.date >= '2026-12-28' && m.date <= '2026-12-30');
@@ -162,7 +159,7 @@ function fenetre(titre, champs, coll, x) {
   dlg.innerHTML = `<h3>${titre}</h3><form class="oi-f">${champs.map(([k, l, t, w]) => t === 'checkbox' ? `<label class="w cc"><input type="checkbox" name="${k}" ${x[k] ? 'checked' : ''}> ${l}</label>` : `<label class="${w ? 'w' : ''}">${l}<input name="${k}" type="${t || 'text'}" ${t === 'number' ? 'min="0" max="250" inputmode="numeric"' : ''} value="${H.esc(x[k] ?? '')}"></label>`).join('')}<div class="row w" style="gap:8px;margin-top:6px"><button type="submit" class="oi-b">Enregistrer</button><button type="button" class="ghost" data-x>Annuler</button>${coll === 'joueurs' && x.id ? '<button type="button" class="ghost" data-s>Supprimer</button>' : ''}</div></form>`;
   dlg.querySelector('[data-x]').onclick = () => dlg.close();
   const s = dlg.querySelector('[data-s]'); if (s) s.onclick = () => { if (!confirm('Supprimer ce joueur ?')) return; H.effacer('o13_joueurs/' + x.id); D().joueurs = D().joueurs.filter(j => j.id !== x.id); dlg.close(); H.render(); };
-  dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), y = { ...x, id: x.id || (coll === 'joueurs' ? 'oj-' : 'om-') + Date.now().toString(36), saison: x.saison || SAISON };
+  dlg.querySelector('form').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), y = { ...x, id: x.id || (coll === 'joueurs' ? 'oj-' : 'om-') + Date.now().toString(36), generation: x.generation || GEN };
     for (const [k, , t] of champs) y[k] = t === 'checkbox' ? (f.get(k) ? 1 : '') : t === 'number' ? n(f.get(k)) : String(f.get(k) || '').trim();
     // un score ou un adversaire officiel laissé tel quel n'est pas recopié : il suivra une correction de l'organisateur
     if (x.p?.off && y.nous === x.nous && y.eux === x.eux) y.nous = y.eux = null;
@@ -191,8 +188,8 @@ export function clic(d, el, ev) {
   else if (d.act === 'o13ev') { const m = tous().find(x => x.id === d.id), i = +d.i; if (m && (i < 0 || m.actions?.[i])) ouvrir({ m, i, def: d.c ? { c: d.c, b: 'J', s: +d.s } : null, reb: d.r, J: D().joueurs, esc: H.esc, toast: V.toast, garder: x => { garder(x); H.render(); }, couper: k => decoupe(m, { i: k }) }); }
   else if (d.act === 'o13dec') { const m = tous().find(x => x.id === d.id); if (m) decoupe(m, { q: d.q }); }
   // joueur en plus trouvé dans les tags d'un match : créé avec son prénom ; hors du TIC, c'est un renfort (pas dans la liste du tournoi)
-  else if (d.act === 'o13cree') { const m = tous().find(x => x.id === d.id), p = String(d.t || '').trim().toLowerCase().replace(/(^|[ '’-])\p{L}/gu, x => x.toUpperCase()); if (m && p && !D().joueurs.some(j => (j.prenom || '').toLowerCase() === p.toLowerCase())) { const j = { id: 'oj-' + Date.now().toString(36), prenom: p, nom: '', num: null, taille: '', club: '', donki: '', renfort: m.p ? '' : 1, saison: SAISON }; D().joueurs = [...D().joueurs, j]; H.ecrire('o13_joueurs/' + j.id, j); H.render(); V.toast(`${p} ajouté : ses actions ont maintenant leurs stats`); } }
-  else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.saison = SAISON; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
+  else if (d.act === 'o13cree') { const m = tous().find(x => x.id === d.id), p = String(d.t || '').trim().toLowerCase().replace(/(^|[ '’-])\p{L}/gu, x => x.toUpperCase()); if (m && p && !D().joueurs.some(j => (j.prenom || '').toLowerCase() === p.toLowerCase())) { const j = { id: 'oj-' + Date.now().toString(36), prenom: p, nom: '', num: null, taille: '', club: '', donki: '', renfort: m.p ? '' : 1, generation: GEN }; D().joueurs = [...D().joueurs, j]; H.ecrire('o13_joueurs/' + j.id, j); H.render(); V.toast(`${p} ajouté : ses actions ont maintenant leurs stats`); } }
+  else if (d.act === 'o13r') { const { p, ...m } = prevu(22), v = +d.r; if (p.off) m.nous = m.eux = null; m.rang = doc(22)?.rang === v ? null : v; m.generation = GEN; delete m.saison; D().matchs = [...D().matchs.filter(z => z.id !== m.id), m]; H.ecrire('o13_matchs/' + m.id, m); H.render(); }
   else if (d.act === 'o13mx') { if (confirm(d.id.startsWith('tic26-') ? 'Effacer la saisie de ce match (score et statistiques) ? Il revient comme dans le programme.' : 'Supprimer ce match ?')) { H.effacer('o13_matchs/' + d.id); D().matchs = D().matchs.filter(m => m.id !== d.id); location.hash = 'matchs'; H.render(); } }
   return true;
 }

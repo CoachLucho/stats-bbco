@@ -22,8 +22,11 @@ service cloud.firestore {
     // contrôles des valeurs écrites par les autres personnes (un texte glissé à la place d'un chiffre ne doit jamais casser l'appli)
     function texte(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
     function nombreOuVide(v) { return v == null || v is number; }
+    // temps de jeu NM3 : l'estimation du nombre de prolongations est un nombre (ou absente)
+    function prolOk(k) { return !(k in request.resource.data) || request.resource.data[k] == null
+      || (request.resource.data[k] is map && nombreOuVide(request.resource.data[k].get('prol', null))); }
     function matchOk() {
-      return texte(request.resource.data, 'saison', 19)
+      return texte(request.resource.data, 'saison', 19) && prolOk('minutesFeuille') && prolOk('minutesStats')
         && (!('officiel' in request.resource.data) || request.resource.data.officiel == null
           || (request.resource.data.officiel is map && nombreOuVide(request.resource.data.officiel.get('ptsNous', null)) && nombreOuVide(request.resource.data.officiel.get('ptsEux', null))));
     }
@@ -53,7 +56,8 @@ service cloud.firestore {
     }
     match /profils/{id} { allow read, write: if proprio(); }
     match /journal/{id} {
-      allow read: if proprio() || droit('tout');
+      // un consultant ne lit que ses propres lignes (les autres lignes parlent d'équipes ou de personnes qu'il n'a pas forcément)
+      allow read: if proprio() || (droit('tout') && resource.data.qui == mail());
       allow delete: if proprio();
       // un consultant peut seulement marquer « annulée » une de ses propres lignes
       allow update: if proprio() || (droit('tout') && resource.data.qui == mail() && seuls(['annule']) && request.resource.data.annule is string && request.resource.data.annule.size() <= 40);

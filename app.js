@@ -1,8 +1,9 @@
 import * as ANA from './analyse.js';
 import * as S from './stats.js';
 import { esc, pctMin, extremes, lev, chargerPdf } from './outils.js';
-import * as N3 from './nm3.js';
-import * as O13 from './oise.js';
+// équipes NM3 et U13M Espoir : leur code n'est chargé que pour les personnes qui voient ces équipes (démarrage plus léger) ; en attendant, des remplaçants vides
+const enAttente = o => new Proxy(o, { get: (x, k) => k in x ? x[k] : k === 'then' ? undefined : () => '' });
+let N3 = enAttente({ nbATraiter: () => 0, nbJoueurs: () => 0, clic: () => false, change: async () => false }), O13 = enAttente({ nbJoueurs: () => 0, clic: () => false, lireScores: async () => 'pareil' });
 import * as TIR from './tirs.js';
 import * as ACC from './acces.js';
 import * as AIDE from './aide.js';
@@ -54,13 +55,34 @@ function assainirN3(m) { // match NM3 (ou ligne du calendrier NM3) lu dans la ba
   if ('qt' in m) m.qt = qtSur(m.qt);
   nbCles(m, ['fautesAdv', 'fautesNous']);
   if (m.indiv && typeof m.indiv === 'object') m.indiv = nbProfond(m.indiv);
+  // temps de jeu (feuille, fichier de stats) : que des nombres (une valeur glissée à la place d'un chiffre ne s'affiche jamais telle quelle)
+  for (const k of ['minutesFeuille', 'minutesStats']) if (m[k] != null) m[k] = typeof m[k] === 'object' && !Array.isArray(m[k]) ? nbProfond(m[k]) : null;
+  nbCles(m, ['prolChoix']);
   return m;
+}
+// U13M Espoir : une valeur d'un type inattendu (un mot à la place d'un score ou d'un rang) est ignorée au lieu de bloquer la page
+function assainirO13(c, x) {
+  const txt = k => { if (x[k] != null && typeof x[k] !== 'string') x[k] = typeof x[k] === 'number' ? String(x[k]) : ''; };
+  if (c === 'joueurs') { ['prenom', 'nom', 'club', 'taille', 'donki', 'generation'].forEach(txt); return nbCles(x, ['num']); }
+  ['adversaire', 'date', 'heure', 'lieu', 'tournoi', 'saison', 'generation', 'fichier', 'src'].forEach(txt); nbCles(x, ['nous', 'eux']);
+  if ('rang' in x && ![1, 2, 3].includes(x.rang)) x.rang = null;
+  if ('actions' in x && !Array.isArray(x.actions)) x.actions = [];
+  if ('p' in x) x.p = x.p && typeof x.p === 'object' && !Array.isArray(x.p) ? nbCles({ ...x.p }, ['cote', 'k']) : null;
+  if (x.scores != null) x.scores = x.scores && typeof x.scores === 'object' && !Array.isArray(x.scores) ? x.scores : {};
+  return x;
 }
 function assainirSeance(s) { // séance d'entraînement lue dans la base
   for (const k of ['date', 'saison']) if (s[k] != null && typeof s[k] !== 'string') s[k] = String(s[k]);
   if (Array.isArray(s.exos)) s.exos = s.exos.map(x => x && typeof x === 'object' && 'duree' in x ? { ...x, duree: chiffre(x.duree) } : x);
   if (Array.isArray(s.page)) s.page = s.page.map(p => p && typeof p === 'object' ? nbCles('k' in p && !/^[\w-]*$/.test(String(p.k)) ? { ...p, k: '' } : { ...p }, ['sp']) : p);
   return s;
+}
+// réglages d'Entraînement : une couleur de thème n'est gardée que si c'est vraiment une couleur (#rrggbb, rgb(), hsl())
+const couleurSure = c => typeof c === 'string' && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%-]{1,60}\))$/i.test(c.trim()) ? c.trim() : undefined;
+function assainirEnt(cfg) {
+  const net = L => Array.isArray(L) ? L.map(n => { if (!n || typeof n !== 'object') return n; const x = { ...n }; if ('coul' in x) { const c = couleurSure(x.coul); if (c) x.coul = c; else delete x.coul; } if (x.enf) x.enf = net(x.enf); return x; }) : L;
+  if (cfg && Array.isArray(cfg.themes)) cfg.themes = net(cfg.themes);
+  return cfg;
 }
 // objet rangé par des noms choisis par l'utilisateur (tags, thèmes) : sans prototype, un nom comme « constructor » ou « __proto__ » ne casse rien
 const dico = () => Object.create(null);
@@ -148,8 +170,10 @@ let subs = [];
 let subJournal = null;
 function suivreJournal(oui) {
   if (oui && !subJournal && canEdit() && db) {
-    subJournal = F.onSnapshot(F.query(F.collection(db, 'journal'), F.orderBy('quand', 'desc'), F.limit(300)),
-      s => { st.acc.journal = s.docs.map(d => ({ ...d.data(), id: d.id })); st.acc.journalLu = true; sched(); }, e => { console.warn('journal', e); st.acc.journalLu = true; sched(); });
+    // consultant : seulement ses propres lignes (la base refuse les autres) ; triées ici, pour ne pas demander d'index en plus à Firebase
+    const P = st.role === 'proprio', q = P ? F.query(F.collection(db, 'journal'), F.orderBy('quand', 'desc'), F.limit(300)) : F.query(F.collection(db, 'journal'), F.where('qui', '==', monMail()));
+    subJournal = F.onSnapshot(q,
+      s => { st.acc.journal = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.quand ?? '').localeCompare(String(a.quand ?? ''))).slice(0, 300); st.acc.journalLu = true; sched(); }, e => { console.warn('journal', e); st.acc.journalLu = true; sched(); });
   } else if (!oui && subJournal) { subJournal(); subJournal = null; st.acc.journal = []; st.acc.journalLu = false; }
 }
 function saisonsConnues() { const L = new Set([SAISON_1, ...(st.cfg.saisons || []), ...st.all.m.map(saisonDe), ...st.all.c.map(saisonDe), ...(st.n3.matchs || []).map(saisonDe), ...(st.n3.cal || []).map(saisonDe)]); if (st.cfg.saison) L.add(st.cfg.saison); const M = saisonsMoi(); return [...L].filter(x => !M.length || M.includes(x)).sort().reverse(); }
@@ -166,7 +190,8 @@ function cfgS(ecr, s = saisonActive()) { if (s === SAISON_1) return st.cfg; if (
 function changerSaison(s) { st.saison = s; LS.set('saison', s); st.cmp.A = []; st.cmp.B = []; st.cmp.sA = st.cmp.sB = null; st.tab = {}; filtrerSaison(); st.menuS = false; render(); toast('Saison ' + s); }
 // ---------------- connexion et abonnements selon l'accès ----------------
 let subsData = [], sigAcces = '';
-function stopData() { subsData.forEach(f => f()); subsData = []; }
+let jetonData = 0; // change à chaque nouvel abonnement : un chargement de module arrivé trop tard ne s'abonne pas
+function stopData() { jetonData++; subsData.forEach(f => f()); subsData = []; }
 function demarrer(u) {
   subs.forEach(f => f()); subs = []; stopData(); suivreJournal(false); sigAcces = ''; st.moi = null; st.maDemande = null; st.maDemandeLu = false; st.demandeAuto = false; demarrer.co = 0; demarrer.auto = 0;
   const mail = (u.email || '').toLowerCase();
@@ -218,18 +243,19 @@ function abonnerDonnees() {
     subsData.push(F.onSnapshot(parSaisons('matchs'), suivi('matchs', s => { st.all.m = lireM(s).map(limiterJ); filtrerSaison(); st.loaded.m = 1; st.sync = s.metadata.hasPendingWrites ? 'envoi' : s.metadata.fromCache ? 'local' : 'ok'; if (P && !s.metadata.fromCache) completerSaisons('matchs', s); sched(); }), e => { st.loaded.m = 1; err(e); sched(); }));
     subsData.push(F.onSnapshot(parSaisons('calendrier'), suivi('calendrier', s => { st.all.c = s.docs.map(d => { const c = { ...d.data(), id: d.id }; if (c.saison != null && typeof c.saison !== 'string') c.saison = String(c.saison); return c; }); filtrerSaison(); st.loaded.c = 1; if (P && !s.metadata.fromCache) completerSaisons('calendrier', s); sched(); }), err));
     if (!verrou('entrainement')) {
-      subsData.push(F.onSnapshot(F.doc(db, 'config', 'entrainement'), suivi('config/entrainement', s => { st.ent.cfg = s.exists() ? s.data() : {}; ajoutTravailPied(s); sched(); }), err));
+      subsData.push(F.onSnapshot(F.doc(db, 'config', 'entrainement'), suivi('config/entrainement', s => { st.ent.cfg = assainirEnt(s.exists() ? s.data() : {}); ajoutTravailPied(s); sched(); }), err));
       subsData.push(F.onSnapshot(parSaisons('seances'), suivi('seances', s => { st.ent.seances = s.docs.map(d => assainirSeance({ ...d.data(), id: d.id })); if (P && !s.metadata.fromCache) completerSaisons('seances', s); sched(); }), err));
     } else { st.ent.cfg = {}; st.ent.seances = []; }
   } else { st.all = { j: [], m: [], c: [] }; filtrerSaison(); st.loaded = { cfg: 1, j: 1, m: 1, c: 1 }; }
-  if (voitEquipe('NM3')) {
+  if (voitEquipe('NM3')) { const jt = jetonData; chargerN3().then(() => { if (jt !== jetonData) return;
     subsData.push(F.onSnapshot(F.doc(db, 'config', 'nm3'), suivi('config/nm3', s => { st.n3.cfg = s.exists() ? s.data() : {}; sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_joueurs'), suivi('nm3_joueurs', s => { st.n3.joueurs = s.docs.map(d => ({ ...d.data(), id: d.id })).filter(j => voitJoueur(j.id, 'NM3')); sched(); }), err));
     subsData.push(F.onSnapshot(F.collection(db, 'nm3_cal'), suivi('nm3_cal', s => { st.n3.cal = s.docs.map(d => assainirN3({ ...d.data(), id: d.id })); sched(); }), err));
-    subsData.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', (lireN => s => { st.n3.matchs = lireN(s); sched(); })(parDoc(d => { const m = assainirN3({ ...d.data(), id: d.id }); if (restreintJ()) { delete m.tirs; if (m.indiv) m.indiv = Object.fromEntries(Object.entries(m.indiv).filter(([k]) => voitJoueur(k, 'NM3'))); } try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); } return m; }))), err));
+    subsData.push(F.onSnapshot(F.collection(db, 'nm3_matchs'), suivi('nm3_matchs', (lireN => s => { st.n3.matchs = lireN(s); sched(); })(parDoc(d => { const m = assainirN3({ ...d.data(), id: d.id }); if (restreintJ()) { delete m.tirs; if (m.indiv) m.indiv = Object.fromEntries(Object.entries(m.indiv).filter(([k]) => voitJoueur(k, 'NM3'))); } try { m.stats = N3.statsMatch(m); } catch (e) { console.warn(e); try { m.stats = N3.statsMatch({ ...m, events: [] }); } catch (e2) { m.stats = null; } } return m; }))), err));
+  }).catch(e => console.warn('NM3', e));
   } else { st.n3.cfg = {}; st.n3.joueurs = []; st.n3.cal = []; st.n3.matchs = []; }
   abonnerVfc(P, err);
-  if (voitEquipe('U13')) for (const c of ['joueurs', 'matchs']) subsData.push(F.onSnapshot(F.collection(db, 'o13_' + c), suivi('o13_' + c, s => { st.o13[c] = s.docs.map(d => ({ ...d.data(), id: d.id })); sched(); }), err));
+  if (voitEquipe('U13')) { const jt = jetonData; chargerO13().then(() => { if (jt !== jetonData) return; for (const c of ['joueurs', 'matchs']) subsData.push(F.onSnapshot(F.collection(db, 'o13_' + c), suivi('o13_' + c, s => { st.o13[c] = s.docs.map(d => assainirO13(c, { ...d.data(), id: d.id })).filter(x => (x.generation || O13.GEN) === O13.GEN); /* génération affichée (les documents d'avant n'ont pas ce champ : génération 2014) */ sched(); }), err)); }).catch(e => console.warn('U13', e)); }
   else st.o13 = { joueurs: [], matchs: [] };
 }
 // VFC : lue seulement par le propriétaire et les personnes autorisées (les règles Firestore refusent les autres) ;
@@ -250,7 +276,7 @@ function abonnerVfc(P, err) {
   subsData.push(F.onSnapshot(F.query(F.collection(db, 'vfc'), F.where('j', 'in', js), ...(M.length ? [F.where('saison', 'in', M)] : [])), { includeMetadataChanges: true }, recu('docs', 'pret'), err));
   for (const s of M.length ? M : [st.cfg.saison || SAISON_1]) subsData.push(F.onSnapshot(F.doc(db, 'vfc', '_reglages~' + s), x => { if (x.exists()) { Z.docs = { ...Z.docs, [x.id]: VFCassainir(x.data()) }; sched(); } }, err));
 }
-const VFCassainir = x => { const o = { ...x }; for (const k of ['joueurs', 'groupes', 'seuils', 'etal', 'fixes']) if (k in o && !Array.isArray(o[k])) o[k] = []; if (o.mesures && typeof o.mesures === 'object') o.mesures = Object.fromEntries(Object.entries(o.mesures).map(([d, m]) => [d, m && typeof m === 'object' ? nbCles({ ...m }, ['r', 'fc', 'bc', 'sd', 'pn', 'lf', 'hf']) : null])); else o.mesures = {}; if ('accord' in o && (!o.accord || typeof o.accord !== 'object')) o.accord = {}; return o; };
+const VFCassainir = x => { const o = { ...x }; for (const k of ['joueurs', 'groupes', 'seuils', 'etal', 'fixes']) if (k in o && !Array.isArray(o[k])) o[k] = []; for (const k of ['seuils', 'etal', 'fixes']) if (o[k]) o[k] = o[k].filter(e => e && typeof e === 'object' && typeof e.du === 'string'); if (o.mesures && typeof o.mesures === 'object') o.mesures = Object.fromEntries(Object.entries(o.mesures).map(([d, m]) => [d, m && typeof m === 'object' ? nbCles({ ...m }, ['r', 'fc', 'bc', 'sd', 'pn', 'lf', 'hf']) : null])); else o.mesures = {}; if ('accord' in o && (!o.accord || typeof o.accord !== 'object')) o.accord = {}; return o; };
 // documents écrits avant les saisons : on leur ajoute le champ saison, sinon les personnes limitées à une saison ne les verraient pas
 const dejaComplete = new Set();
 function completerSaisons(coll, s) {
@@ -528,8 +554,9 @@ const chargerEmarque = async () => E || (E = await import('./emarque.js'));
 const chargerCal = async () => CAL || (CAL = await import('./calffbb.js'));
 (f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500))(() => { chargerEnt().catch(e => console.warn('entrainement.js', e)); chargerEmarque().catch(() => { }); chargerCal().catch(() => { }); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estU13()) O13.lireScores(); });
-O13.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate, partagerImages: L => imagesSansZip(L, 'U13M Espoir') }, { toast });
-N3.init({ st, saison: () => saisonActive(), lirePdfs: f => lirePdfs(f), nbProl: (R, Fe) => E.nbProlongations(R, Fe), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) });
+let n3Pret = null, o13Pret = null;
+function chargerN3() { return n3Pret = n3Pret || import('./nm3.js').then(m => { m.init({ st, saison: () => saisonActive(), lirePdfs: f => lirePdfs(f), nbProl: (R, Fe) => E.nbProlongations(R, Fe), esc, toast, canEdit, peut, masque, ecrire, effacer, render: () => render(), frDate, partielHtml: (m, e) => partielHtml(m, e), libPartiel: p => libPartiel(p), xlsxVersCsv: f => xlsxVersCsv(f), parseCSV: S.parseCSV, compresse: (...a) => compresse(...a) }); N3 = m; sched(); return m; }); }
+function chargerO13() { return o13Pret = o13Pret || import('./oise.js').then(m => { m.init({ st, esc, canEdit, ecrire, effacer, render: () => render(), frDate, partagerImages: L => imagesSansZip(L, 'U13M Espoir') }, { toast }); O13 = m; sched(); return m; }); }
 
 // ---------------- rendu ----------------
 function sched() {
@@ -1564,7 +1591,7 @@ function synthBlocs(d, f, nt = {}, ob = {}) {
   const pertes = grp('Balles perdues et ballons gagnés', `<div class="bgpb"><div class="row"><span><b>${f(d.bg)}</b> gagnés</span><span class="grow"></span><span><b class="tnoir">${f(d.pb)}</b> perdus</span></div>${d.bg == null ? '' : `<div class="barre double"><i style="width:${tot ? (100 * d.bg / tot).toFixed(1) : 50}%"></i></div>`}${ob.bg || ob.pb ? `<div class="row oms" style="justify-content:space-between">${O('bg')}${O('pb')}</div>` : ''}</div>` +
     li('Rendement BG / TO', n2(d.bgPb), 'ballons gagnés pour 1 balle perdue' + (nt.bgPb ? ' · ' + nt.bgPb : '')) +
     li('Balles perdues par possession', n2(d.pbPoss), (nt.pb || '') + (nt.bg ? (nt.pb ? ' · ' : '') + nt.bg : '')));
-  const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '', O('fp')) + li(d.er == null ? 'Éval' : 'Efficiency Rating', f(d.er ?? d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')) + (d.pd == null && d.ct == null ? '' : li('Passes décisives', f(d.pd), '') + li('Contres', f(d.ct), '')));
+  const plus = grp('Actions supplémentaires', li('Fautes provoquées', f(d.fp), nt.fp || '', O('fp')) + li(d.er == null ? 'Éval' : 'Eff', f(d.er ?? d.ev), 'évaluation collective' + (nt.ev ? ' · ' + nt.ev : '')) + (d.pd == null && d.ct == null ? '' : li('Passes décisives', f(d.pd), '') + li('Contres', f(d.ct), '')));
   return `<div class="synth">${score}${tirs}${reb}${rend}${pertes}${plus}</div>`;
 }
 // ===== Objectifs du match (seuils modifiables dans Réglages) =====
@@ -2098,10 +2125,11 @@ function analyseU18(ms, m1) {
   if (!tel || vA === 'e') {
     // adversaire : ses tirs notés dans nos actions de défense
     const D = ms.flatMap(m => Object.values(m.stats?.formes?.def || {})), a = D.length ? D.reduce((o, f) => { for (const k of ['m2', 'a2', 'm3', 'a3', 'lfm', 'lfa']) o[k] += f[k] || 0; return o; }, { m2: 0, a2: 0, m3: 0, a3: 0, lfm: 0, lfa: 0, pb: null, pd: null }) : null;
+    const nD = ms.filter(m => Object.keys(m.stats?.formes?.def || {}).length).length;
     const R = [0, 0, 0, 0], T = [0, 0, 0, 0]; for (const e of E) { const o = S.denRO(e), d = S.denRD(e), okO = o && e.ro != null, okD = d && e.rd != null; if (okO) { R[0] += e.ro; R[1] += o; } if (okD) { R[2] += e.rd; R[3] += d; } if (okO && okD) [e.ro, o, e.rd, d].forEach((x, i) => { T[i] += x; }); }
     const g = S.aggEquipe(ms), P = E.filter(e => e.poss && e.bg != null), pd = P.reduce((x, e) => x + (e.possDef || e.poss), 0);
     h += ANA.equipe({ n: B.z, np: B.nP ? B.np : null, a, reb: { ...ANA.rebonds(...R), trr: ANA.rebonds(...T).trr }, off: g.rendOff, def: g.rendDef, pbp: g.pbPoss, pbpA: pd ? P.reduce((x, e) => x + e.bg, 0) / pd : null,
-      win: m1 ? null : ANA.winRatio(g.pts, g.ptsAdv), noteTirs: nb(B.n), notePasses: nb(B.nP) });
+      win: m1 ? null : ANA.winRatio(g.pts, g.ptsAdv), noteTirs: [nb(B.n), !m1 && a && nD !== B.n ? `adversaire : sur ${nD} match${nD > 1 ? 's' : ''} (ses tirs ne sont notés que dans les matchs importés du CSV Donkidunk)` : ''].filter(Boolean).join(' · '), notePasses: nb(B.nP) });
   }
   if (!tel || vA === 'j') {
     const L = st.joueurs.map(j => { const l = ms.map(m => m.stats?.joueurs?.[j.id]).filter(S.aJoue), b = basesAna(l); if (!b.n) return null;
@@ -2139,10 +2167,10 @@ function vSaison() {
   const ms = cur.ms.slice().sort(S.tri), e = S.aggEquipe(ms);
   const vue = ['synthese', 'joueurs', 'analyse', 'formes', 'pertes', 'qt'].includes(st.tab.saisonV) ? st.tab.saisonV : 'synthese';
   const qt = moyQT(ms);
-  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp(cur)} · ${e.n} match(s)${vue === 'synthese' || modeMT() === 'moy' ? ' · moyennes par match' : ' · totaux'}</span><h2>${esc(cur.lab)}</h2>
+  let h = `<div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(libComp(cur))} · ${e.n} match(s)${vue === 'synthese' || modeMT() === 'moy' ? ' · moyennes par match' : ' · totaux'}</span><h2>${esc(cur.lab)}</h2>
    ${qt ? `<div class="row" style="gap:6px;margin-top:6px">${qt.map((q, i) => q ? `<span class="qt qt2" title="Moyenne sur ${q.k} match(s)"><span class="qh qa ${q.n >= qtObj('off') ? 'qok' : 'qko'}"><i>QT${i + 1}</i><b class="${q.n > q.e ? 'g' : q.n < q.e ? 'p' : ''}">${n1(q.n)}</b></span><span class="qh qd ${q.e <= qtObj('def') ? 'qok' : 'qko'}">-<b>${n1(q.e)}</b></span></span>` : '').join('')}</div>` : ''}</div>
    <div class="score" style="text-align:right"><span style="color:${e.v >= e.d ? '#7fe0a4' : '#ff8a8f'}">${e.v}V</span> - ${e.d}D<small style="display:block;font:500 15px 'Sans';letter-spacing:.04em;color:#ccc">${n1(e.pts)} - ${n1(e.ptsAdv)} en moyenne</small></div></div>
-  <div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="saison" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
+  <div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="saison" data-k="${esc(p.k)}">${esc(p.lab)}</button>`).join('')}</div>
   <div class="tabs">${[['synthese', 'Synthèse'], ['joueurs', 'Joueurs'], ['analyse', 'Analyse'], ['formes', 'Formes de jeu'], ['pertes', 'Pertes de balle'], ['qt', 'Quart-temps']].map(([k, l]) => `<button class="${k === vue ? 'on' : ''}" data-act="ptab" data-v="saisonV" data-k="${k}">${l}</button>`).join('')}</div>`;
   if (vue === 'synthese') h += synthSaison(ms, e, prev);
   if (vue === 'joueurs') h += joueursSaison(ms, prev?.ms);
@@ -2903,7 +2931,7 @@ function vJoueur(id) {
   if (!ps.length) return h + '<p class="mut">Aucun match joué pour ce filtre.</p>';
   const cur = ps.find(p => p.k === st.tab.fj) || ps[ps.length - 1];
   if (TELV()) return joueurTel(j, id, ps, cur);
-  h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${p.k}">${p.lab}</button>`).join('')}</div>`;
+  h += `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="fj" data-k="${esc(p.k)}">${esc(p.lab)}</button>`).join('')}</div>`;
   const a = S.aggJoueur(cur.ms, id), regPs = ps.filter(p => S.PHASES.includes(p.k)), prevP = S.PHASES.includes(cur.k) ? regPs[regPs.indexOf(cur) - 1] : null, pa = prevP ? S.aggJoueur(prevP.ms, id) : null;
   // matchs de la période où il n'a pas joué : une ligne chacun, avec le motif d'absence
   const nonJ = cur.ms.filter(m => !m.stats?.joueurs?.[id] && m.absences?.[id]);
@@ -2932,8 +2960,8 @@ function vJoueur(id) {
 function vBilans() {
   const ps = periodes(); if (!ps.length) return `<div class="card"><p>Aucun match importé pour l’instant.</p></div>`;
   const cur = ps.find(p => p.k === st.tab.bilans) || ps[ps.length - 1];
-  return `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="bilans" data-k="${p.k}">${p.lab}</button>`).join('')}</div>
-  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${libComp(cur)}</span><h3>Fiches · ${esc(cur.lab)}</h3></div></div>
+  return `<div class="tabs per">${ps.map(p => `<button class="${p === cur ? 'on' : ''}" data-act="ptab" data-v="bilans" data-k="${esc(p.k)}">${esc(p.lab)}</button>`).join('')}</div>
+  <div class="bloc"><div class="grow"><span class="lab" style="color:#e9bd6c">${esc(libComp(cur))}</span><h3>Fiches · ${esc(cur.lab)}</h3></div></div>
   ${paquet('#cards canvas', `Fiches ${cur.lab}`, 'Toutes les fiches en une fois')}
   ${(() => { const nJ = matchsJoues(cur), m = nJ - cur.ms.length; return m > 0 ? `<div class="issue bad"><b>Données manquantes</b> : ${nJ} match(s) joué(s) d’après le calendrier, ${cur.ms.length} importé(s). Les fiches l’indiquent ; importez les matchs manquants pour les compléter.</div>` : ''; })()}
   ${!st.cfg.logos?.ligue ? `<div class="issue">Ajoutez le logo de la Ligue dans Réglages pour des fiches complètes.</div>` : ''}
@@ -3237,7 +3265,7 @@ function vOrgaTel(rows) {
   const groupes = groupesOrga(rows);
   if (!groupes.length) return '<div class="card"><p class="mut">Aucun match au calendrier.</p></div>';
   const L = lignesOrga(rows);
-  let h = `<div class="selj"><span class="lab">Phases</span><span class="chips">${groupes.map(g => `<button class="chip ${st.tab.orgaP.includes(g) ? 'on' : ''}" data-act="orgaP" data-k="${g}">${phN(g)}</button>`).join('')}</span></div>`;
+  let h = `<div class="selj"><span class="lab">Phases</span><span class="chips">${groupes.map(g => `<button class="chip ${st.tab.orgaP.includes(g) ? 'on' : ''}" data-act="orgaP" data-k="${esc(g)}">${esc(phN(g))}</button>`).join('')}</span></div>`;
   const li = (ic, html) => `<p class="t-ol">${ict(ic)}<span>${html}</span></p>`;
   h += L.map(c => { const o = infoOrga(c), d = new Date(c.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
     return `<div class="t-c t-org${c.date < auj ? ' passe' : ''}"><div class="t-org-h"><div><p class="t-lab">${esc(c.code || '')} · ${esc(d)}</p><b>${esc(c.adversaire || '')}</b></div><b class="t-org-m">${fhm(o.match)}</b></div>
@@ -3544,7 +3572,7 @@ function restaurer(file) {
   file.text().then(txt => {
     const d = JSON.parse(txt); let n = 0;
     if (d.type === 'vfc') { toast('Sauvegarde de la VFC : à restaurer dans NM3 › VFC › Réglages'); return; }
-    if (d.type === 'nm3-joueurs') { N3.completerJoueurs(d); return; } // complète les stats des joueurs NM3, sans remplacer les matchs
+    if (d.type === 'nm3-joueurs') { chargerN3().then(m => m.completerJoueurs(d)); return; } // complète les stats des joueurs NM3, sans remplacer les matchs
     if (d.nm3) { // données NM3 : collections à part, rien n'est effacé côté U18 ; joueurs fusionnés (abréviations ajoutées)
       const x = d.nm3; if (x.config) { st.n3.cfg = { ...st.n3.cfg, ...x.config, logos: { ...(st.n3.cfg.logos || {}), ...(x.config.logos || {}) } }; ecrire('config/nm3', st.n3.cfg); n++; }
       for (const j of x.joueurs || []) { const ex = st.n3.joueurs.find(y => y.id === j.id); ecrire('nm3_joueurs/' + j.id, ex ? { ...ex, ...j, alias: [...new Set([...(ex.alias || []), ...(j.alias || [])])] } : j); n++; }

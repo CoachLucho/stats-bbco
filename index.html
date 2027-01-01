@@ -1163,6 +1163,21 @@ a.oi-c{text-decoration:none}.oj-h{padding-bottom:12px}.oj-n{display:flex;align-i
 .os-i.oj-i{grid-template-columns:minmax(0,720px)}
 @media (min-width:1000px){.oj-2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}}
 @media (max-width:700px){.oj-t>div{grid-template-columns:140px 1fr 50px}.oj-n .oi-p{width:84px;height:84px}#app .oj-m :is(th,td){padding-left:3px;padding-right:3px}#app .oj-m :is(th,td):first-child{padding-left:12px}#app .oj-m button{max-width:84px}}
+/* audit du 01/01/2027 : cibles au doigt d'au moins 40 px sur écran tactile (zone invisible autour, sans changer le dessin), tableau « Match par match » du TIC à première colonne fixe, textes des courbes VFC d'au moins 11 px au téléphone */
+@media (pointer:coarse){
+#app .n3-vf .leg-b,#app .os .t-leg .leg-b,html.oise #app .os-tf :is(.tf-p,.tf-plus),#app .os-mt button,#app .oa-t button,#app .os-l h4 button,#app .os-s button,#app .os-v>div button,.oi-t a,html.oise .od-l button{position:relative}
+#app .n3-vf .leg-b::after{content:"";position:absolute;inset:-10px}
+#app .os .t-leg .leg-b::after{content:"";position:absolute;inset:-7px}
+html.oise #app .os-tf :is(.tf-p,.tf-plus)::after{content:"";position:absolute;inset:-4px 0}
+#app .os-mt button::after,#app .oa-t button::after,#app .os-l h4 button::after{content:"";position:absolute;inset:-3px 0}
+#app .os-s button::after,#app .os-v>div button::after,.oi-t a::after{content:"";position:absolute;inset:-2px 0}
+html.oise .od-l button::after{content:"";position:absolute;inset:0 -4px}
+html.oise #app .oa-b button,html.oise #app .os-aj button{height:40px;min-height:40px}
+}
+#app .os-mm :is(th,td):first-child{position:sticky;left:0;z-index:1;background:var(--os-bg)}
+#app .os-mm th{font-size:clamp(11px,3.4vw,13px)}
+.os-u:focus-within{outline:3px solid var(--rouge-f);outline-offset:2px}
+@media (max-width:420px){.vf svg text{font-size:12px}}
 </style>
 <div id="splash"><img src="img/bbco.png" alt=""><div class="sp-t">Stats BBCO</div><div class="sp-c">Chargement…</div></div>
 <header><div class="btns-h"><button type="button" class="btn-vue" id="b-theme" title="Passer en mode sombre (choix gardé sur cet appareil)">Mode sombre</button><button type="button" class="btn-vue" id="b-compact" title="Lignes des tableaux plus serrées (choix gardé sur cet appareil)">Affichage : confortable</button></div><div class="in">
@@ -1172,7 +1187,7 @@ a.oi-c{text-decoration:none}.oj-h{padding-bottom:12px}.oj-n{display:flex;align-i
 <nav id="nav" hidden><a href="#matchs">Matchs</a><a href="#import" data-imp>Importer</a><a href="#saison">Saison</a><a href="#comparer" data-pas13>Comparer</a><a href="#vfc" data-vfc hidden>VFC</a><a href="#joueurs" data-u18 data-u13>Joueurs</a><a href="#bilans" data-u18>Bilans</a><a href="#calendrier" data-u18>Calendrier</a><a href="#entrainement" data-u18>Entraînement</a><a href="#reglages" data-edit>Réglages</a></nav>
 </header>
 <main id="app"><p class="mut">Chargement…</p></main>
-<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.6.13</span></footer>
+<footer><span id="f-club">Beauvais Basket Club Oise · BBCO</span><span class="histo"><button id="h-annul" data-act="annuler" disabled title="Annuler (Ctrl+Z)">↶ Annuler</button><button id="h-retab" data-act="retablir" disabled title="Rétablir (Ctrl+Y)">↷ Rétablir</button></span><span><a href="#compte" style="color:var(--or)">Mon compte</a> · <span id="etat"></span> · v1.6.14</span></footer>
 <dialog id="dlg"></dialog>
 <script>
 (function () {
